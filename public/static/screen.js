@@ -57,14 +57,6 @@ export function getCachedRect() {
     return cachedRect;
 }
 
-export function isUHIDMouseEnabled() {
-    return isUHIDMouseEnabled;
-}
-
-export function setUHIDMouseEnabled(enabled) {
-    isUHIDMouseEnabled = enabled;
-}
-
 
 // 1. VideoRect（DOM 容器矩形）
 // 来源：remoteCanvas.getBoundingClientRect()
@@ -333,9 +325,9 @@ function handleFullscreenChange() {
     const isFullscreen = !!getFullscreenElement();
 
     if (isFullscreen) {
-        remoteCanvas.style.width = '100%';
-        remoteCanvas.style.height = '100%';
-        remoteCanvas.style.objectFit = 'contain';
+        // remoteCanvas.style.width = '100%';
+        // remoteCanvas.style.height = '100%';
+        // remoteCanvas.style.objectFit = 'contain';
     } else {
         remoteCanvas.style.width = '';
         remoteCanvas.style.height = '';
@@ -383,7 +375,7 @@ export function addControlSeparator() {
 }
 
 addControlButton('fullscreen-btn', '全屏', 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z');
-
+document.querySelector('#fullscreen-btn').addEventListener('click', RequestFullScreen)
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 document.addEventListener('mozfullscreenchange', handleFullscreenChange);

@@ -1,5 +1,7 @@
-import { getRemoteCanvas, getCachedRect, updateVideoCache, isUHIDMouseEnabled, PointerLocked } from '../screen.js';
+import { getRemoteCanvas, getCachedRect, updateVideoCache, PointerLocked } from '../screen.js';
 import { NormalizeCoords } from './coordinate.js';
+import { SendPacket } from '../connect-new.js'
+// import { UHIDMouseEnabled } from './uhid_mouse.js'
 const TYPE_TOUCH = 0x02; // touch event
 // All Big Endian
 // Touch Packet Structure:
@@ -205,7 +207,7 @@ getRemoteCanvas().addEventListener('touchcancel', (event) => {
         if (pointerId !== undefined) {
             const coords = NormalizeCoords(touch.clientX, touch.clientY);
             if (coords) {
-                sendTouchEvent(TOUCH_ACTION_UP, pointerId, coords.x, coords.y);
+                sendTouchEvent(TOUCH_ACTION_UP, pointerId, coords.x, coords.y,0,0);
             }
             activeTouches.delete(touch.identifier);
         }

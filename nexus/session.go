@@ -7,6 +7,7 @@ import (
 	"scrmux/consts"
 	"scrmux/sdriver"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/pion/rtp"
@@ -38,6 +39,8 @@ type ViewSession struct {
 
 	// For WebSocket connections, to store the connection object
 	WSConn *websocket.Conn
+	// For Video and Audio transport over WebSocket
+	WSConnTransport *websocket.Conn
 
 	// 所有线路公用的回调，用于处理来自前端的控制命令
 	controlEventHandler func([]byte) error
@@ -47,7 +50,8 @@ type ViewSession struct {
 	cacheAudioCh chan sdriver.AVBox // 例如 cap = 32
 	cacheMsgCh   chan sdriver.Event // 例如 cap = 64
 
-	shouldClose bool
+	ShouldClose bool
+	ShouldStart bool
 
 	done      chan struct{}
 	closeOnce sync.Once
@@ -150,18 +154,22 @@ func (v *ViewSession) PushingAVM() {
 	log.Println("[nexus] ViewSession PushingAVBox started, sessionID:", v.SessionID, "protocol:", v.ConnectionConfig.Protocol)
 	if v.ConnectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBSOCKET {
 		for {
+			if !v.ShouldStart {
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
 			select {
 			case box := <-v.cacheVideoCh:
 				frame := makeWebSocketMediaFrame(0, isKeyFrameVideo(box.Data, v.ConnectionConfig.VideoCodec), box.PTS, box.Data)
 				// log.Printf("[nexus ws] ViewSession %s pushing video frame: PTS=%d, size=%d bytes", v.SessionID, box.PTS, len(box.Data))
-				if err := v.WSConn.WriteMessage(websocket.BinaryMessage, frame); err != nil {
+				if err := v.WSConnTransport.WriteMessage(websocket.BinaryMessage, frame); err != nil {
 					log.Printf("[nexus] ViewSession %s video WriteMessage failed: %v", v.SessionID, err)
 					v.Close()
 					return
 				}
 			case box := <-v.cacheAudioCh:
 				frame := makeWebSocketMediaFrame(1, false, box.PTS, box.Data)
-				if err := v.WSConn.WriteMessage(websocket.BinaryMessage, frame); err != nil {
+				if err := v.WSConnTransport.WriteMessage(websocket.BinaryMessage, frame); err != nil {
 					log.Printf("[nexus] ViewSession %s audio WriteMessage failed: %v", v.SessionID, err)
 					v.Close()
 					return
@@ -267,7 +275,7 @@ func (v *ViewSession) Close() {
 			_ = v.WSConn.WriteJSON(map[string]string{"msg": "This view session is going to be closed", "status": "closing"})
 		}
 		close(v.done) // 通知发送协程和 PushAVM 安全退出，不关闭 data channel
-		v.shouldClose = true
+		v.ShouldClose = true
 		switch v.ConnectionConfig.Protocol {
 		case consts.PROTOCOL_TYPE_WEBSOCKET:
 			if v.WSConn != nil {

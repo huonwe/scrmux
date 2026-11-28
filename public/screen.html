@@ -5,16 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>scrmux</title>
-    <link rel="manifest" href="./static/manifest.json">
-    <link rel="stylesheet" href="./static/screen.css">
-    <script type="module" src="./static/i18n.js"></script>
-    <script type="module" src="./static/ui.js"></script>
-    <script type="module" src="./static/screen.js"></script>
-    <script src="./static/connect-ws.js" defer></script>
-    <script src="./static/connect.js" defer></script>
-    <script type="module" src="./static/connect-new.js"></script>
-    <script type="module" src="./static/fullscreen.js"></script>
-    <script type="module" src="./static/global-settings.js"></script>
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="stylesheet" href="/static/screen.css">
+    <script type="module" src="/static/i18n.js"></script>
+    <script type="module" src="/static/screen.js"></script>
+    <!-- <script src="/static/connect-ws.js" defer></script> -->
+    <!-- <script src="/static/connect.js" defer></script> -->
+    <script type="module" src="/static/connect-new.js"></script>
+    <script type="module" src="/static/global-settings.js"></script>
+    <script type="module" src="/static/capabilities/touch.js"></script>
 
     <script type="importmap">
     {
@@ -34,10 +33,10 @@
             
         </div>
     </div>
-    <script>
+    <script type="module">
+        import { StartSession } from '/static/connect-new.js';
 
-
-        window.onload = () => start();
+        StartSession();
     </script>
 </body>
 

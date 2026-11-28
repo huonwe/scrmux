@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"log"
+	"math"
 	"scrmux/sdriver"
 	"sync"
 	"sync/atomic"
@@ -85,13 +86,13 @@ func (b *remoteBinding) broadcastAV(box sdriver.AVBox) {
 			select {
 			case viewer.cacheVideoCh <- box:
 			default:
-				log.Printf("[nexus] Dropped video packet for viewer %s due to full cache", viewer.SessionID)
+				// log.Printf("[nexus] Dropped video packet for viewer %s due to full cache", viewer.SessionID)
 			}
 		} else if box.Type == 1 {
 			select {
 			case viewer.cacheAudioCh <- box:
 			default:
-				log.Printf("[nexus] Dropped audio packet for viewer %s due to full cache", viewer.SessionID)
+				// log.Printf("[nexus] Dropped audio packet for viewer %s due to full cache", viewer.SessionID)
 			}
 		}
 	}
@@ -117,6 +118,7 @@ func (b *remoteBinding) HandleControlEvent(raw []byte) error {
 		return fmt.Errorf("driver does not support control events")
 	}
 	event, err := b.parseEvent(raw)
+	log.Printf("[agent] Raw control event: %v", event)
 	if err != nil {
 		log.Printf("[agent] Failed to parse control event: %v", err)
 		return err
@@ -169,11 +171,16 @@ func (b *remoteBinding) parseTouchEvent(raw []byte) (*sdriver.TouchEvent, error)
 	if len(raw) != 10 {
 		return nil, fmt.Errorf("invalid touch event message length: %d", len(raw))
 	}
+	normX := float64(binary.BigEndian.Uint16(raw[3:5]))
+	normY := float64(binary.BigEndian.Uint16(raw[5:7]))
+	// 将 0~65535 还原为当前视频流的真实像素坐标
+	realX := uint32(math.Round((normX / 65535.0) * float64(b.sdriver.MediaMeta().Width)))
+	realY := uint32(math.Round((normY / 65535.0) * float64(b.sdriver.MediaMeta().Height)))
 	e := &sdriver.TouchEvent{
 		Action:    raw[1],
 		PointerID: uint64(raw[2]),
-		PosX:      uint32(binary.BigEndian.Uint16(raw[3:5])),
-		PosY:      uint32(binary.BigEndian.Uint16(raw[5:7])),
+		PosX:      realX,
+		PosY:      realY,
 		Pressure:  binary.BigEndian.Uint16(raw[7:9]),
 		Buttons:   uint32(raw[9]),
 		Width:     uint16(b.sdriver.MediaMeta().Width),
@@ -216,11 +223,16 @@ func (b *remoteBinding) parseScrollEvent(raw []byte) (*sdriver.ScrollEvent, erro
 	if len(raw) != 10 {
 		return nil, fmt.Errorf("invalid scroll event message length: %d", len(raw))
 	}
+	normX := float64(binary.BigEndian.Uint16(raw[3:5]))
+	normY := float64(binary.BigEndian.Uint16(raw[5:7]))
+	// 将 0~65535 还原为当前视频流的真实像素坐标
+	realX := uint32(math.Round((normX / 65535.0) * float64(b.sdriver.MediaMeta().Width)))
+	realY := uint32(math.Round((normY / 65535.0) * float64(b.sdriver.MediaMeta().Height)))
 	e := &sdriver.ScrollEvent{
-		PosX:    uint32(binary.BigEndian.Uint16(raw[1:3])),
-		PosY:    uint32(binary.BigEndian.Uint16(raw[3:5])),
-		Width:   uint16(b.sdriver.MediaMeta().Width),
-		Height:  uint16(b.sdriver.MediaMeta().Height),
+		PosX:    realX,
+		PosY:    realY,
+		Width:   uint16(65535),
+		Height:  uint16(65535),
 		HScroll: binary.BigEndian.Uint16(raw[5:7]),
 		VScroll: binary.BigEndian.Uint16(raw[7:9]),
 		Buttons: uint32(raw[9]),

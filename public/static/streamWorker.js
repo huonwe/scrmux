@@ -1,0 +1,258 @@
+// ================= 0. 协议常量（请与 Go 端 kind 枚举保持一致） =================
+const MEDIA_KIND_VIDEO = 0; // 如果 Go 端定义视频为 1 或 'v'.charCodeAt(0)，改这里即可
+const MEDIA_KIND_AUDIO = 1;
+
+// ================= 1. 渲染与路由状态 =================
+let ctx2d = null;
+let canvas2d = null;
+let srPort = null; // 指向 websrWorker 的 MessagePort
+let currentWidth = 0;
+let currentHeight = 0;
+
+let videoDecoder = null;
+let audioDecoder = null;
+let ws = null;
+let webrtcReader = null;
+let waitingForKeyFrame = true;
+
+// 统一视频帧出口：WebRTC 和 WebSocket 解出来的 VideoFrame 全部汇合于此
+function emitFrame(frame) {
+  // 1. 分辨率变化时通知主线程（方便 WebSR 选择对应权重）
+  if (frame.displayWidth !== currentWidth || frame.displayHeight !== currentHeight) {
+    currentWidth = frame.displayWidth;
+    currentHeight = frame.displayHeight;
+    self.postMessage({
+      type: 'resolution',
+      width: currentWidth,
+      height: currentHeight
+    });
+  }
+
+  // 2. 分支 A：已开启 WebSR，零拷贝转移给 websrWorker（转移后绝不能再调 frame.close()）
+  if (srPort) {
+    srPort.postMessage({ type: 'frame', frame }, [frame]);
+    return;
+  }
+
+  // 3. 分支 B：未开启 WebSR，直接在当前 Worker 渲染 2D
+  if (ctx2d && canvas2d) {
+    if (canvas2d.width !== frame.displayWidth || canvas2d.height !== frame.displayHeight) {
+      canvas2d.width = frame.displayWidth;
+      canvas2d.height = frame.displayHeight;
+    }
+    ctx2d.drawImage(frame, 0, 0);
+  }
+  frame.close();
+}
+
+// ================= 2. 编解码器与协议解析工具 =================
+function resolveVideoCodec(codec) {
+  if (!codec) return 'avc1.42E01E';
+  switch (codec.toLowerCase()) {
+    case 'h264':
+    case 'avc':
+      return 'avc1.42E01E'; // Annex-B 裸流带 SPS/PPS 时，浏览器会自动适配实际 Profile/Level
+    case 'h265':
+    case 'hevc':
+      return 'hev1.1.6.L93.B0';
+    case 'av1':
+      return 'av01.0.04M.08';
+    default:
+      return codec; // 若主线程已传完整字符串（如 avc1.640028）则原样透传
+  }
+}
+
+// 对应 Go: [0]=kind, [1]=keyFrame, [2:10]=pts(BigEndian uint64), [10:]=payload
+function parseMediaPacket(buffer) {
+  if (buffer.byteLength <= 10) return null;
+
+  const view = new DataView(buffer);
+  const kind = view.getUint8(0);
+  const isKey = view.getUint8(1) === 1;
+  // WebCodecs 的 timestamp 单位为微秒（µs）；若 Go 端发的是毫秒请 * 1000，纳秒请 / 1000n
+  const pts = Number(view.getBigUint64(2, false));
+  // 零拷贝切片视图，不产生内存复制
+  const payload = new Uint8Array(buffer, 10);
+
+  return { kind, isKey, pts, payload };
+}
+
+// ================= 3. 资源清理 =================
+async function cleanup() {
+  if (ws) {
+    ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+    ws.close();
+    ws = null;
+  }
+  if (webrtcReader) {
+    await webrtcReader.cancel().catch(() => {});
+    webrtcReader = null;
+  }
+  if (videoDecoder) {
+    if (videoDecoder.state !== 'closed') videoDecoder.close();
+    videoDecoder = null;
+  }
+  if (audioDecoder) {
+    if (audioDecoder.state !== 'closed') audioDecoder.close();
+    audioDecoder = null;
+  }
+  waitingForKeyFrame = true;
+}
+
+// ================= 4. WebSocket + WebCodecs 模式 =================
+async function startWebSocketMode(url, videoCodec, audioCodec = 'opus') {
+  console.log('Starting WebSocket mode with URL:', url);
+  await cleanup();
+
+  ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
+
+
+  // 1. 初始化视频解码器
+  videoDecoder = new VideoDecoder({
+    output: (frame) => emitFrame(frame),
+    error: (err) => {
+      console.error('VideoDecoder error:', err);
+      self.postMessage({ type: 'error', source: 'video-decoder', message: err.message });
+    }
+  });
+  videoDecoder.configure({
+    codec: resolveVideoCodec(videoCodec),
+    optimizeForLatency: true
+  });
+
+  // 2. 初始化 Opus 音频解码器（Worker 无 AudioContext，解码出的 AudioData 零拷贝转给主线程播放）
+  if (audioCodec) {
+    audioDecoder = new AudioDecoder({
+      output: (audioData) => {
+        self.postMessage({ type: 'audio', audioData }, [audioData]);
+      },
+      error: (err) => {
+        console.error('AudioDecoder error:', err);
+        self.postMessage({ type: 'error', source: 'audio-decoder', message: err.message });
+      }
+    });
+    audioDecoder.configure({
+      codec: audioCodec, // 'opus'
+      sampleRate: 48000,
+      numberOfChannels: 2
+    });
+  }
+
+  // 3. 建立 WebSocket 连接
+  ws.onopen = () => {
+    self.postMessage({ type: 'ws-status', status: 'connected' });
+  };
+
+  ws.onmessage = (event) => {
+    if (typeof event.data === 'string') {
+      self.postMessage({ type: 'ws-text', data: event.data });
+      return;
+    }
+
+    const packet = parseMediaPacket(event.data);
+    if (!packet) return;
+
+    // --- 视频包分流 ---
+    if (packet.kind === MEDIA_KIND_VIDEO) {
+      if (!videoDecoder || videoDecoder.state !== 'configured') return;
+
+      // 首帧必须是关键帧，否则丢弃直到等来下一个 IDR 帧
+      if (waitingForKeyFrame) {
+        if (!packet.isKey) return;
+        waitingForKeyFrame = false;
+      }
+
+      // 弱网防积压：队列超过 5 帧时丢弃非关键帧保证低延迟
+      if (videoDecoder.decodeQueueSize > 5 && !packet.isKey) return;
+
+      videoDecoder.decode(new EncodedVideoChunk({
+        type: packet.isKey ? 'key' : 'delta',
+        timestamp: packet.pts,
+        data: packet.payload
+      }));
+      return;
+    }
+
+    // --- 音频包分流 ---
+    if (packet.kind === MEDIA_KIND_AUDIO) {
+      if (!audioDecoder || audioDecoder.state !== 'configured') return;
+      if (audioDecoder.decodeQueueSize > 15) return;
+
+      audioDecoder.decode(new EncodedAudioChunk({
+        type: 'key', // Opus 每个包都是独立帧，固定填 'key'
+        timestamp: packet.pts,
+        data: packet.payload
+      }));
+    }
+  };
+
+  ws.onerror = () => {
+    self.postMessage({ type: 'ws-status', status: 'error' });
+  };
+
+  ws.onclose = (event) => {
+    self.postMessage({ type: 'ws-status', status: 'closed', code: event.code });
+  };
+}
+
+// ================= 5. WebRTC 模式 =================
+async function startWebRTCMode(readable) {
+  await cleanup();
+  webrtcReader = readable.getReader();
+
+  try {
+    while (true) {
+      const { done, value: frame } = await webrtcReader.read();
+      if (done) break;
+      emitFrame(frame);
+    }
+  } catch (err) {
+    console.error('WebRTC reader error:', err);
+  }
+}
+
+// ================= 6. Worker 消息入口 =================
+self.onmessage = async (e) => {
+  const msg = e.data;
+
+  // 允许在任意启动消息中顺带绑定 2D 画布（兼容你的直接初始化写法）
+  if (msg.canvas) {
+    if (srPort) {
+      srPort.close();
+      srPort = null;
+    }
+    canvas2d = msg.canvas;
+    ctx2d = canvas2d.getContext('2d');
+  }
+
+  switch (msg.type) {
+    case 'bind-2d-canvas':
+      break;
+
+    case 'bind-sr-port':
+      ctx2d = null;
+      canvas2d = null;
+      if (srPort) srPort.close();
+      srPort = msg.port;
+      break;
+
+    case 'start-webrtc':
+      await startWebRTCMode(msg.readable);
+      break;
+
+    case 'start-websocket': {
+      console.log('Starting WebSocket mode with message:', msg);
+      const { session_id, video_codec, audio_codec = 'opus' } = msg;
+      console.log('Starting WebSocket mode with sessionID:', session_id);
+      const protocol = self.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${protocol}//${self.location.host}/screen/ws?transport_for=${session_id}`;
+      await startWebSocketMode(url, video_codec, audio_codec);
+      break;
+    }
+
+    case 'stop':
+      await cleanup();
+      break;
+  }
+};

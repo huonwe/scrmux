@@ -13,6 +13,7 @@ import (
 	"scrmux/sdriver/scrcpy"
 	"strconv"
 	"sync"
+	"time"
 	"uuid"
 
 	"github.com/gorilla/websocket"
@@ -45,6 +46,13 @@ func NewNexus(mtu uint16) *Nexus {
 		mtu:             mtu,
 		// timestampStartTime: time.Now(),
 	}
+}
+
+func (n *Nexus) GetViewSession(sessionID string) (*ViewSession, bool) {
+	n.RLock()
+	defer n.RUnlock()
+	v, exists := n.sessions[sessionID]
+	return v, exists
 }
 
 // 只有在 Nexus 关闭时，才会调用该方法关闭所有
@@ -179,39 +187,9 @@ func (n *Nexus) CloseViewSession(sessionID string) {
 
 func (n *Nexus) NewViewSession(userID string, config ConnectionConfig) (*ViewSession, error) {
 
-	var packetizer rtp.Packetizer
-	if config.Protocol == consts.PROTOCOL_TYPE_WEBRTC {
-		switch config.VideoCodec {
-		case consts.CODEC_TYPE_H264:
-			packetizer = rtp.NewPacketizer(
-				n.mtu, // MTU 大小，通常 1200 左右很安全
-				0,     // Payload Type，Pion 会自动覆盖它，填 0 即可
-				0,     // SSRC (TrackLocalStaticRTP 会自动覆盖它，填 0 即可)
-				&codecs.H264Payloader{},
-				rtp.NewRandomSequencer(), // 随机序列号生成器
-				90000,                    // 视频的基准时钟频率 (WebRTC 规定视频固定为 90kHz)
-			)
-		case consts.CODEC_TYPE_H265:
-			packetizer = rtp.NewPacketizer(
-				n.mtu, // MTU 大小，通常 1200 左右很安全
-				0,     // Payload Type，Pion 会自动覆盖它，填 0 即可
-				0,     // SSRC (TrackLocalStaticRTP 会自动覆盖它，填 0 即可)
-				&codecs.H265Payloader{},
-				rtp.NewRandomSequencer(), // 随机序列号生成器
-				90000,                    // 视频的基准时钟频率 (WebRTC 规定视频固定为 90kHz)
-			)
-		case consts.CODEC_TYPE_AV1:
-			packetizer = rtp.NewPacketizer(
-				n.mtu, // MTU 大小，通常 1200 左右很安全
-				0,     // Payload Type，Pion 会自动覆盖它，填 0 即可
-				0,     // SSRC (TrackLocalStaticRTP 会自动覆盖它，填 0 即可)
-				&codecs.AV1Payloader{},
-				rtp.NewRandomSequencer(), // 随机序列号生成器
-				90000,                    // 视频的基准时钟频率 (WebRTC 规定视频固定为 90kHz)
-			)
-		default:
-			return nil, fmt.Errorf("unsupported video codec: %s", config.VideoCodec)
-		}
+	packetizer, err := GeneratePacketizer(n.mtu, config.VideoCodec)
+	if err != nil {
+		return nil, err
 	}
 	if config.Protocol == consts.PROTOCOL_TYPE_WEBSOCKET {
 
@@ -224,25 +202,21 @@ func (n *Nexus) NewViewSession(userID string, config ConnectionConfig) (*ViewSes
 		audioTSMapper:    newAudioTimestampMapper(),
 		CanControl:       true,
 		ConnectionConfig: config,
-		cacheVideoCh:     make(chan sdriver.AVBox, 30),
-		cacheAudioCh:     make(chan sdriver.AVBox, 30),
-		cacheMsgCh:       make(chan sdriver.Event, 64),
+		cacheVideoCh:     make(chan sdriver.AVBox, 2),
+		cacheAudioCh:     make(chan sdriver.AVBox, 2),
+		cacheMsgCh:       make(chan sdriver.Event, 10),
 		done:             make(chan struct{}),
+		ShouldStart:      false,
+		ShouldClose:      false,
 
 		audioPacketizer: rtp.NewPacketizer(n.mtu, 0, 0, &codecs.OpusPayloader{}, rtp.NewRandomSequencer(), 48000),
 		videoPacketizer: packetizer,
 	}
 
-	err := viewSession.connectToNexus(n, config)
+	err = viewSession.connectToNexus(n, config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect view session to Nexus: %v", err)
 	}
-
-	n.Lock()
-	n.sessions[sessionID] = viewSession
-	n.Unlock()
-
-	go viewSession.PushingAVM() // 启动独立协程处理视频/音频缓存队列，避免阻塞 pumpRemote
 
 	return viewSession, nil
 }
@@ -401,12 +375,27 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 		// v.WSConn.WriteJSON(map[string]any{"status": "ok", "message": "WebSocket connection established"})
 		go func() {
 			// time.Sleep(5 * time.Second) // 延迟 1 秒再发送，确保浏览器端的 onmessage 回调已注册
+			start := time.Now()
 			for {
-				if v.shouldClose {
+				if v.ShouldStart {
+					log.Printf("ViewSession %s should start, proceeding", v.SessionID)
+					break
+				}
+				if time.Since(start) > 10*time.Second {
+					log.Printf("ViewSession %s start signal timeout, stopping", v.SessionID)
+					return
+				}
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
+			for {
+				if v.ShouldClose {
+					log.Printf("ViewSession %s should close, stopping", v.SessionID)
 					return
 				}
 				// Handle WebSocket messages
 				mtype, message, err := v.WSConn.ReadMessage()
+				// log.Printf("Reading WebSocket message of type %d", mtype)
 				if err != nil {
 					log.Printf("Error reading WebSocket message: %v", err)
 					n.CloseViewSession(v.SessionID)
@@ -428,6 +417,11 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 	default:
 		return errors.New("Unsupported protocol: " + cfg.Protocol)
 	}
+
+	n.Lock()
+	n.sessions[v.SessionID] = v
+	n.Unlock()
+
 	return nil
 }
 
