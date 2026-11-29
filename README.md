@@ -1,7 +1,8 @@
-<div align="center">
-  <img src="public/static/favicon//logo.svg" alt="scrmux logo" width="140" />
-  <h1>Scrmux</h1>
-</div>
+<h1 align="center">
+  <img src="public/static/favicon/logo.svg" alt="scrmux logo" width="120" />
+  <br />
+  Scrmux
+</h1>
 <p align="center">
   <a href="https://github.com/huonwe/scrmux/releases"><img src="https://img.shields.io/github/v/release/huonwe/scrmux?style=flat-square&color=blue" alt="GitHub Release"></a>
   <a href="https://github.com/huonwe/scrmux/stargazers"><img src="https://img.shields.io/github/stars/huonwe/scrmux?style=flat-square&color=yellow" alt="GitHub Stars"></a>
