@@ -1,129 +1,133 @@
-<div align="center">
+**あらゆるブラウザを、AI強化された汎用リモートスクリーンへ。**
 
-# 📺 scrmux
+単一のセルフホストGoバイナリから **Android**、**GameStream (Sunshine/Wolf)**、**Linux デスクトップ**、および **RK3588 HDMI-in** をストリーミング可能。クライアント側の **WebSR 超解像（Anime4K モデル）** と **LLM OCR リアルタイム翻訳** を搭載しています。
 
-Android、Linux および GameStream デバイス向けのセルフホスト型画面ストリーミング Web アプリケーション。
+> [!NOTE]
+> **プロジェクト名変更のお知らせ**：**Webscreen** は **Scrmux**（Unified Web Screen Multiplexer）に名称を変更しました。
+> 既存の GitHub リンクは自動的にリダイレクトされます。CLI コマンド、設定ファイルのパス、および Docker イメージの参照先を `scrmux` に更新してください。
 
-[![GitHub release](https://img.shields.io/github/v/release/huonwe/scrmux?style=flat-square)](https://github.com/huonwe/scrmux/releases)
-[![GitHub stars](https://img.shields.io/github/stars/huonwe/scrmux?style=flat-square)](https://github.com/huonwe/scrmux/stargazers)
-[![Go Version](https://img.shields.io/github/go-mod/go-version/huonwe/scrmux?style=flat-square)](https://github.com/huonwe/scrmux)
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg?style=flat-square)](https://www.gnu.org/licenses/agpl-3.0)
-
-[English](README.md) • [简体中文](README.zh.md)
-
-<br/>
-
-**[▶️ デモ動画を見る (Android)](https://youtu.be/6WtbwaIk2aY)**
-**[▶️ デモ動画を見る (Orangepi5Plus HDMI入力)](https://youtu.be/XMpHG3clOMU)**
-
-
-</div>
-
-![screenshot](doc/assets/screenshot-wolf.png)
-![timer](doc/assets/timer-difference.png)
-
-## ✨ 主な機能
-
-scrmux は **Android Termux**、**Linux**、**Windows**、および **MacOS**（`amd64` と `arm64` の両方）で動作します。今後さらに多くのデバイスに対応する予定です！
-
-### 🌟 共通機能
-- 超解像（Super Resolution / HTTPS が必要）
-- OCR Translate (LLM Endpoint が必要)
-- H.264 / H.265
-- マルチ接続
-- WebRTC / WebSocket ストリーミング
-> **注意**：WebSocket を選択する場合は HTTPS が必須となります。
-
-### ☀️ GameStream ([Sunshine](https://github.com/SunshineStream/Sunshine) / [Wolf](https://github.com/games-on-whales/wolf))
-- 映像、音声、操作
-- タッチ、マウス、キーボード対応
-> [Quickstart with Wolf](doc/quick-start-wolf.md)
-
-### 📱 Android（[scrcpy](https://github.com/Genymobile/scrcpy) 経由）
-- 映像、音声、操作
-- UHID デバイス（マウス、キーボード、ゲームパッド）
-- クリップボード同期（HTTPS が必要）
-- タッチ操作（マルチタッチ、筆圧感知）
-> [Quick Start with Redroid](doc/quick-start-redroid.md)
-
-> **注意**：Android 用 APK（要 root）および FnOS 用 fpk については、[youyoudezhuzhu/scrmux](https://github.com/youyoudezhuzhu/scrmux) をご参照ください。
-
-### 🐧 Linux（Xvfb / Xorg / Sway）
-- 映像、操作
-- タッチ操作
-- GPU サポート（Xorg / Sway）
-
-### 🛹 rk3588-hdmirx（OrangePi 5 Plus Armbian ベンダーカーネルで動作確認済み）
-- HDMI 入力の映像ストリーミング
-- RKMPP ハードウェアエンコードによる H.264 / H.265
-- *注意：音声にはまだ対応していません。*
+[English](./README.md) • [简体中文](./README.zh.md)
 
 ---
 
-## 🛠️ 前提条件
+## ⚡ なぜ scrmux なのか？
 
-### クライアント側
-WebRTC（H.264 High Profile または H.265 Main Profile）に対応したモダンな Web ブラウザが必要です。
+従来のリモートストリーミングツールでは、複数のアプリを使い分けたり、低ビットレートによるぼやけた画質に我慢したり、外国語テキストを手動でスクリーンショットして翻訳したりする必要がありました。**Scrmux はこれらすべてを1つの軽量な Web インターフェースに統合します：**
 
-### サーバー / デバイス側
-Android デバイスの場合は、[scrcpy の前提条件](https://github.com/Genymobile/scrcpy/blob/master/README.md#prerequisites) を参照してください。
+* 🔍 **クライアント側 WebSR 超解像**：ブラウザの WebGPU/WebGL シェーダーを使用して、低ビットレートの映像をブラウザ上で直接アップスケール。サーバー側の GPU 負荷を増やすことなく、帯域幅が制限されたネットワーク環境でも鮮明なテキストとシャープなゲーム映像を実現します。
+* 🌐 **即時 LLM OCR 翻訳**：未翻訳の海外ゲームをプレイ中、または外国語の配信を視聴中ですか？画面上の任意の領域をドラッグして選択するだけで、お好みの LLM エンドポイントを介してテキストをリアルタイムに抽出・翻訳できます。
+* 🧩 **オールインワン・ストリーミングハブ**：物理 Android 端末、**Redroid** クラウドフォン、**Sunshine/Wolf** ゲーミング PC、ヘッドレス **Linux** デスクトップ、および **RK3588 HDMI-in** キャプチャ映像を、単一の統合ダッシュボードから一元管理できます。
+* 🚀 **クライアント側セットアップ不要**：Linux、Windows、macOS、Docker、および **Android Termux**（`amd64` & `arm64`）でネイティブ動作。最新のブラウザから WebRTC または WebSocket 経由ですべてにアクセスでき、専用クライアントアプリは不要です。
 
-Windows、Linux、MacOS、および Termux で Android デバイスをストリーミングするには、少なくとも環境変数 `PATH` に `adb`（ディストリビューションによっては `adb` を提供する `android-tools`）が含まれている必要があります。プログラムが `adb` を見つけられない場合は自動的にダウンロードを試みます。また、Linux のヘッドレス仮想デスクトップを使用したい場合は、`ffmpeg`、`xvfb`、`xfce4`、`sway`、`wf-recorder` が `PATH` に通っていることを確認してください：
+## 🎯 主な対象ユーザー
+
+* **NAS & ホームラボ愛好家**：Unraid、TrueNAS、または fnOS 上の単一コンテナ内で、Redroid クラウドフォン、Linux ワークスペース、Wolf ゲームストリーミングをまとめてホストしたい方。
+* **ゲーマー & 配信視聴者**：PC やタブレットのブラウザから、リアルタイム AI 翻訳と高画質アップスケーリング機能付きで海外ゲームやモバイルゲームを快適にプレイしたい方。
+* **SBC & ハードウェア愛好家**：OrangePi 5 Plus（`rk3588-hdmirx`）からハードウェアエンコードされた H.264/H.265 映像を任意のブラウザへ直接ストリーミングしたい方。
+
+## ✨ 対応バックエンドと機能一覧
+
+| バックエンド | 映像・音声 | 入力・操作 | 追加機能 |
+| --- | --- | --- | --- |
+| **Android (`scrcpy`)** | 低遅延 H.264 / H.265 + 音声 | マルチタッチ（筆圧対応）、UHID マウス / キーボード / ゲームパッド | ワイヤレス ADB ペアリング、クリップボード同期、Redroid 対応 |
+| **GameStream (`Sunshine` / `Wolf`)** | 低遅延 H.264 / H.265 + 音声 | マウス、キーボード、タッチ、ゲームパッド | フルデスクトップ＆クラウドゲーミング対応 |
+| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（Xorg/Sway では GPU アクセラレーション対応） | マウス、キーボード、タッチ（`uinput` / `seatd`） | ヘッドレス仮想デスクトップ |
+| **RK3588 (`rk3588-hdmirx`)** | RKMPP ハードウェアエンコードによる HDMI-in 入力 | 視聴のみ（View-only） | OrangePi 5 Plus Armbian ベンダーカーネルで動作確認済み |
+
+## 🛠️ 動作要件・事前準備
+
+scrmux は **ブラウザ（視聴側）** ↔ **scrmux サーバー（中継/ホスト）** ↔ **ターゲットデバイス（操作対象）** の3層アーキテクチャを採用しています。
+
+### 1. ブラウザ側（クライアント）
+
+* **最新の Web ブラウザ**：**WebRTC** ハードウェアデコード（**H.264 High Profile** または **H.265 Main Profile**）に対応した Chrome、Edge、Safari、または Firefox。
+* **HTTPS 環境** *（推奨）*：**WebSR 超解像**、**クリップボード同期**、または **WebSocket** ストリーミングモードを使用する場合に必要です。
+
+---
+
+### 2. サーバー側（scrmux を実行する環境）
+
+ホストするバックエンドに応じて、サーバー（Linux、Windows、macOS、Docker、または Termux）上に必要な環境を準備してください：
+
+| ターゲットバックエンド | サーバー側の要件 |
+| --- | --- |
+| **GameStream (`Sunshine` / `Wolf`)** | **追加の依存関係なし** —— 単一の scrmux バイナリのみでそのまま動作します。 |
+| **Android (`scrcpy`)** | `PATH` に `adb`（`android-tools`）が含まれていること。*（見つからない場合、scrmux が自動的にダウンロードを試みます。）* |
+| **Linux 仮想デスクトップ** | `xvfb`、`ffmpeg`、`xfce4`、`sway`、`wf-recorder`、および `seatd`（加えてマウス/キーボード入力エミュレーション用の `uinput` 権限）。 |
+| **RK3588 HDMI-in** | `rk3588-hdmirx` が有効化された Armbian/ベンダーカーネル、RKMPP 対応の FFmpeg（例：`/usr/lib/jellyfin-ffmpeg/ffmpeg`）、`v4l-utils`、および `sudo chmod 666 /dev/mpp_service` の実行。 |
+
 ```bash
-sudo apt install adb
+# 1. Android ストリーミング用の最小限の依存パッケージをインストール:
+sudo apt update && sudo apt install -y adb
 
-# Linux のディスプレイをストリーミングする場合：
-sudo apt install xvfb ffmpeg xfce4 sway wf-recorder seatd
+# オプション: Linux ヘッドレス仮想デスクトップ (Xorg / Sway) 用の依存パッケージをインストール:
+# sudo apt install -y xvfb ffmpeg xfce4 sway wf-recorder seatd
+
+# 2. 最新の scrmux バイナリ (amd64) とデフォルト設定ファイルをダウンロード:
+mkdir -p scrmux/data && cd scrmux
+curl -fL https://github.com/huonwe/scrmux/releases/latest/download/scrmux-linux-amd64 -o scrmux
+curl -fsSL https://raw.githubusercontent.com/huonwe/scrmux/main/config.yml -o ./data/config.yml
+chmod +x scrmux
+
+# 3. TLS を有効にして scrmux を起動（https://<あなたのIP>:8081 にアクセス）:
+./scrmux --tls
 
 ```
 
-> **注意**：Xorg を使用する場合は、本プログラムを root 権限で実行する必要がある場合があります。
+Linux デスクトップバックエンドに関する注意事項：
 
-> **注意**：Sway を使用する場合は、`wf-recorder` が使用されます。
+* Xorg モードでは、scrmux を root 権限で実行する必要がある場合があります。
+* Sway モードの画面キャプチャには wf-recorder を使用します。
+* 入力パススルー（キーボード/マウス）には、uinput カーネルモジュールと適切な seatd 権限が必要です。
 
-> **注意**：キーボードとマウスのパススルーを利用するには、いずれの環境でも `uinput` と `seatd`、および適切な権限設定が必要です。
+### 3. ターゲットデバイス側（操作対象デバイス）
 
-#### rk3588 HDMI 入力の要件
+Android デバイス：スマホ側へのアプリインストールは不要です。「開発者向けオプション」→「USB デバッグ」または「ワイヤレスデバッグ」（ペアリングコード対応）を有効にするだけです。
 
-* HDMI RX をサポートするベンダーカーネル（`rk3588-hdmirx` が有効化されていること）。
-* RKMPP をサポートする FFmpeg ビルド（例：`/usr/lib/jellyfin-ffmpeg/ffmpeg`）。
-* MPP サービスに対する適切な読み書き権限：`sudo chmod 666 /dev/mpp_service`。
-* システムパッケージ `v4l-utils`。
+PC / クラウドゲーミングホスト：Sunshine または Wolf がインストールされ、起動している必要があります。
 
----
+HDMI ソース（RK3588 用）：任意の標準 HDMI 出力機器（PC、ゲーム機、カメラなど）をボードの HDMI-in ポートに接続してください。
 
 ## 🚀 使い方
 
 ### 方法 1：ビルド済みバイナリを使用
 
 [Releases](https://github.com/huonwe/scrmux/releases) ページから最新のバイナリをダウンロードします。
+
+次に、以下のコマンドを実行します：
+
 ```bash
 mkdir ./data
 curl -fsSL https://raw.githubusercontent.com/huonwe/scrmux/main/config.yml -o ./data/config.yml
-# You might need to change some settings here.
+# 必要に応じて設定ファイルの内容を編集してください。
+
 ```
 
 ```bash
-./scrmux -D ./data
+# Android デバイスをペアリングして接続
+adb pair <Android デバイスの IP>
+adb connect <Android デバイスの IP>
+
+./scrmux --tls
 
 ```
 
-その後、ブラウザを開いて `http://<あなたのIP>:8081` にアクセスしてください。
+ブラウザを開き、`https://<あなたのIP>:8081` にアクセスしてください。
 
 ### 方法 2：ソースからビルド
 
-通常は、`make` を実行するだけでビルドできます。
+通常は `make` を実行するだけでビルドできます。
 
 > **Termux に関する注意**：Termux 上でネイティブビルドを行う場合は、`go build -ldflags "-checklinkname=0"` を実行する必要があります。
 
 ```bash
-git clone [https://github.com/huonwe/scrmux.git](https://github.com/huonwe/scrmux.git)
+git clone https://github.com/huonwe/scrmux.git
 cd scrmux
 make
 
 ```
 
-### 方法 3：Docker を使用
+### 方法 3：Docker
 
 ```yaml
 services:
@@ -134,43 +138,45 @@ services:
     restart: unless-stopped
     volumes:
       - /dev/bus/usb:/dev/bus/usb
-      - ./data:/scrmux/data
     privileged: true
+    environment:
+      - TLS=true
+      - IP="0.0.0.0"
+      - PORT=8081
 
 
 ```
 
-> 💡 **ヒント：** WebRTC の UDP トラフィックおよび USB デバイス接続の安定性のため、`host` ネットワークモードの使用を強く推奨します。
+> 💡 **ヒント：** WebRTC の UDP 通信および USB デバイス接続の安定性を確保するため、`host` ネットワークモードの使用を強く推奨します。
 
-#### Android デバイスのペアリング
+#### Android のペアリング
 
-最初に [ワイヤレスデバッグ](https://developer.android.com/studio/debug/dev-options#enable) を使用して Android デバイスをペアリングする必要がある場合があります（「ペア設定コードによるデバイスのペア設定」に対応しています）。ペアリング完了後、Web UI 上の **Connect** ボタンをクリックしてください。
-*注意：ストリーミング開始後に画面が真っ黒な場合は、画面表示に変化を与える操作（物理音量ボタンを押すなど）を行うと、フレームが強制的に更新されます。*
+事前に[ワイヤレスデバッグ](https://developer.android.com/studio/debug/dev-options#enable)で Android デバイスをペアリングしておく必要があります。「ペアリング コードによるデバイスのペアリング」にも対応しています。ペアリング完了後、Web UI 上の **Connect** ボタンをクリックしてください。
+*注意：ストリーミング開始後に画面が真っ暗な場合は、端末の物理音量ボタンを押すなどして画面表示に変化を与えると、フレームが強制的に更新されます。*
 
 ---
 
 ## 📖 ドキュメント
 
-* [Redroid クイックスタート](doc/quick-start-redroid.md)
 * [開発者向けドキュメント](doc/dev)
 
 ---
 
 ## ❓ よくある質問 (FAQ)
 
-**Q: カスタム Android デバイスで `MediaCodec 0x80001001 Exception` エラーが発生してクラッシュします。**
+**Q：カスタム Android デバイスで `MediaCodec 0x80001001 Exception` のクラッシュが発生します。**
 
-* これは通常、H.264 High Profile（`profile=8`）が原因で発生します。
-* **解決策**：`video_codec_options` で `profile=1` を設定してください。
+* 通常、H.264 High Profile（`profile=8`）との互換性が原因です。
+* **解決方法**：`video_codec_options` で `profile=1` を設定してください。
 
 ---
 
 ## 🤝 謝辞
 
 * 接続関連のバグを修正してくださった [@Enterpr1se0](https://github.com/Enterpr1se0) 氏と [@rogniceguy-max](https://github.com/rogniceguy-max) 氏に深く感謝いたします！
-* 未使用の sdriver リソース解放バグの修正と Android ADB マネージャーの追加をしてくださった [youyoudezhuzhu/scrmux](https://github.com/youyoudezhuzhu/scrmux) に深く感謝いたします！
-* 超解像機能の実装にあたり [websr](https://github.com/sb2702/websr) を利用させていただきました。
+* 未使用の sdriver リソース解放バグの修正および Android ADB マネージャーを追加してくださった [youyoudezhuzhu/scrmux](https://github.com/youyoudezhuzhu/scrmux) に深く感謝いたします！
+* 超解像技術の利用にあたり、[websr](https://github.com/sb2702/websr) に感謝いたします。
 
 ## 📄 ライセンス
 
-このプロジェクトは **GNU Affero General Public License v3.0** のもとで公開されています。
+本プロジェクトは **GNU Affero General Public License v3.0** の下でライセンスされています。

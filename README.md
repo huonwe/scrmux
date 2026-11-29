@@ -1,5 +1,7 @@
-# 📺 scrmux
-
+<div align="center">
+  <img src="public/static/favicon//logo.svg" alt="scrmux logo" width="140" />
+  <h1>Scrmux</h1>
+</div>
 <p align="center">
   <a href="https://github.com/huonwe/scrmux/releases"><img src="https://img.shields.io/github/v/release/huonwe/scrmux?style=flat-square&color=blue" alt="GitHub Release"></a>
   <a href="https://github.com/huonwe/scrmux/stargazers"><img src="https://img.shields.io/github/stars/huonwe/scrmux?style=flat-square&color=yellow" alt="GitHub Stars"></a>
@@ -34,7 +36,7 @@ Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK
 
 ## ⚡ Why scrmux?
 
-Most remote streaming tools force you to juggle separate apps, suffer blurry low-bitrate streams, or manually screenshot foreign text. **scrmux unifies everything into one lightweight web interface:**
+Most remote streaming tools force you to juggle separate apps, suffer blurry low-bitrate streams, or manually screenshot foreign text. **Scrmux unifies everything into one lightweight web interface:**
 
 * 🔍 **Client-Side WebSR Super Resolution**: Upscale low-bitrate streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks without extra server GPU load.
 * 🌐 **Instant LLM OCR Translation**: Playing untranslated games or watching foreign streams? Select any region on screen to extract and translate text on the fly via your preferred LLM endpoint.
