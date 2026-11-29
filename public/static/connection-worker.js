@@ -6,6 +6,8 @@ const MEDIA_KIND_AUDIO = 1;
 let ctx2d = null;
 let canvas2d = null;
 
+let audioPort = null; // 指向 audioWorklet 的 MessagePort
+
 // ================= WebSR 旁路状态 =================
 let srPort = null; // 指向 websrWorker 的 MessagePort
 let srEnabled = false; // 仅通过布尔值控制路由，连端口都不用反复关闭重建
@@ -150,7 +152,26 @@ async function startWebSocketMode(url, videoCodec, audioCodec = 'opus') {
   if (audioCodec) {
     audioDecoder = new AudioDecoder({
       output: (audioData) => {
-        self.postMessage({ type: 'audio', audioData }, [audioData]);
+        const frames = audioData.numberOfFrames;
+        const channels = audioData.numberOfChannels;
+
+        // 提取标准 f32-planar PCM 数据并立即关闭 AudioData
+        const left = new Float32Array(frames);
+        audioData.copyTo(left, { planeIndex: 0, format: 'f32-planar' });
+
+        let right = null;
+        const transferList = [left.buffer];
+        if (channels > 1) {
+          right = new Float32Array(frames);
+          audioData.copyTo(right, { planeIndex: 1, format: 'f32-planar' });
+          transferList.push(right.buffer);
+        }
+        audioData.close();
+
+        // 零拷贝转移底层 ArrayBuffer 给 AudioWorklet 线程
+        if (audioPort) {
+          audioPort.postMessage({ left, right }, transferList);
+        }
       },
       error: (err) => {
         console.error('AudioDecoder error:', err);
@@ -202,7 +223,7 @@ async function startWebSocketMode(url, videoCodec, audioCodec = 'opus') {
     // --- 音频包分流 ---
     if (packet.kind === MEDIA_KIND_AUDIO) {
       if (!audioDecoder || audioDecoder.state !== 'configured') return;
-      if (audioDecoder.decodeQueueSize > 15) return;
+      if (audioDecoder.decodeQueueSize > 3) return;
 
       audioDecoder.decode(new EncodedAudioChunk({
         type: 'key', // Opus 每个包都是独立帧，固定填 'key'
@@ -253,6 +274,14 @@ self.onmessage = async (e) => {
 
   switch (msg.type) {
     case 'bind-2d-canvas':
+      break;
+
+    // ================= 绑定 Audio 直连端口 =================
+    case 'set-audio-port':
+      if (audioPort) {
+        audioPort.close();
+      }
+      audioPort = msg.port;
       break;
 
     // ================= 绑定 WebSR 直连端口 =================
