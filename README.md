@@ -18,7 +18,7 @@
 </p>
 
 **Turn any browser into an AI-enhanced universal remote screen.**  
-Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **WebSR Super Resolution (Anime4K models)** and **LLM OCR Translation**.
+Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **WebSR Super Resolution (Anime4K models)** and **LLM Translation**.
 
 > [!NOTE]
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Unified Web Screen Multiplexer).
