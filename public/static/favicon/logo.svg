@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    
+    <linearGradient id="grad-tr" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f09a59" />
+      <stop offset="100%" stop-color="#de7449" />
+    </linearGradient>
+
+    
+    <linearGradient id="grad-bl" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d66560" />
+      <stop offset="100%" stop-color="#b54952" />
+    </linearGradient>
+
+    
+    <linearGradient id="grad-clip" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e89e3c" />
+      <stop offset="100%" stop-color="#f7c55f" />
+    </linearGradient>
+
+    <clipPath id="clip-tr-left">
+      <rect x="150" y="128" width="62" height="190" />
+    </clipPath>
+    <clipPath id="clip-bl-right">
+      <rect x="295" y="212" width="55" height="75" />
+    </clipPath>
+
+    <mask id="mask-clip" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect x="0" y="0" width="512" height="512" fill="#fff" />
+      <rect x="68" y="212" width="264" height="172" rx="28" fill="none" stroke="#000" stroke-width="22.2" clip-path="url(#clip-bl-right)" />
+      <rect x="180" y="128" width="264" height="172" rx="28" fill="none" stroke="#000" stroke-width="22.2" clip-path="url(#clip-tr-left)" />
+    </mask>
+
+    <mask id="mask-tr" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect x="0" y="0" width="512" height="512" fill="#fff" />
+      <g transform="translate(256, 262) rotate(-38)">
+        <line x1="-65" y1="23" x2="-15" y2="23" stroke="#000" stroke-width="12.2" />
+      </g>
+    </mask>
+
+    <mask id="mask-bl" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect x="0" y="0" width="512" height="512" fill="#fff" />
+      <rect x="180" y="128" width="264" height="172" rx="28" fill="none" stroke="#000" stroke-width="22.2" />
+      <g transform="translate(256, 262) rotate(-38)">
+        <line x1="25" y1="-23" x2="80" y2="-23" stroke="#000" stroke-width="12.2" />
+      </g>
+    </mask>
+  </defs>
+
+  <rect x="68" y="212" width="264" height="172" rx="28" fill="none" stroke="url(#grad-bl)" stroke-width="22" mask="url(#mask-bl)" />
+  <rect x="180" y="128" width="264" height="172" rx="28" fill="none" stroke="url(#grad-tr)" stroke-width="22" mask="url(#mask-tr)" />
+
+  <g mask="url(#mask-clip)">
+    <g transform="translate(256, 262) rotate(-38)">
+      <path d="M -100 -23 L -112 -23 A 23 23 0 0 0 -112 23 L 116 23 A 23 23 0 0 0 116 -23 L -76 -23" fill="none" stroke="url(#grad-clip)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+  </g>
+</svg>
