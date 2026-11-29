@@ -1,5 +1,6 @@
 html, body {
     height: 100%;
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -13,31 +14,58 @@ html, body {
     flex-direction: row;
     width: 100%;
     height: 100%;
+    overflow: hidden;
 }
 
-/* 外层容器：负责黑色背景与居中对齐 */
-#canvasContainer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+/* 视频舞台容器：占满剩余空间，黑边底色为纯黑 */
+#screen-container {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
     background-color: #000;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* 全屏状态适配 */
+#screen-container:fullscreen,
+#screen-container:-webkit-full-screen {
+    width: 100vw;
+    height: 100vh;
+    background-color: #000;
+}
+
+/* 双 Canvas 公共基础样式 */
+#canvas-2d,
+#canvas-sr {
+    display: block;
     width: 100%;
     height: 100%;
-}
-
-/* 画布本身：紧贴画面比例，不带内部黑边 */
-#remoteCanvas {
-    width: auto;
-    height: auto;
-    max-width: 100%;
-    max-height: 100%;
-    display: block;
+    object-fit: contain;
     touch-action: none;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.5);
 }
 
+/* 下层 2D 画布：常驻布局并接收远控鼠标/触控事件 */
+#canvas-2d {
+    position: relative;
+    z-index: 0;
+}
+
+/* 上层 WebSR 超分画布：纯展示，事件全部穿透给下层 */
+#canvas-sr {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0;
+}
+
+/* 右侧控制栏 */
 .controls-container {
     width: 60px;
+    flex-shrink: 0;
     padding: 20px 10px;
     display: flex;
     flex-direction: column;
@@ -64,6 +92,7 @@ html, body {
 .control-btn {
     width: 100%;
     height: 40px;
+    flex-shrink: 0;
     border: none;
     border-radius: 8px;
     background-color: #333;
@@ -81,13 +110,19 @@ html, body {
 .control-btn:hover {
     background-color: #444;
     transform: translateY(-1px);
-    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 .control-btn:active {
     background-color: #222;
     transform: translateY(1px);
     box-shadow: none;
+}
+
+.control-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
 }
 
 .control-btn.primary {
@@ -99,7 +134,7 @@ html, body {
 }
 
 .control-btn.active {
-    border: 2px solid #4caf50; /* Green border */
+    border: 2px solid #4caf50;
     color: #4caf50;
 }
 
@@ -108,4 +143,5 @@ html, body {
     width: 100%;
     background-color: #333;
     margin: 5px 0;
+    flex-shrink: 0;
 }

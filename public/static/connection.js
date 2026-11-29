@@ -4,6 +4,7 @@ import { HandleBinaryData } from './connection-handle-msg.js'
 import { SetupWebSocketTransport } from './connection-websocket.js'
 import { SetupLocal, SetRemoteDescription, SendDataChannelPacket } from './connection-webrtc.js';
 import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js'; // 路径按实际位置调整
+import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection-translate.js'; // 按实际文件名调整
 import { CreateButtonUHIDKeyboard } from '/static/capabilities/uhid_keyboard.js';
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
@@ -90,6 +91,7 @@ export async function StartSession() {
         const worker = new Worker('/static/connection-worker.js');
         streamWorker = worker;
         SyncWebSRWithStreamWorker(worker);
+        SyncOCRWithStreamWorker(worker);
         const canvas = getRemoteCanvas()
         const offscreen = canvas.transferControlToOffscreen();
         worker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
@@ -122,6 +124,7 @@ export async function StartSession() {
             }
             if (event.data.type === 'resolution') {
                 currentVideoResolution = event.data;
+                SyncOverlayPosition();
                 console.log("Video resolution received:", currentVideoResolution);
             }
         };

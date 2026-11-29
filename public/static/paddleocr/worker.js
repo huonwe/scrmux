@@ -328,7 +328,7 @@ async function ensurePaddleOCR() {
     initPromise = (async () => {
         self.postMessage({
             type: 'ERROR',
-            error: 'Now loading OCR model (first run will download about 15MB from Hugging Face, please wait)...',
+            error: 'Now loading OCR model (first run will download about 30MB from Hugging Face and Github, please wait)...',
         });
         const ort = await import(OCR_MODEL_SETTINGS.ortModuleUrl);
         ort.env.wasm.wasmPaths = OCR_MODEL_SETTINGS.wasmBasePath;
@@ -519,16 +519,10 @@ async function recognizeBoxText(sourceCanvas, box) {
     return text.trim();
 }
 
-async function runPaddleOCR(bitmap) {
+async function runPaddleOCR(w, h) {
     await ensurePaddleOCR();
 
-    const w = bitmap.width;
-    const h = bitmap.height;
-    workCanvas.width = w;
-    workCanvas.height = h;
-    workCtx.drawImage(bitmap, 0, 0, w, h);
     const imgData = workCtx.getImageData(0, 0, w, h);
-
     const boxes = await detectTextBoxes(imgData, w, h);
     if (boxes.length === 0) return '';
 
@@ -540,7 +534,6 @@ async function runPaddleOCR(bitmap) {
         }
     }
 
-    // 合并多行台词（若首行为较短的角色名，保留换行以区分说话人与正文）
     if (lines.length >= 2 && lines[0].length <= 12) {
         return `${lines[0]}\n${lines.slice(1).join('')}`;
     }
@@ -548,92 +541,110 @@ async function runPaddleOCR(bitmap) {
 }
 
 // =========================================================================
-// 4. Worker 消息入口
+// 4. Worker 消息入口与旁路帧直连管线
 // =========================================================================
 
-self.onmessage = async (e) => {
-    const msg = e.data || {};
-    if (msg.type === 'UPDATE_SETTINGS' && msg.settings) {
-        console.log('Updating translate settings', msg);
-        TRANSLATE_SETTINGS.llm_endpoint = msg.settings.translate_llm_endpoint;
-        TRANSLATE_SETTINGS.llm_prompt = msg.settings.translate_llm_prompt;
-        TRANSLATE_SETTINGS.llm_secret = msg.settings.translate_llm_secret;
-        TRANSLATE_SETTINGS.llm_model = msg.settings.translate_llm_model;
-        TRANSLATE_SETTINGS.user_language = msg.settings.user_language;
-        TRANSLATE_SETTINGS.llm_system_prompt = msg.settings.translate_llm_system_prompt;
+let sourcePort = null;
+let currentRoi = null;      // { nx, ny, nw, nh }
+let isOcrProcessing = false; // 防积压锁：模型推理或 LLM 请求期间直接丢弃新到达的帧
+
+function resetDiffState() {
+    prevSample = null;
+    lastOcrSample = null;
+    lastMotionTime = 0;
+    pendingStartTime = 0;
+    hasPendingChange = false;
+    lastOriginalText = '';
+    lastTranslatedText = '';
+}
+
+function bindSourcePort(port) {
+    if (sourcePort) {
+        sourcePort.onmessage = null;
+        sourcePort.close();
+    }
+    sourcePort = port;
+    sourcePort.onmessage = (event) => {
+        if (event.data?.type === 'ocr-frame' && event.data.frame) {
+            handleIncomingVideoFrame(event.data.frame);
+        }
+    };
+}
+
+async function handleIncomingVideoFrame(frame) {
+    // 1. 尚未框选区域，或上一轮 OCR/翻译仍在执行中：立即释放帧防止显存堆积
+    if (!currentRoi || isOcrProcessing) {
+        frame.close();
         return;
     }
 
-    if (msg.type === 'RESET_DIFF') {
-        prevSample = null;
-        lastOcrSample = null;
-        lastMotionTime = 0;
-        pendingStartTime = 0;
-        hasPendingChange = false;
-        lastOriginalText = '';
-        lastTranslatedText = '';
+    const fullW = frame.displayWidth;
+    const fullH = frame.displayHeight;
+    const sx = Math.max(0, Math.floor(currentRoi.nx * fullW));
+    const sy = Math.max(0, Math.floor(currentRoi.ny * fullH));
+    const sw = Math.min(fullW - sx, Math.ceil(currentRoi.nw * fullW));
+    const sh = Math.min(fullH - sy, Math.ceil(currentRoi.nh * fullH));
+
+    if (sw < 8 || sh < 8) {
+        frame.close();
         return;
     }
 
-    if (msg.type !== 'OCR_FRAME' || !msg.bitmap) return;
-    const bitmap = msg.bitmap;
+    // 2. 同步把 ROI 区域画入 workCanvas 后立即 close() 释放 VideoFrame（不跨异步等待占用解码器缓冲）
+    try {
+        workCanvas.width = sw;
+        workCanvas.height = sh;
+        workCtx.drawImage(frame, sx, sy, sw, sh, 0, 0, sw, sh);
+    } finally {
+        frame.close();
+    }
+
+    isOcrProcessing = true;
     const now = performance.now();
 
     try {
-        const curSample = sampleLuma(bitmap);
+        const curSample = sampleLuma(workCanvas);
 
-        // 0. 首帧初始化：记录基准并进入等待稳定状态
+        // 0. 首帧初始化
         if (!prevSample) {
             prevSample = curSample;
             lastMotionTime = now;
             pendingStartTime = now;
             hasPendingChange = true;
-            self.postMessage({ type: 'SKIPPED', reason: 'init_wait' });
             return;
         }
 
-        // 计算发生明显变化的网格数量
         const motionBlocks = countChangedBlocks(curSample, prevSample);
         prevSample = curSample;
 
-        // 1. 超过 CURSOR_MAX_BLOCKS 个网格仍在变化（打字 / 翻页中）：重置静止计时器
+        // 1. 打字/翻页动画中
         if (motionBlocks > CURSOR_MAX_BLOCKS) {
             if (!hasPendingChange) {
                 hasPendingChange = true;
                 pendingStartTime = now;
             }
             lastMotionTime = now;
-
-            // 若未超过最大兜底等待时间，则继续等待动画结束；超时则放行强行识别一次
-            if (now - pendingStartTime < MAX_WAIT_MS) {
-                self.postMessage({ type: 'SKIPPED', reason: 'animating' });
-                return;
-            }
+            if (now - pendingStartTime < MAX_WAIT_MS) return;
         }
 
-        // 2. 画面静止（或仅光标在转）且没有待处理的新变化：直接跳过
-        if (!hasPendingChange) {
-            self.postMessage({ type: 'SKIPPED', reason: 'idle' });
-            return;
-        }
+        // 2. 无待处理变化
+        if (!hasPendingChange) return;
 
-        // 3. 文本已停止变化，但持续静止时间未达到设定时长：继续等待
+        // 3. 等待画面彻底静止
         if (now - lastMotionTime < STABLE_DURATION_MS && now - pendingStartTime < MAX_WAIT_MS) {
-            self.postMessage({ type: 'SKIPPED', reason: 'waiting_stable' });
             return;
         }
 
-        // 4. 满足触发条件：消耗标记，并与上一次执行 OCR 的画面对比去重
+        // 4. 触发识别与去重
         hasPendingChange = false;
         pendingStartTime = 0;
 
         if (lastOcrSample && countChangedBlocks(curSample, lastOcrSample) <= CURSOR_MAX_BLOCKS) {
-            self.postMessage({ type: 'SKIPPED', reason: 'idle' });
             return;
         }
         lastOcrSample = curSample;
 
-        const rawText = await runPaddleOCR(bitmap);
+        const rawText = await runPaddleOCR(sw, sh);
         if (!rawText) {
             lastOriginalText = '';
             lastTranslatedText = '';
@@ -641,31 +652,22 @@ self.onmessage = async (e) => {
             return;
         }
 
-        // 5. 命中上一次原文缓存：直接返回上一次保存的译文
+        // 5. 命中上一次原文缓存
         if (rawText === lastOriginalText && lastTranslatedText) {
-            self.postMessage({
-                type: 'RESULT',
-                rawText,
-                translatedText: lastTranslatedText,
-            });
+            self.postMessage({ type: 'RESULT', rawText, translatedText: lastTranslatedText });
             return;
         }
 
-        // 6. 命中历史 Map 缓存（如回看历史记录或重复选项）
+        // 6. 命中历史 Map 缓存
         if (translationCache.has(rawText)) {
             const cached = translationCache.get(rawText);
             lastOriginalText = rawText;
             lastTranslatedText = cached;
-            self.postMessage({
-                type: 'RESULT',
-                rawText,
-                translatedText: cached,
-            });
-            console.log('Cache hit for rawText:', rawText, 'cached translation:', cached);
+            self.postMessage({ type: 'RESULT', rawText, translatedText: cached });
             return;
         }
 
-        // 7. 调用 Ollama 翻译并更新上一次原文/译文缓存
+        // 7. 调用 LLM 翻译
         const translatedText = await translateText(rawText);
         lastOriginalText = rawText;
         lastTranslatedText = translatedText;
@@ -678,6 +680,36 @@ self.onmessage = async (e) => {
             error: err instanceof Error ? err.message : String(err),
         });
     } finally {
-        bitmap.close();
+        isOcrProcessing = false;
+    }
+}
+
+self.onmessage = async (e) => {
+    const msg = e.data || {};
+
+    if (msg.type === 'SET_SOURCE_PORT' && msg.port) {
+        bindSourcePort(msg.port);
+        return;
+    }
+
+    if (msg.type === 'SET_ROI') {
+        currentRoi = msg.roi || null;
+        resetDiffState();
+        return;
+    }
+
+    if (msg.type === 'UPDATE_SETTINGS' && msg.settings) {
+        TRANSLATE_SETTINGS.llm_endpoint = msg.settings.translate_llm_endpoint;
+        TRANSLATE_SETTINGS.llm_prompt = msg.settings.translate_llm_prompt;
+        TRANSLATE_SETTINGS.llm_secret = msg.settings.translate_llm_secret;
+        TRANSLATE_SETTINGS.llm_model = msg.settings.translate_llm_model;
+        TRANSLATE_SETTINGS.user_language = msg.settings.user_language;
+        TRANSLATE_SETTINGS.llm_system_prompt = msg.settings.translate_llm_system_prompt;
+        return;
+    }
+
+    if (msg.type === 'RESET_DIFF') {
+        resetDiffState();
+        return;
     }
 };

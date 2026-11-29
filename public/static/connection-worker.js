@@ -5,8 +5,16 @@ const MEDIA_KIND_AUDIO = 1;
 // ================= 1. 渲染与路由状态 =================
 let ctx2d = null;
 let canvas2d = null;
+
+// ================= WebSR 旁路状态 =================
 let srPort = null; // 指向 websrWorker 的 MessagePort
 let srEnabled = false; // 仅通过布尔值控制路由，连端口都不用反复关闭重建
+
+// ================= OCR 旁路状态 =================
+let ocrPort = null;
+let ocrEnabled = false;
+let lastOcrSampleTime = 0;
+let ocrSampleInterval = 200; // 默认每 200ms 采样一帧
 
 let currentWidth = 0;
 let currentHeight = 0;
@@ -19,19 +27,39 @@ let waitingForKeyFrame = true;
 
 // 统一视频帧出口：WebRTC 和 WebSocket 解出来的 VideoFrame 全部汇合于此
 function emitFrame(frame) {
+  // 1. 分辨率变化通知主线程（保持不变）
   if (frame.displayWidth !== currentWidth || frame.displayHeight !== currentHeight) {
     currentWidth = frame.displayWidth;
     currentHeight = frame.displayHeight;
-    self.postMessage({ type: 'resolution', width: currentWidth, height: currentHeight });
+    self.postMessage({
+      type: 'resolution',
+      width: currentWidth,
+      height: currentHeight
+    });
   }
 
-  // 开启超分时：零拷贝转给 websrWorker
+  // ================= 新增：OCR 旁路节流分发 =================
+  if (ocrEnabled && ocrPort) {
+    const now = performance.now();
+    if (now - lastOcrSampleTime >= ocrSampleInterval) {
+      lastOcrSampleTime = now;
+      try {
+        // clone() 仅增加底层显存纹理引用计数（零像素拷贝），所有权转移后由 ocrWorker 负责 close()
+        const clonedFrame = frame.clone();
+        ocrPort.postMessage({ type: 'ocr-frame', frame: clonedFrame }, [clonedFrame]);
+      } catch (err) {
+        console.warn('[streamWorker] Failed to clone VideoFrame for OCR:', err);
+      }
+    }
+  }
+
+  // 2. 分支 A：已开启 WebSR，零拷贝转移给 websrWorker（保持不变）
   if (srEnabled && srPort) {
     srPort.postMessage({ type: 'frame', frame }, [frame]);
     return;
   }
 
-  // 关闭超分时：直接画回常驻的 canvas2d
+  // 3. 分支 B：未开启 WebSR，直接渲染 2D（保持不变）
   if (ctx2d && canvas2d) {
     if (canvas2d.width !== frame.displayWidth || canvas2d.height !== frame.displayHeight) {
       canvas2d.width = frame.displayWidth;
@@ -227,14 +255,38 @@ self.onmessage = async (e) => {
     case 'bind-2d-canvas':
       break;
 
+    // ================= 绑定 WebSR 直连端口 =================
     case 'set-sr-port':
       srPort = msg.port;
       break;
-
+    // ================= 开启/关闭 WebSR 旁路 =================
     case 'toggle-sr':
       srEnabled = msg.enabled;
       break;
-      
+
+    // ================= 绑定 OCR 直连端口 =================
+    case 'set-ocr-port':
+      if (ocrPort) {
+        ocrPort.close();
+      }
+      ocrPort = msg.port;
+      if (typeof msg.interval === 'number' && msg.interval > 0) {
+        ocrSampleInterval = msg.interval;
+      }
+      break;
+
+    // ================= 开启/关闭 OCR 旁路采样 =================
+    case 'toggle-ocr':
+      ocrEnabled = Boolean(msg.enabled);
+      if (typeof msg.interval === 'number' && msg.interval > 0) {
+        ocrSampleInterval = msg.interval;
+      }
+      // 每次开启时重置计时器，确保下一帧立即触发首帧采样
+      if (ocrEnabled) {
+        lastOcrSampleTime = 0;
+      }
+      break;
+
     case 'start-webrtc':
       await startWebRTCMode(msg.readable);
       break;

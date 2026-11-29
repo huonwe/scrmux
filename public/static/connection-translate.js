@@ -1,14 +1,14 @@
 import { addControlButton, ShowToast, getRemoteCanvas, getCanvasContainer } from './screen.js';
 import { getSetting } from './global-settings.js';
+import { CurrentVideoResolution, GetStreamWorker } from './connection.js';
 
-const CAPTURE_INTERVAL_MS = 200; // 采样周期（Worker 内部会自动跳过未变化帧）
+const OCR_SAMPLE_INTERVAL_MS = 200;
 const WORKER_SCRIPT_URL = new URL('./paddleocr/worker.js', import.meta.url);
 
 // 状态: 'idle' | 'selecting' | 'running'
 let translateState = 'idle';
 let ocrWorker = null;
-let workerBusy = false;
-let captureTimer = null;
+let boundStreamWorker = null;
 
 // 用户框选的归一化区域 [0, 1]（相对于实际视频画面 ContentRect）
 let roiNorm = null; // { nx, ny, nw, nh }
@@ -19,22 +19,24 @@ let subtitleOverlay = null;
 let roiGuideBox = null;
 let subtitleTextBox = null;
 
-function getTargetCanvas() {
-    const websrCanvas = document.getElementById('websr-output');
-    if (websrCanvas) {
-        return websrCanvas;
-    }
-
-    return getRemoteCanvas();
+function getActiveStreamWorker() {
+    return GetStreamWorker();
 }
 
 /**
- * 计算 <canvas> 在 object-fit: contain 下的实际有效画面区域（扣除黑边）
+ * 计算有效视频画面区域（扣除 object-fit: contain 黑边）
+ * 布局盒子始终取常驻的 canvas-2d，视频原始比例优先取 CurrentVideoResolution()
  */
-function getRenderedContentRect(canvas) {
+function getRenderedContentRect() {
+    const canvas = getRemoteCanvas();
+    if (!canvas) {
+        return { left: 0, top: 0, width: 0, height: 0, rect: { left: 0, top: 0, width: 0, height: 0 } };
+    }
+
     const rect = canvas.getBoundingClientRect();
-    const mediaW = canvas.width || 1920;
-    const mediaH = canvas.height || 1080;
+    const res = (typeof CurrentVideoResolution === 'function' ? CurrentVideoResolution() : null) || {};
+    const mediaW = res.width || canvas.width || 1920;
+    const mediaH = res.height || canvas.height || 1080;
 
     if (rect.width <= 0 || rect.height <= 0) {
         return { left: 0, top: 0, width: 0, height: 0, rect };
@@ -49,11 +51,9 @@ function getRenderedContentRect(canvas) {
     let offsetTop = 0;
 
     if (boxRatio > mediaRatio) {
-        // 左右有黑边
         contentW = rect.height * mediaRatio;
         offsetLeft = (rect.width - contentW) / 2;
     } else if (boxRatio < mediaRatio) {
-        // 上下有黑边
         contentH = rect.width / mediaRatio;
         offsetTop = (rect.height - contentH) / 2;
     }
@@ -79,14 +79,41 @@ function setButtonActive(active) {
 }
 
 // =========================================================================
-// 1. Worker 生命周期管理
+// 1. Worker 生命周期与 MessageChannel 直连管理
 // =========================================================================
 
-function ensureWorker() {
-    if (ocrWorker) return ocrWorker;
+function bindChannelToStreamWorker(streamWorker) {
+    if (!ocrWorker || !streamWorker) return;
+    const channel = new MessageChannel();
+    ocrWorker.postMessage({ type: 'SET_SOURCE_PORT', port: channel.port2 }, [channel.port2]);
+    streamWorker.postMessage(
+        { type: 'set-ocr-port', port: channel.port1, interval: OCR_SAMPLE_INTERVAL_MS },
+        [channel.port1]
+    );
+    boundStreamWorker = streamWorker;
+}
 
-    ocrWorker = new Worker(WORKER_SCRIPT_URL, { type: 'module' });
-    // 初始化配置
+function ensureWorker() {
+    if (!ocrWorker) {
+        ocrWorker = new Worker(WORKER_SCRIPT_URL, { type: 'module' });
+        ocrWorker.onmessage = (e) => {
+            const msg = e.data || {};
+            if (msg.type === 'RESULT') {
+                renderTranslationResult(msg.translatedText);
+            } else if (msg.type === 'ERROR') {
+                console.warn('[OCR Worker]', msg.error);
+                if (subtitleTextBox && !subtitleTextBox.dataset.hasText) {
+                    subtitleTextBox.textContent = `[OCR Init] ${msg.error}`;
+                    subtitleTextBox.style.display = 'block';
+                }
+            }
+        };
+        ocrWorker.onerror = (err) => {
+            console.error('[OCR Worker Fatal]', err);
+        };
+    }
+
+    // 每次启动时同步最新翻译配置
     ocrWorker.postMessage({
         type: 'UPDATE_SETTINGS',
         settings: {
@@ -95,30 +122,14 @@ function ensureWorker() {
             translate_llm_endpoint: getSetting('translate_llm_endpoint'),
             translate_llm_secret: getSetting('translate_llm_secret'),
             translate_llm_model: getSetting('translate_llm_model'),
-            translate_llm_system_prompt: getSetting('translate_llm_system_prompt')
-        }
+            translate_llm_system_prompt: getSetting('translate_llm_system_prompt'),
+        },
     });
-    ocrWorker.onmessage = (e) => {
-        const msg = e.data || {};
-        if (msg.type === 'RESULT') {
-            workerBusy = false;
-            renderTranslationResult(msg.translatedText);
-        } else if (msg.type === 'SKIPPED') {
-            workerBusy = false;
-        } else if (msg.type === 'ERROR') {
-            workerBusy = false;
-            console.warn('[OCR Worker]', msg.error);
-            if (subtitleTextBox && !subtitleTextBox.dataset.hasText) {
-                subtitleTextBox.textContent = `[OCR Init] ${msg.error}`;
-                subtitleTextBox.style.display = 'block';
-            }
-        }
-    };
 
-    ocrWorker.onerror = (err) => {
-        workerBusy = false;
-        console.error('[OCR Worker Fatal]', err);
-    };
+    const streamWorker = getActiveStreamWorker();
+    if (streamWorker && boundStreamWorker !== streamWorker) {
+        bindChannelToStreamWorker(streamWorker);
+    }
 
     return ocrWorker;
 }
@@ -128,13 +139,12 @@ function ensureWorker() {
 // =========================================================================
 
 function startRegionSelection() {
-    const canvas = getTargetCanvas();
+    const canvas = getRemoteCanvas();
     if (!canvas) {
-        notifyToast('Canvas not found (#remoteCanvas)');
+        notifyToast('Canvas not found');
         return;
     }
 
-    // 若当前处于鼠标锁定状态，先解除锁定以便用户看到光标进行框选
     if (document.pointerLockElement) {
         document.exitPointerLock();
     }
@@ -234,8 +244,7 @@ function startRegionSelection() {
             return;
         }
 
-        // 将选区换算为相对于有效画面 ContentRect 的归一化坐标 [0, 1]
-        const content = getRenderedContentRect(canvas);
+        const content = getRenderedContentRect();
         const containerRect = selectorOverlay.getBoundingClientRect();
         const absLeft = containerRect.left + left;
         const absTop = containerRect.top + top;
@@ -264,7 +273,6 @@ function startRegionSelection() {
         startAutoTranslate();
     };
 
-    // 鼠标拖拽
     selectorOverlay.addEventListener('mousedown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -305,7 +313,6 @@ function startRegionSelection() {
         stopTranslation(true);
     });
 
-    // 触控拖拽
     selectorOverlay.addEventListener('touchstart', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -334,7 +341,6 @@ function startRegionSelection() {
     }, { passive: false });
 }
 
-// 框选阶段按 Esc 取消框选，不向远端游戏转发 Escape
 document.addEventListener('keydown', (e) => {
     if (translateState === 'selecting' && e.code === 'Escape') {
         e.preventDefault();
@@ -344,7 +350,7 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 // =========================================================================
-// 3. 自动截取 Canvas ROI 与 Galgame 字幕浮层渲染
+// 3. 字幕浮层渲染与定位同步
 // =========================================================================
 
 function createSubtitleOverlay(container) {
@@ -353,12 +359,11 @@ function createSubtitleOverlay(container) {
     Object.assign(subtitleOverlay.style, {
         position: 'absolute',
         inset: '0',
-        zIndex: '22',
-        pointerEvents: 'none', // 完全穿透鼠标点击，不影响点击对话框推进剧情
+        zIndex: '22', // 位于 canvas-2d (0) 和 canvas-sr (1) 上方
+        pointerEvents: 'none',
         overflow: 'hidden',
     });
 
-    // 虚线指示框，标明当前监控区域
     roiGuideBox = document.createElement('div');
     Object.assign(roiGuideBox.style, {
         position: 'absolute',
@@ -367,7 +372,6 @@ function createSubtitleOverlay(container) {
         boxSizing: 'border-box',
     });
 
-    // 译文显示栏（贴合对话框上方或下方，保留原文可见）
     subtitleTextBox = document.createElement('div');
     Object.assign(subtitleTextBox.style, {
         position: 'absolute',
@@ -390,15 +394,13 @@ function createSubtitleOverlay(container) {
     subtitleOverlay.appendChild(roiGuideBox);
     subtitleOverlay.appendChild(subtitleTextBox);
     container.appendChild(subtitleOverlay);
-    syncOverlayPosition();
+    SyncOverlayPosition();
 }
 
-function syncOverlayPosition() {
+export function SyncOverlayPosition() {
     if (!subtitleOverlay || !roiNorm) return;
-    const canvas = getTargetCanvas();
-    if (!canvas) return;
 
-    const content = getRenderedContentRect(canvas);
+    const content = getRenderedContentRect();
     const containerRect = subtitleOverlay.getBoundingClientRect();
 
     const baseLeft = (content.rect.left - containerRect.left) + content.left;
@@ -416,7 +418,6 @@ function syncOverlayPosition() {
         height: `${boxHeight}px`,
     });
 
-    // 若选区位于画面下半部分（常规 Galgame 对话框），字幕显示在选区正上方；否则显示在选区正下方
     const placeAbove = (roiNorm.ny + roiNorm.nh / 2) > 0.45;
     Object.assign(subtitleTextBox.style, {
         left: `${boxLeft}px`,
@@ -437,59 +438,27 @@ function renderTranslationResult(translatedText) {
     subtitleTextBox.dataset.hasText = '1';
     subtitleTextBox.textContent = text;
     subtitleTextBox.style.display = 'block';
-    syncOverlayPosition();
-}
-
-async function captureAndSendRoiFrame() {
-    if (translateState !== 'running' || workerBusy || !roiNorm || !ocrWorker) {
-        return;
-    }
-
-    const canvas = getTargetCanvas();
-    if (!canvas || canvas.width <= 0 || canvas.height <= 0) {
-        return;
-    }
-
-    const sx = Math.max(0, Math.floor(roiNorm.nx * canvas.width));
-    const sy = Math.max(0, Math.floor(roiNorm.ny * canvas.height));
-    const sw = Math.min(canvas.width - sx, Math.ceil(roiNorm.nw * canvas.width));
-    const sh = Math.min(canvas.height - sy, Math.ceil(roiNorm.nh * canvas.height));
-
-    if (sw < 8 || sh < 8) return;
-
-    workerBusy = true;
-    try {
-        // 异步裁剪 Canvas 指定区域为 ImageBitmap，不阻塞主线程渲染
-        const bitmap = await createImageBitmap(canvas, sx, sy, sw, sh);
-        if (translateState !== 'running' || !ocrWorker) {
-            bitmap.close();
-            workerBusy = false;
-            return;
-        }
-        ocrWorker.postMessage({ type: 'OCR_FRAME', bitmap }, [bitmap]);
-    } catch (err) {
-        workerBusy = false;
-        console.warn('[video-translate] createImageBitmap failed:', err);
-    }
+    SyncOverlayPosition();
 }
 
 function startAutoTranslate() {
-    const canvas = getTargetCanvas();
-    if (!canvas) return;
+    const streamWorker = getActiveStreamWorker();
+    if (!streamWorker) {
+        notifyToast('Video stream worker not ready');
+        stopTranslation(false);
+        return;
+    }
 
     cleanupOverlays();
     translateState = 'running';
     setButtonActive(true);
 
     const worker = ensureWorker();
-    worker.postMessage({ type: 'RESET_DIFF' });
+    worker.postMessage({ type: 'SET_ROI', roi: roiNorm });
+    streamWorker.postMessage({ type: 'toggle-ocr', enabled: true, interval: OCR_SAMPLE_INTERVAL_MS });
 
     createSubtitleOverlay(getCanvasContainer());
     notifyToast('Auto-translate started (click the sidebar button to stop)');
-
-    // 立即抓取首帧并开启定时循环
-    captureAndSendRoiFrame();
-    captureTimer = setInterval(captureAndSendRoiFrame, CAPTURE_INTERVAL_MS);
 }
 
 function cleanupOverlays() {
@@ -506,13 +475,12 @@ function cleanupOverlays() {
 }
 
 function stopTranslation(showTip = true) {
-    if (captureTimer) {
-        clearInterval(captureTimer);
-        captureTimer = null;
-    }
+    const streamWorker = getActiveStreamWorker();
+    streamWorker?.postMessage({ type: 'toggle-ocr', enabled: false });
+    ocrWorker?.postMessage({ type: 'SET_ROI', roi: null });
+
     cleanupOverlays();
     translateState = 'idle';
-    workerBusy = false;
     roiNorm = null;
     setButtonActive(false);
 
@@ -521,9 +489,19 @@ function stopTranslation(showTip = true) {
     }
 }
 
-window.addEventListener('resize', syncOverlayPosition);
+// 供 connection.js 在重连重建 streamWorker 或收到 resolution 变化时同步状态
+export function SyncOCRWithStreamWorker(newStreamWorker) {
+    if (!ocrWorker || !newStreamWorker) return;
+    bindChannelToStreamWorker(newStreamWorker);
+    if (translateState === 'running' && roiNorm) {
+        ocrWorker.postMessage({ type: 'SET_ROI', roi: roiNorm });
+        newStreamWorker.postMessage({ type: 'toggle-ocr', enabled: true, interval: OCR_SAMPLE_INTERVAL_MS });
+    }
+}
+
+window.addEventListener('resize', SyncOverlayPosition);
 document.addEventListener('fullscreenchange', () => {
-    requestAnimationFrame(syncOverlayPosition);
+    requestAnimationFrame(SyncOverlayPosition);
 });
 
 // =========================================================================
