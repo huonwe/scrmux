@@ -1,31 +1,18 @@
 import { getRemoteCanvas, PointerLocked } from '../screen.js';
 import { NormalizeCoords } from './coordinate.js';
-import { SendPacket } from '../connection.js'
-// import { UHIDMouseEnabled } from './uhid_mouse.js'
-const TYPE_TOUCH = 0x02; // touch event
-// All Big Endian
-// Touch Packet Structure:
-// 偏移,    长度,         类型,       字段名,      说明
-// 0,       1,          uint8,      Type,       固定 0x01 (Touch)
-// 1,       1,          uint8,      Action,     "0: Down, 1: Up, 2: Move"
-// 2,       1,          uint8,      PtrId,      手指 ID (0~9)，用于多点触控
-// 3,       2,          uint16,     X,          "归一化 X (0 = 最左, 65535 = 最右)"
-// 5,       2,          uint16,     Y,          "归一化 Y (0 = 最上, 65535 = 最下)"
-// 7,       2,          uint16,     Pressure,   压力值 (通常 0 或 65535)
-// 9,       1,          uint8,      Buttons,    "鼠标按键 (1:主键, 2:右键)"
-// const TOUCH_ACTION_DOWN = 0;
-// const TOUCH_ACTION_UP = 1;
-// const TOUCH_ACTION_MOVE = 2;
-// 前端全输入模块统一枚举（鼠标、触屏、触控笔共用）
+import { SendPacket } from '../connection.js';
+import { UHIDMouseEnabled, GSTrackpadEnabled } from './state.js';
+
+const TYPE_TOUCH = 0x02;
+
 export const INPUT_ACTION = {
-    DOWN:   0,
-    UP:     1,
-    MOVE:   2,
-    CANCEL: 3, // 断触/切后台/来电中断时释放手指，防止卡死
+    DOWN: 0,
+    UP: 1,
+    MOVE: 2,
+    CANCEL: 3,
 };
 
-// 使用 requestAnimationFrame 批量处理移动事件，减少延迟
-let pendingMoveEvents = new Map(); // pointerId -> {x, y}
+let pendingMoveEvents = new Map(); // pointerId -> { x, y, pressure }
 let rafScheduled = false;
 
 function scheduleMoveSend() {
@@ -33,161 +20,164 @@ function scheduleMoveSend() {
         rafScheduled = true;
         requestAnimationFrame(() => {
             rafScheduled = false;
-            // 批量发送所有待发送的移动事件
             pendingMoveEvents.forEach((data, pointerId) => {
-                sendTouchEvent(INPUT_ACTION.MOVE, pointerId, data.x, data.y, data.pressure);
+                sendTouchEvent(INPUT_ACTION.MOVE, pointerId, data.x, data.y, data.pressure, 1);
             });
             pendingMoveEvents.clear();
         });
     }
 }
 
-// 获取触摸压力值
 function getTouchPressure(touch) {
-    // touch.force: 0.0 (无压力) 到 1.0 (最大压力)
-    // 转换为 uint16: 0 到 65535
-    // 某些设备不支持 force 属性，默认返回 1.0 (完全按下)
-    const force = typeof touch.force !== 'undefined' ? touch.force : 1.0;
-
-    // 映射到 0-65535 范围
-    // 注意：很多设备即使支持 force，也只会返回 0 或 1，而不是连续值
-    // iOS 设备(支持 3D Touch/Haptic Touch) 会返回 0.0 - 1.0 之间的浮点数
-    const pressure = Math.round(force * 65535);
-
-    return Math.max(0, Math.min(65535, pressure));
+    const force = typeof touch.force === 'number' && touch.force > 0 ? touch.force : 1.0;
+    return Math.max(0, Math.min(65535, Math.round(force * 65535)));
 }
 
-// ========== 鼠标事件处理 (单点) ==========
 let activeMousePointer = null;
+const activeTouches = new Map();   // touch.identifier -> pointerId (0~9)
+const lastValidCoords = new Map(); // pointerId -> { x, y }
 
-getRemoteCanvas().addEventListener('mousedown', (event) => {
-    // console.log("Mouse down event:", event);
-    // const remoteCanvas = getRemoteCanvas();
-    // if (PointerLocked()) return;
-    if (event.button !== 0) return; // Only Left Click
-    activeMousePointer = 0; // 使用 pointerId 0 表示鼠标
-    const coords = NormalizeCoords(event.clientX, event.clientY);
-    if (coords) {
-        sendTouchEvent(INPUT_ACTION.DOWN, 0, coords.x, coords.y);
+// 分配一个当前未被占用的 pointerId (0~9)，避免 touch.identifier 递增后 % 10 冲突
+function allocatePointerId(identifier) {
+    const used = new Set(activeTouches.values());
+    for (let id = 0; id < 10; id++) {
+        if (!used.has(id)) return id;
     }
-});
+    return identifier % 10;
+}
 
-getRemoteCanvas().addEventListener('mouseup', (event) => {
-    // const remoteCanvas = getRemoteCanvas();
-    // if (document.pointerLockElement === remoteCanvas) return;
-    // if (isUHIDMouseEnabled()) return;
-    if (activeMousePointer !== null) {
+function initTouchInput() {
+    const canvas = getRemoteCanvas();
+    if (!canvas) return;
+
+    // ========== 1. 鼠标模拟单点触控 ==========
+    canvas.addEventListener('mousedown', (event) => {
+        if (PointerLocked() || UHIDMouseEnabled()) return;
+        if (event.button !== 0) return;
+
         const coords = NormalizeCoords(event.clientX, event.clientY);
-        if (coords) {
-            sendTouchEvent(INPUT_ACTION.UP, 0, coords.x, coords.y);
-        }
-        activeMousePointer = null;
-    }
-});
+        if (!coords) return;
 
-getRemoteCanvas().addEventListener('mousemove', (event) => {
-    // const remoteCanvas = getRemoteCanvas();
-    // if (document.pointerLockElement === remoteCanvas) return;
-    // if (isUHIDMouseEnabled()) return;
-    if (activeMousePointer !== null && event.buttons === 1) {
-        // console.log("Mouse move event:", event);
-        const coords = NormalizeCoords(event.clientX, event.clientY);
-        if (coords) {
-            pendingMoveEvents.set(0, { ...coords, pressure: 65535 });
-            scheduleMoveSend();
-        }
-    }
-});
+        activeMousePointer = 0;
+        lastValidCoords.set(0, coords);
+        sendTouchEvent(INPUT_ACTION.DOWN, 0, coords.x, coords.y, 65535, 1);
+    });
 
-// 处理鼠标移出视频区域后释放的情况
-getRemoteCanvas().addEventListener('mouseleave', (event) => {
-    // const remoteCanvas = getRemoteCanvas();
-    // if (document.pointerLockElement === remoteCanvas) return;
-    if (activeMousePointer !== null && event.buttons !== 1) {
-        const coords = NormalizeCoords(event.clientX, event.clientY);
-        if (coords) {
-            sendTouchEvent(INPUT_ACTION.UP, 0, coords.x, coords.y);
-        }
-        activeMousePointer = null;
-    }
-});
-
-// ========== 触摸事件处理 (多点触控) ==========
-const activeTouches = new Map(); // touchIdentifier -> pointerId
-
-getRemoteCanvas().addEventListener('touchstart', (event) => {
-    event.preventDefault();
-
-    for (let i = 0; i < event.changedTouches.length; i++) {
-        const touch = event.changedTouches[i];
-        const pointerId = touch.identifier % 10; // 限制在 0-9 范围内
-        activeTouches.set(touch.identifier, pointerId);
-
-        const coords = NormalizeCoords(touch.clientX, touch.clientY);
-        if (coords) {
-            const pressure = getTouchPressure(touch);
-            sendTouchEvent(INPUT_ACTION.DOWN, pointerId, coords.x, coords.y, pressure);
-        }
-    }
-}, { passive: false });
-
-getRemoteCanvas().addEventListener('touchend', (event) => {
-    event.preventDefault();
-
-    for (let i = 0; i < event.changedTouches.length; i++) {
-        const touch = event.changedTouches[i];
-        const pointerId = activeTouches.get(touch.identifier);
-
-        if (pointerId !== undefined) {
-            const coords = NormalizeCoords(touch.clientX, touch.clientY);
+    canvas.addEventListener('mousemove', (event) => {
+        if (PointerLocked() || UHIDMouseEnabled()) return;
+        if (activeMousePointer !== null && (event.buttons & 1)) {
+            const coords = NormalizeCoords(event.clientX, event.clientY);
             if (coords) {
-                sendTouchEvent(INPUT_ACTION.UP, pointerId, coords.x, coords.y);
+                lastValidCoords.set(0, coords);
+                pendingMoveEvents.set(0, { ...coords, pressure: 65535 });
+                scheduleMoveSend();
             }
-            activeTouches.delete(touch.identifier);
         }
-    }
-}, { passive: false });
+    });
 
-getRemoteCanvas().addEventListener('touchmove', (event) => {
-    event.preventDefault();
+    // 绑在 window 上，确保拖出画布甚至拖出浏览器窗口外松开左键也能正常释放
+    window.addEventListener('mouseup', (event) => {
+        if (event.button !== 0 || activeMousePointer === null) return;
 
-    for (let i = 0; i < event.changedTouches.length; i++) {
-        const touch = event.changedTouches[i];
-        const pointerId = activeTouches.get(touch.identifier);
+        pendingMoveEvents.delete(0);
+        const coords = NormalizeCoords(event.clientX, event.clientY) || lastValidCoords.get(0);
+        if (coords) {
+            sendTouchEvent(INPUT_ACTION.UP, 0, coords.x, coords.y, 0, 0);
+        }
+        lastValidCoords.delete(0);
+        activeMousePointer = null;
+    });
 
-        if (pointerId !== undefined) {
+    // ========== 2. 触屏多点触控 ==========
+    canvas.addEventListener('touchstart', (event) => {
+        if (GSTrackpadEnabled()) return;
+        if (event.cancelable) event.preventDefault();
+
+        for (let i = 0; i < event.changedTouches.length; i++) {
+            const touch = event.changedTouches[i];
+            const coords = NormalizeCoords(touch.clientX, touch.clientY);
+            // 只有落点在有效画面内才建立触摸会话，避免脏状态
+            if (!coords) continue;
+
+            const pointerId = allocatePointerId(touch.identifier);
+            activeTouches.set(touch.identifier, pointerId);
+            lastValidCoords.set(pointerId, coords);
+
+            const pressure = getTouchPressure(touch);
+            sendTouchEvent(INPUT_ACTION.DOWN, pointerId, coords.x, coords.y, pressure, 1);
+        }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (event) => {
+        if (GSTrackpadEnabled()) return;
+        if (event.cancelable) event.preventDefault();
+
+        for (let i = 0; i < event.changedTouches.length; i++) {
+            const touch = event.changedTouches[i];
+            const pointerId = activeTouches.get(touch.identifier);
+            if (pointerId === undefined) continue;
+
             const coords = NormalizeCoords(touch.clientX, touch.clientY);
             if (coords) {
+                lastValidCoords.set(pointerId, coords);
                 const pressure = getTouchPressure(touch);
                 pendingMoveEvents.set(pointerId, { ...coords, pressure });
             }
         }
-    }
-    scheduleMoveSend();
-}, { passive: false });
+        scheduleMoveSend();
+    }, { passive: false });
 
-getRemoteCanvas().addEventListener('touchcancel', (event) => {
-    event.preventDefault();
+    const handleTouchRelease = (event, action) => {
+        let handled = false;
+        for (let i = 0; i < event.changedTouches.length; i++) {
+            const touch = event.changedTouches[i];
+            const pointerId = activeTouches.get(touch.identifier);
+            if (pointerId === undefined) continue;
 
-    for (let i = 0; i < event.changedTouches.length; i++) {
-        const touch = event.changedTouches[i];
-        const pointerId = activeTouches.get(touch.identifier);
+            handled = true;
+            pendingMoveEvents.delete(pointerId);
 
-        if (pointerId !== undefined) {
-            const coords = NormalizeCoords(touch.clientX, touch.clientY);
+            const coords = NormalizeCoords(touch.clientX, touch.clientY) || lastValidCoords.get(pointerId);
             if (coords) {
-                sendTouchEvent(INPUT_ACTION.CANCEL, pointerId, coords.x, coords.y,0,0);
+                sendTouchEvent(action, pointerId, coords.x, coords.y, 0, 0);
             }
+            lastValidCoords.delete(pointerId);
             activeTouches.delete(touch.identifier);
         }
-    }
-}, { passive: false });
+        if (handled && event.cancelable) {
+            event.preventDefault();
+        }
+    };
 
-function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
-    // console.log(`Sending touch event: action=${action}, ptrId=${ptrId}, x=${x}, y=${y}`);
-    SendPacket(createTouchPacket(action, ptrId, x, y, pressure, buttons));
+    canvas.addEventListener('touchend', (event) => {
+        handleTouchRelease(event, INPUT_ACTION.UP);
+    }, { passive: false });
+
+    canvas.addEventListener('touchcancel', (event) => {
+        handleTouchRelease(event, INPUT_ACTION.CANCEL);
+    }, { passive: false });
+
+    // 切后台/失去焦点时强制释放所有按住的手指或鼠标，防止卡触
+    window.addEventListener('blur', () => {
+        pendingMoveEvents.clear();
+        if (activeMousePointer !== null) {
+            const coords = lastValidCoords.get(0);
+            if (coords) sendTouchEvent(INPUT_ACTION.CANCEL, 0, coords.x, coords.y, 0, 0);
+            lastValidCoords.delete(0);
+            activeMousePointer = null;
+        }
+        activeTouches.forEach((pointerId) => {
+            const coords = lastValidCoords.get(pointerId);
+            if (coords) sendTouchEvent(INPUT_ACTION.CANCEL, pointerId, coords.x, coords.y, 0, 0);
+            lastValidCoords.delete(pointerId);
+        });
+        activeTouches.clear();
+    });
 }
 
+function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
+    SendPacket(createTouchPacket(action, ptrId, x, y, pressure, buttons));
+}
 
 function createTouchPacket(action, ptrId, x, y, pressure = 65535, buttons = 1) {
     const buffer = new ArrayBuffer(10);
@@ -201,3 +191,5 @@ function createTouchPacket(action, ptrId, x, y, pressure = 65535, buttons = 1) {
     view.setUint8(9, buttons);
     return buffer;
 }
+
+initTouchInput();

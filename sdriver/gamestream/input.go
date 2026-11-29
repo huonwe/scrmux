@@ -210,6 +210,7 @@ func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
 	// case sdriver.TOUCH_ACTION_UP:
 	// 	evType = 0x02 // LI_TOUCH_EVENT_UP
 	// }
+	// log.Println("[gamestream] touch event:", e)
 	w := float32(e.Width)
 	if w <= 0 {
 		w = float32(d.meta.Width)

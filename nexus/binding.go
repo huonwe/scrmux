@@ -180,7 +180,7 @@ func (b *remoteBinding) parseTouchEvent(raw []byte) (*sdriver.TouchEvent, error)
 		Width:     uint16(b.sdriver.MediaMeta().Width),
 		Height:    uint16(b.sdriver.MediaMeta().Height),
 	}
-	log.Printf("Parsed touch event: %+v", e)
+	// log.Printf("Parsed touch event: %+v", e)
 	return e, nil
 }
 

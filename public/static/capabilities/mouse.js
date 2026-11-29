@@ -3,11 +3,6 @@ import { getRemoteCanvas, RequestPointerLock, PointerLocked } from '../screen.js
 // 动作常量定义 (必须与 Go 后端 InputController 保持一致)
 // Go端: 0=Down, 1=Up, 2=Move
 const TYPE_MOUSE = 0x01;
-// const TYPE_TOUCH = 0x02;
-
-// const MOUSE_ACTION_DOWN = 0;
-// const MOUSE_ACTION_UP = 1;
-// const MOUSE_ACTION_MOVE = 2;
 
 export const INPUT_ACTION = {
     DOWN:   0,

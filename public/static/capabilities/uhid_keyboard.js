@@ -1,7 +1,7 @@
 
 import { addControlButton, getCanvasContainer } from '../screen.js';
 import { SendPacket } from '../connection.js';
-
+import { UHIDKeyboardEnabled, setUHIDKeyboardEnabled, setUHIDKeyboardDisabled } from './state.js';
 const UHID_KEYBOARD_MSG_CREATE = 12;
 const UHID_KEYBOARD_MSG_INPUT = 13;
 const UHID_KEYBOARD_MSG_DESTROY = 14;
@@ -9,10 +9,6 @@ const UHID_KEYBOARD_MSG_DESTROY = 14;
 const UHID_KEYBOARD_ID = 1;
 const UHID_KEYBOARD_NAME = "Virtual Keyboard";
 
-let uhidKeyboardEnabled = false;
-export function UHIDKeyboardEnabled() {
-    return uhidKeyboardEnabled;
-}
 // 记录当前按下的键 (HID Usage IDs)
 let pressedKeys = new Set();
 let currentModifiers = 0;
@@ -103,28 +99,28 @@ function initUHIDKeyboard() {
     SendPacket(createUHIDKeyboardDestroyPacket());
     const packet = createUHIDKeyboardCreatePacket();
     SendPacket(packet);
-    uhidKeyboardEnabled = true;
+    setUHIDKeyboardEnabled(true);
     console.log("UHID Keyboard device created");
 }
 
 function destroyUHIDKeyboard() {
     const packet = createUHIDKeyboardDestroyPacket();
     SendPacket(packet);
-    uhidKeyboardEnabled = false;
+    setUHIDKeyboardDisabled();
     console.log("UHID Keyboard device destroyed");
 }
 
 function toggleUHIDKeyboard() {
     const btn = document.getElementById('uhidKeyboardToggleBtn');
-    if (!uhidKeyboardEnabled) {
+    if (!UHIDKeyboardEnabled()) {
         initUHIDKeyboard();
-        uhidKeyboardEnabled = true;
+        setUHIDKeyboardEnabled(true);
         console.log("UHID Keyboard enabled");
         if (btn) btn.classList.add('active');
         showVirtualKeyboard();
     } else {
         destroyUHIDKeyboard();
-        uhidKeyboardEnabled = false;
+        setUHIDKeyboardDisabled();
         console.log("UHID Keyboard disabled");
         if (btn) btn.classList.remove('active');
         hideVirtualKeyboard();
@@ -133,23 +129,21 @@ function toggleUHIDKeyboard() {
 
 
 function sendKeyboardReport() {
-    if (!uhidKeyboardEnabled) return;
+    if (!UHIDKeyboardEnabled()) return;
 
     const packet = createUHIDKeyboardInputPacket(currentModifiers, Array.from(pressedKeys));
     SendPacket(packet);
 }
 
-export function CreateButtonUHIDKeyboard() {
-    addControlButton('uhidKeyboardToggleBtn', 'UHID Keyboard',
-        'M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z')
-        .addEventListener('click', toggleUHIDKeyboard);
-}
+addControlButton('uhidKeyboardToggleBtn', 'UHID Keyboard',
+    'M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z')
+    .addEventListener('click', toggleUHIDKeyboard);
 
 // 事件监听
 document.addEventListener('keydown', (event) => {
     console.log("Key down event:", event.code);
-    console.log("UHID Keyboard enabled:", uhidKeyboardEnabled);
-    if (!uhidKeyboardEnabled) return;
+    console.log("UHID Keyboard enabled:", UHIDKeyboardEnabled());
+    if (!UHIDKeyboardEnabled()) return;
 
     // 阻止默认行为 (拦截所有按键，包括 F1-F12)
     event.preventDefault();
@@ -180,7 +174,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 document.addEventListener('keyup', (event) => {
-    if (!uhidKeyboardEnabled) return;
+    if (!UHIDKeyboardEnabled()) return;
 
     event.preventDefault();
 
@@ -211,12 +205,12 @@ document.addEventListener('keyup', (event) => {
 
 // 窗口失去焦点时重置所有按键
 document.addEventListener('blur', () => {
-    if (uhidKeyboardEnabled && (pressedKeys.size > 0 || currentModifiers !== 0)) {
+    if (UHIDKeyboardEnabled() && (pressedKeys.size > 0 || currentModifiers !== 0)) {
         pressedKeys.clear();
         currentModifiers = 0;
         sendKeyboardReport();
     }
-},true);
+}, true);
 
 
 // ========== Packet Creation ==========
@@ -401,18 +395,26 @@ function vkKeyElement(item) {
     el.dataset.vkKey = item.k;
     if (item.m) el.dataset.vkMod = String(item.m);
     if (item.w && item.w > 1) el.style.flexGrow = String(item.w);
+
     el.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         if (item.m) {
-            // 修饰键：点一下切换锁定
             vkToggleModifier(item.m, el);
             return;
         }
-        el.setPointerCapture && el.setPointerCapture(ev.pointerId);
+        // 兼容触屏快速点击或不支持指针捕获的浏览器，避免抛出 InvalidStateError
+        if (el.setPointerCapture) {
+            try {
+                el.setPointerCapture(ev.pointerId);
+            } catch (_) {
+                // 忽略捕获失败，后续由 pointerup / pointerleave / pointercancel 兜底释放
+            }
+        }
         el.classList.add('vk-down');
         vkHeldKeys.add(item.k);
         vkSendKey(item.k, true);
     });
+
     const release = (ev) => {
         if (item.m) return;
         if (ev) ev.preventDefault();
@@ -421,13 +423,13 @@ function vkKeyElement(item) {
         el.classList.remove('vk-down');
         vkSendKey(item.k, false);
     };
+
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
     el.addEventListener('pointerleave', release);
     el.addEventListener('contextmenu', (ev) => ev.preventDefault());
     return el;
 }
-
 function vkToggleModifier(bit, el) {
     currentModifiers ^= bit;
     if (currentModifiers & bit) el.classList.add('vk-locked');
@@ -437,7 +439,8 @@ function vkToggleModifier(bit, el) {
 
 // 把某个键按下/抬起注入 UHID 键盘状态并上报
 function vkSendKey(keyName, isDown) {
-    if (!uhidKeyboardEnabled) return;
+    // 修正：调用导入的状态查询函数 UHIDKeyboardEnabled()
+    if (!UHIDKeyboardEnabled()) return;
     if (keyName === 'CTRL' || keyName === 'SHIFT' || keyName === 'ALT') return;
     const hid = VK_KEY[keyName];
     if (hid === undefined) return;
@@ -518,7 +521,11 @@ function vkSetupDrag(handle) {
         vkRoot.style.left = rect.left + 'px';
         vkRoot.style.top = rect.top + 'px';
         vkRoot.style.bottom = 'auto';
-        handle.setPointerCapture && handle.setPointerCapture(ev.pointerId);
+        if (handle.setPointerCapture) {
+            try {
+                handle.setPointerCapture(ev.pointerId);
+            } catch (_) {}
+        }
     });
     handle.addEventListener('pointermove', (ev) => {
         if (!dragging) return;

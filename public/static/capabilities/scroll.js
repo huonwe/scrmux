@@ -1,6 +1,7 @@
 import { getRemoteCanvas } from '../screen.js';
 import { SendPacket } from '../connection.js';
 import { NormalizeCoords } from './coordinate.js';
+import { UHIDMouseEnabled } from './state.js';
 const TYPE_SCROLL = 0x03; // scroll event
 const SCROLL_SCALE = 30; // 调整此值以改变滚动灵敏度
 
@@ -32,6 +33,8 @@ function sendPendingScroll() {
 
 
 const handleWheel = (event) => {
+    if (UHIDMouseEnabled()) return; // UHID 模式下交由 uhid_mouse.js 处理
+    event.preventDefault();
     // 阻止默认的页面滚动行为
     event.preventDefault();
 

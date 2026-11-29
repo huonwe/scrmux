@@ -5,7 +5,6 @@ import { SetupWebSocketTransport } from './connection-websocket.js'
 import { SetupLocal, SetRemoteDescription, SendDataChannelPacket } from './connection-webrtc.js';
 import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js'; // 路径按实际位置调整
 import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection-translate.js'; // 按实际文件名调整
-import { CreateButtonUHIDKeyboard } from '/static/capabilities/uhid_keyboard.js';
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
 
@@ -32,6 +31,7 @@ export function CurrentVideoResolution() {
 
 export function SendPacket(packet, ordered = true) {
     if (currentProtocol == "websocket") {
+        if (!wsConnection || wsConnection.readyState !== WebSocket.OPEN) return;
         wsConnection.send(packet);
     } else if (currentProtocol == "webrtc") {
         SendDataChannelPacket(packet, ordered);
@@ -192,8 +192,8 @@ async function updateUIBasedOnCapabilities(caps) {
             if (caps.is_windows) {
                 await loadScript('/static/capabilities/mouse.js');
                 await loadScript('/static/capabilities/keyboard.js');
+                await loadScript('/static/capabilities/touch.js');
                 await loadScript('/static/capabilities/gamestream.js');
-                //TODO: Use touch.js
             }
             if (caps.is_android) {
                 await loadScript('/static/capabilities/keyboard.js');
@@ -205,7 +205,7 @@ async function updateUIBasedOnCapabilities(caps) {
                 if (caps.can_uhid) {
                     try {
                         await loadScript('/static/capabilities/uhid_mouse.js');
-                        CreateButtonUHIDKeyboard();
+                        await loadScript('/static/capabilities/uhid_keyboard.js');
                         await loadScript('/static/capabilities/uhid_gamepad.js');
                         console.log("UHID scripts loaded");
                     } catch (e) {

@@ -1,18 +1,11 @@
 import { addControlButton, getRemoteCanvas } from '../screen.js';
 import { ShowToast } from '../screen.js';
 import { NormalizeCoords } from './coordinate.js';
+import { SendPacket } from '../connection.js';
+import { GSTrackpadEnabled, toggleGSTrackpad } from './state.js';
 import i18n from '../i18n.js';
 const TYPE_MOUSE = 0x01;
-const TYPE_TOUCH = 0x02;
 const TYPE_GAMEPAD = 0x11;
-
-// const MOUSE_DOWN = 0;
-// const MOUSE_UP = 1;
-// const MOUSE_MOVE = 2;
-
-// const TOUCH_MOVE = 0;
-// const TOUCH_DOWN = 1;
-// const TOUCH_UP = 2;
 
 export const INPUT_ACTION = {
     DOWN:   0,
@@ -40,7 +33,6 @@ const GS_BTN = {
     Y: 0x8000,
 };
 
-let gsTouchEnabled = false;
 let gsGamepadEnabled = false;
 let gsPhysicalRaf = null;
 let gsLastPhysicalSig = '';
@@ -57,7 +49,6 @@ const gsPadState = {
     ry: 0,
 };
 
-import { SendPacket } from '../connection.js';
 
 // =========================================================================
 // 1. GameStream Trackpad (Default) & Touch Screen (Toggleable)
@@ -77,26 +68,10 @@ function sendMousePacket(action, dx, dy, buttons, wheelX, wheelY) {
     SendPacket(buf);
 }
 
-
-function sendTouchPacket(action, ptrId, x, y, pressure) {
-    const buf = new ArrayBuffer(10);
-    const v = new DataView(buf);
-    v.setUint8(0, TYPE_TOUCH);
-    v.setUint8(1, action);
-    v.setUint8(2, ptrId & 0xFF);
-    v.setUint16(3, x, false);
-    v.setUint16(5, y, false);
-    v.setUint16(7, pressure, false);
-    v.setUint8(9, action);
-    SendPacket(buf);
-}
-
-const activeTouches = new Map();
-function initGameStreamTouchAndTrackpad() {
+function initGameStreamTrackpad() {
     const canvas = getRemoteCanvas();
     if (!canvas) return;
 
-    // --- Trackpad state (active when !gsTouchEnabled) ---
     const TRACKPAD_SENSITIVITY = 1.5;
     let tpMode = 'idle'; // 'idle' | 'one' | 'two'
     let tpStartTime = 0;
@@ -113,35 +88,10 @@ function initGameStreamTouchAndTrackpad() {
         y: (touches[0].clientY + touches[1].clientY) / 2,
     });
 
-    const handleDirectTouch = (event, action) => {
-        event.preventDefault();
-        for (let i = 0; i < event.changedTouches.length; i++) {
-            const t = event.changedTouches[i];
-            let ptrId = activeTouches.get(t.identifier);
-            if (action === INPUT_ACTION.DOWN) {
-                ptrId = t.identifier % 10;
-                activeTouches.set(t.identifier, ptrId);
-            } else if (ptrId === undefined) {
-                continue;
-            }
-            const coords = NormalizeCoords(t.clientX, t.clientY);
-            if (coords) {
-                const force = typeof t.force === 'number' && t.force > 0 ? t.force : 1.0;
-                const pressure = action === INPUT_ACTION.UP ? 0 : Math.min(65535, Math.round(force * 65535));
-                sendTouchPacket(action, ptrId, coords.x, coords.y, pressure);
-            }
-            if (action === INPUT_ACTION.UP) {
-                activeTouches.delete(t.identifier);
-            }
-        }
-    };
-
     canvas.addEventListener('touchstart', (e) => {
-        if (gsTouchEnabled) {
-            handleDirectTouch(e, INPUT_ACTION.DOWN);
-            return;
-        }
-        e.preventDefault();
+        if (!GSTrackpadEnabled()) return;
+        if (e.cancelable) e.preventDefault();
+
         if (e.touches.length === 1) {
             tpMode = 'one';
             tpStartTime = Date.now();
@@ -163,11 +113,9 @@ function initGameStreamTouchAndTrackpad() {
     }, { passive: false });
 
     canvas.addEventListener('touchmove', (e) => {
-        if (gsTouchEnabled) {
-            handleDirectTouch(e, INPUT_ACTION.MOVE);
-            return;
-        }
-        e.preventDefault();
+        if (!GSTrackpadEnabled()) return;
+        if (e.cancelable) e.preventDefault();
+
         if (tpMode === 'one' && e.touches.length === 1) {
             const dx = e.touches[0].clientX - tpLastX;
             const dy = e.touches[0].clientY - tpLastY;
@@ -204,20 +152,18 @@ function initGameStreamTouchAndTrackpad() {
         }
     }, { passive: false });
 
-    const endTrackpadOrTouch = (e) => {
-        if (gsTouchEnabled) {
-            handleDirectTouch(e, INPUT_ACTION.UP);
-            return;
-        }
-        e.preventDefault();
+    const endTrackpad = (e) => {
+        if (!GSTrackpadEnabled()) return;
+        if (e.cancelable) e.preventDefault();
+
         const elapsed = Date.now() - tpStartTime;
         if (e.touches.length === 0) {
             if (tpMode === 'one' && elapsed < 250 && tpMovedDist < 8) {
-                // Single-finger tap -> Left click
+                // 单指轻触 -> 鼠标左键
                 sendMousePacket(INPUT_ACTION.DOWN, 0, 0, 1, 0, 0);
                 sendMousePacket(INPUT_ACTION.UP, 0, 0, 1, 0, 0);
             } else if (tpMode === 'two' && elapsed < 300 && tpMovedDist < 12) {
-                // Two-finger tap -> Right click
+                // 双指轻触 -> 鼠标右键
                 sendMousePacket(INPUT_ACTION.DOWN, 0, 0, 2, 0, 0);
                 sendMousePacket(INPUT_ACTION.UP, 0, 0, 2, 0, 0);
             }
@@ -225,10 +171,9 @@ function initGameStreamTouchAndTrackpad() {
         }
     };
 
-    canvas.addEventListener('touchend', endTrackpadOrTouch, { passive: false });
-    canvas.addEventListener('touchcancel', endTrackpadOrTouch, { passive: false });
+    canvas.addEventListener('touchend', endTrackpad, { passive: false });
+    canvas.addEventListener('touchcancel', endTrackpad, { passive: false });
 }
-
 // =========================================================================
 // 2. GameStream Gamepad (Virtual Overlay + Physical Gamepad API)
 // =========================================================================
@@ -618,23 +563,27 @@ function pollPhysicalGamepads() {
 // 3. Toolbar Controls
 // =========================================================================
 
-initGameStreamTouchAndTrackpad();
+initGameStreamTrackpad();
 
-addControlButton(
-    'gamestreamTouchToggleBtn',
-    'Touch',
-    'M9 11.24V7.5C9 6.12 10.12 5 11.5 5S14 6.12 14 7.5v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74zm9.84 4.63l-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38z'
-).addEventListener('click', () => {
-    gsTouchEnabled = !gsTouchEnabled;
-    const btn = document.getElementById('gamestreamTouchToggleBtn');
-    if (btn) btn.classList.toggle('active', gsTouchEnabled);
+function toggleTrackpad() {
+    toggleGSTrackpad();
+    const btn = document.getElementById('gamestreamTrackpadToggleBtn');
+    if (btn) btn.classList.toggle('active', GSTrackpadEnabled());
     ShowToast(
-        gsTouchEnabled
-            ? (i18n.t('gamestream_touch_on') || '触控模式已开启')
-            : (i18n.t('gamestream_trackpad_on') || '触摸板模式已开启'),
+        GSTrackpadEnabled()
+            ? (i18n.t('gamestream_trackpad_on') || '触摸板模式已开启')
+            : (i18n.t('gamestream_trackpad_off') || '触摸板模式已关闭'),
         1500
     );
-});
+}
+
+// 触摸板切换按钮
+addControlButton(
+    'gamestreamTrackpadToggleBtn',
+    'Trackpad',
+    'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 11H4V6h16v9zM4 18v-1h7v1H4zm9 0v-1h7v1h-7z'
+).addEventListener('click', toggleTrackpad);
+toggleTrackpad(); // Default to turn on trackpad mode
 
 addControlButton(
     'gamestreamGamepadToggleBtn',

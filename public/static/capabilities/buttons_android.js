@@ -1,6 +1,6 @@
 import { addControlButton, addControlSeparator } from '../screen.js';
 import { SendPacket } from '../connection.js';
-import { UHIDKeyboardEnabled } from './uhid_keyboard.js';
+import { UHIDKeyboardEnabled } from './state.js';
 import { UHIDVolumePress } from './uhid_volume.js';
 
 const TYPE_KEY = 0x00; // key event
@@ -117,7 +117,7 @@ function checkOrientation() {
     if (Date.now() - lastRotateAt < ROTATE_COOLDOWN_MS) return;
     console.log("Current video resolution:", CurrentVideoResolution());
     const { width, height } = CurrentVideoResolution();
-    
+
     if (!width || !height) return;
 
     // 排除正方形窗口边界情况
@@ -141,19 +141,20 @@ window.addEventListener('resize', () => {
 });
 
 
-// addControlSeparator();
+addControlSeparator();
 addControlButton('volumeUpButton', 'volume up',
     'M3 9v6h4l5 5V4L7 9H3zm13 2h2V9h2v2h2v2h-2v2h-2v-2h-2z')
     .addEventListener('click', volumeUpButton);
 addControlButton('volumeDownButton', 'volume down',
     'M3 9v6h4l5 5V4L7 9H3zm13 2h5v2h-5z')
     .addEventListener('click', volumeDownButton);
-// window.document.querySelector('#powerButton').addEventListener('click', powerButton);
 const power = addControlButton('powerButton', 'power',
     'M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z');
 power.addEventListener('mousedown', () => pressButton(26));
 power.addEventListener('mouseup', () => releaseButton(26));
 power.addEventListener('mouseleave', () => releaseButton(26));
+addControlSeparator();
+
 addControlButton('backButton', 'back', 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z')
     .addEventListener('click', backButton);
 addControlButton('homeButton', 'home', 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z')
@@ -161,5 +162,6 @@ addControlButton('homeButton', 'home', 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z')
 addControlButton('menuButton', 'menu', 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z')
     .addEventListener('click', menuButton);
 addControlSeparator();
+
 addControlButton('rotateButton', 'rotate', 'M5 10a7 7 0 0 1 7-7v3l4-4-4-4v3a9 9 0 0 0-9 9h2zm14 4a7 7 0 0 1-7 7v-3l-4 4 4 4v-3a9 9 0 0 0 9-9h-2z')
     .addEventListener('click', rotateButton);

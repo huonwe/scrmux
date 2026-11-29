@@ -1,4 +1,4 @@
-import { UHIDKeyboardEnabled } from './uhid_keyboard.js';
+import { UHIDKeyboardEnabled } from './state.js';
 import { SendPacket } from '../connection.js';
 
 const TYPE_KEY = 0x00;
