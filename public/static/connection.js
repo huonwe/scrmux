@@ -14,6 +14,11 @@ let currentProtocol = sessionConfig.protocol_transport;
 let wsConnection;
 
 let currentVideoResolution;
+let remoteCapabilities;
+
+export function RemoteCapabilities() {
+    return remoteCapabilities;
+}
 
 export function CurrentVideoResolution() {
     return currentVideoResolution;
@@ -115,6 +120,7 @@ function handleNexusHandshake(event) {
             if (data.capabilities) {
                 const remoteMeta = data.media_meta
                 const remoteCaps = data.capabilities;
+                remoteCapabilities = remoteCaps;
                 updateUIBasedOnCapabilities(remoteCaps);
             }
         }
@@ -157,7 +163,8 @@ async function updateUIBasedOnCapabilities(caps) {
                 await loadScript('/static/capabilities/keyboard.js');
                 await loadScript('/static/capabilities/touch.js');
                 await loadScript('/static/capabilities/scroll.js');
-                await loadScript('/static/capabilities/buttons.js');
+                await loadScript('/static/capabilities/buttons_android.js');
+                await loadScript('/static/capabilities/backlight.js');
                 // Handle UHID
                 if (caps.can_uhid) {
                     try {
@@ -171,9 +178,6 @@ async function updateUIBasedOnCapabilities(caps) {
                 }
             }
 
-            if (caps.is_android) {
-                await loadScript('/static/capabilities/backlight.js');
-            }
 
             // Handle Clipboard
             if (caps.can_clipboard) {

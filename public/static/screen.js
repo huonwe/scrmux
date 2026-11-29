@@ -1,44 +1,11 @@
 const remoteCanvas = document.getElementById('canvas-2d');
 const srCanvas = document.getElementById('canvas-sr');
 const canvasContainer = document.getElementById('screen-container');
-let mannualRotate = false;
+
 remoteCanvas.style.touchAction = 'none';
 remoteCanvas.style.overscrollBehavior = 'none';
-let checkTimeout;
 
-function triggerCheck() {
-    clearTimeout(checkTimeout);
-    checkTimeout = setTimeout(checkOrientation, 1000);
-}
 
-// window.addEventListener('resize', triggerCheck);
-remoteCanvas.addEventListener('loadedmetadata', triggerCheck);
-remoteCanvas.addEventListener('resize', triggerCheck);
-
-function checkOrientation() {
-    if (mannualRotate) return;
-    const video = document.getElementById('canvas-2d');
-    if (!video.width || !video.height) return;
-
-    const isPagePortrait = window.innerHeight > window.innerWidth;
-    const isVideoLandscape = video.width > video.height;
-    const isPageLandscape = window.innerWidth > window.innerHeight;
-    const isVideoPortrait = video.height > video.width;
-
-    if ((isPagePortrait && isVideoLandscape) ||
-        (isPageLandscape && isVideoPortrait)) {
-        const packet = createRotatePacket();
-        SendPacket(packet);
-    }
-}
-
-export function SetMannualRotate(value) {
-    mannualRotate = value;
-}
-
-export function MannualRotated() {
-    return mannualRotate;
-}
 export function getRemoteCanvas() {
     return remoteCanvas;
 }

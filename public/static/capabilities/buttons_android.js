@@ -2,10 +2,11 @@ import { addControlButton, addControlSeparator } from '../screen.js';
 import { SendPacket } from '../connection.js';
 import { UHIDKeyboardEnabled } from './uhid_keyboard.js';
 import { UHIDVolumePress } from './uhid_volume.js';
-import { SetMannualRotate } from '../screen.js';
+
 const TYPE_KEY = 0x00; // key event
 const TYPE_KEY_ACTION_DOWN = 0;
 const TYPE_KEY_ACTION_UP = 1;
+
 function homeButton() {
     // KEYCODE_HOME = 3
     const KEYCODE_HOME = 3;
@@ -77,11 +78,7 @@ function menuButton() {
     SendPacket(p);
 }
 
-function rotateButton() {
-    let p = createRotatePacket();
-    SendPacket(p);
-    SetMannualRotate(true);
-}
+
 
 
 
@@ -100,6 +97,48 @@ function createKeyPacket(action, keyCode) {
     view.setUint16(2, keyCode);
     return buffer;
 }
+
+import { RemoteCapabilities, CurrentVideoResolution } from '../connection.js';
+
+let mannualRotated = false
+let resizeTimer = null;
+let lastRotateAt = 0;
+const ROTATE_COOLDOWN_MS = 1000; // 冷却时间：等待 Android 完成旋转并回传新分辨率帧
+function rotateButton() {
+    let p = createRotatePacket();
+    SendPacket(p);
+    mannualRotated = true;
+}
+
+function checkOrientation() {
+    if (mannualRotated || !RemoteCapabilities()?.can_control || !RemoteCapabilities()?.is_android) return;
+
+    // 冷却期内跳过检测，防止新分辨率尚未生效时重复发送旋转指令
+    if (Date.now() - lastRotateAt < ROTATE_COOLDOWN_MS) return;
+
+    const { width: videoW, height: videoH } = CurrentVideoResolution();
+    if (!videoW || !videoH) return;
+
+    // 排除正方形窗口边界情况
+    if (window.innerWidth === window.innerHeight) return;
+
+    const isPagePortrait = window.innerHeight > window.innerWidth;
+    const isVideoLandscape = videoW > videoH;
+
+    // 仅在“浏览器调成竖屏”且“Android 仍是横屏”时发送旋转
+    // （如果后续想改成双向自动跟随，把条件改回 isPagePortrait === isVideoLandscape 即可）
+    if (isPagePortrait == isVideoLandscape) {
+        lastRotateAt = Date.now();
+        SendPacket(createRotatePacket());
+    }
+}
+
+// 必须用 clearTimeout 做防抖，等用户停止拖动窗口 250ms 后再执行一次
+window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(checkOrientation, 250);
+});
+
 
 // addControlSeparator();
 addControlButton('volumeUpButton', 'volume up',
