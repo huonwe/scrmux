@@ -97,10 +97,16 @@ func (da *ScrcpyDriver) SendScrollEvent(e *sdriver.ScrollEvent) {
 	// 15-16: VScroll (2 bytes)
 	// 17-20: Buttons (4 bytes)
 
+	normX := float64(e.PosX)
+	normY := float64(e.PosY)
+	// 将 0~65535 还原为当前视频流的真实像素坐标
+	realX := uint32(math.Round((normX / 65535.0) * float64(da.mediaMeta.Width)))
+	realY := uint32(math.Round((normY / 65535.0) * float64(da.mediaMeta.Height)))
+	log.Printf("Scroll event real coordinates: X=%d, Y=%d", realX, realY)
 	buf := make([]byte, 21)
 	buf[0] = TYPE_INJECT_SCROLL_EVENT
-	binary.BigEndian.PutUint32(buf[1:5], e.PosX)
-	binary.BigEndian.PutUint32(buf[5:9], e.PosY)
+	binary.BigEndian.PutUint32(buf[1:5], realX)
+	binary.BigEndian.PutUint32(buf[5:9], realY)
 	binary.BigEndian.PutUint16(buf[9:11], e.Width)
 	binary.BigEndian.PutUint16(buf[11:13], e.Height)
 	binary.BigEndian.PutUint16(buf[13:15], e.HScroll)
