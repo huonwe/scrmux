@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"log"
-	"math"
 	"scrmux/sdriver"
 	"sync"
 	"sync/atomic"
@@ -118,9 +117,9 @@ func (b *remoteBinding) HandleControlEvent(raw []byte) error {
 		return fmt.Errorf("driver does not support control events")
 	}
 	event, err := b.parseEvent(raw)
-	log.Printf("[agent] Raw control event: %v", event)
+	// log.Printf("[agent] Raw control event: %v", event)
 	if err != nil {
-		log.Printf("[agent] Failed to parse control event: %v", err)
+		log.Printf("[nexus] Failed to parse control event: %v", err)
 		return err
 	}
 	// log.Println("[agent] Parsed control event:", event)
@@ -171,11 +170,6 @@ func (b *remoteBinding) parseTouchEvent(raw []byte) (*sdriver.TouchEvent, error)
 	if len(raw) != 10 {
 		return nil, fmt.Errorf("invalid touch event message length: %d", len(raw))
 	}
-	// normX := float64(binary.BigEndian.Uint16(raw[3:5]))
-	// normY := float64(binary.BigEndian.Uint16(raw[5:7]))
-	// // 将 0~65535 还原为当前视频流的真实像素坐标
-	// realX := uint32(math.Round((normX / 65535.0) * float64(b.sdriver.MediaMeta().Width)))
-	// realY := uint32(math.Round((normY / 65535.0) * float64(b.sdriver.MediaMeta().Height)))
 	e := &sdriver.TouchEvent{
 		Action:    raw[1],
 		PointerID: uint64(raw[2]),
@@ -224,16 +218,14 @@ func (b *remoteBinding) parseScrollEvent(raw []byte) (*sdriver.ScrollEvent, erro
 	if len(raw) != 10 {
 		return nil, fmt.Errorf("invalid scroll event message length: %d", len(raw))
 	}
-	normX := float64(binary.BigEndian.Uint16(raw[3:5]))
-	normY := float64(binary.BigEndian.Uint16(raw[5:7]))
-	// 将 0~65535 还原为当前视频流的真实像素坐标
-	realX := uint32(math.Round((normX / 65535.0) * float64(b.sdriver.MediaMeta().Width)))
-	realY := uint32(math.Round((normY / 65535.0) * float64(b.sdriver.MediaMeta().Height)))
+
+	log.Printf("Parsing scroll event: raw=%v", raw)
+	log.Printf("X, Y: %d, %d", binary.BigEndian.Uint16(raw[1:3]), binary.BigEndian.Uint16(raw[3:5]))
 	e := &sdriver.ScrollEvent{
-		PosX:    realX,
-		PosY:    realY,
-		Width:   uint16(65535),
-		Height:  uint16(65535),
+		PosX:    uint32(binary.BigEndian.Uint16(raw[1:3])),
+		PosY:    uint32(binary.BigEndian.Uint16(raw[3:5])),
+		Width:   uint16(b.sdriver.MediaMeta().Width),
+		Height:  uint16(b.sdriver.MediaMeta().Height),
 		HScroll: binary.BigEndian.Uint16(raw[5:7]),
 		VScroll: binary.BigEndian.Uint16(raw[7:9]),
 		Buttons: uint32(raw[9]),
