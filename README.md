@@ -18,12 +18,10 @@
   <img src="https://img.shields.io/badge/AI-Real--time%20Super%20Resolution%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4?style=flat-square" alt="AI Enhanced">
 </p>
 
-**Turn any browser into an AI-enhanced universal remote screen.**  
 Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **WebSR Super Resolution (Anime4K models)** and **LLM Translation**.
 
 > [!NOTE]
-> **Project Renamed**: **Webscreen** is now **Scrmux** (Unified Web Screen Multiplexer).
-> Existing GitHub links will automatically redirect. Please update your CLI commands, config paths, and Docker image references to `scrmux`.
+> **Project Renamed**: **Webscreen** is now **Scrmux** (Unified Web Screen Multiplexer). If you use docker, remember to update the config!
 
 [简体中文](./README.zh.md) • [日本語](./README.jp.md)
 
