@@ -114,42 +114,21 @@ jobs:
       # ==========================================
       # [Lite 版本] 构建与推送
       # ==========================================
-      # - name: Extract Docker metadata (Lite)
-      #   id: meta-lite
-      #   uses: docker/metadata-action@v6
-      #   with:
-      #     images: ${{ secrets.DOCKERHUB_USERNAME }}/scrmux
-      #     tags: |
-      #       type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-      #       type=semver,pattern={{version}}
-
-      # - name: Build and push Docker image (Lite)
-      #   uses: docker/build-push-action@v7
-      #   with:
-      #     context: .
-      #     file: ./docker/lite/Dockerfile
-      #     platforms: linux/amd64,linux/arm64
-      #     push: true
-      #     tags: ${{ steps.meta-lite.outputs.tags }}
-      #     labels: ${{ steps.meta-lite.outputs.labels }}
-
-      
-
-      - name: Extract Docker metadata (For old webscreen repo)
-        id: meta-old-webscreen
+      - name: Extract Docker metadata (Lite)
+        id: meta-lite
         uses: docker/metadata-action@v6
         with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/webscreen
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/scrmux
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
 
-      - name: Build and push Docker image (For old webscreen repo)
+      - name: Build and push Docker image (Lite)
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./docker/lite/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.meta-old-webscreen.outputs.tags }}
-          labels: ${{ steps.meta-old-webscreen.outputs.labels }}
+          tags: ${{ steps.meta-lite.outputs.tags }}
+          labels: ${{ steps.meta-lite.outputs.labels }}
