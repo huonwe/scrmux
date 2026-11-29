@@ -617,4 +617,4 @@ document.addEventListener('DOMContentLoaded', () => {
     startStreamingStatusPolling();
 });
 
-showToast("The Project has been renamed to scrmux. Please see github for details.", 'success');
+// showToast("The Project has been renamed to scrmux. Please see github for details.", 'success');
