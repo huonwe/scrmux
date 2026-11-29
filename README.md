@@ -27,9 +27,8 @@ Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK
 
 ---
 
-<!-- 💡 建议在此处直接拖入两段 5-8 秒的实机录屏（GitHub 会自动渲染为原生嵌入式视频播放器）：
-     1. 浏览器内开启/关闭 WebSR 超分前后的游戏画面锐度对比
-     2. 框选外语游戏/直播画面，触发 LLM OCR 实时翻译弹窗 -->
+https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
+
 <p align="center">
   <img src="./doc/assets/timer-difference.png" alt="scrmux Showcase" width="85%">
 </p>
