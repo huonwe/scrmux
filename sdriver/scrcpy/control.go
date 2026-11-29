@@ -45,6 +45,10 @@ func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) {
 	}
 }
 
+func (da *ScrcpyDriver) SendMouseEvent(e *sdriver.MouseEvent) {
+	log.Println("Android can't handle mouse events directly. This event will be ignored.")
+}
+
 func (da *ScrcpyDriver) SendKeyEvent(e *sdriver.KeyEvent) {
 	if da.controlConn == nil {
 		return

@@ -1,7 +1,7 @@
 import { addControlButton, addControlSeparator } from '../screen.js';
 import { SendPacket } from '../connection.js';
 import { UHIDKeyboardEnabled } from './state.js';
-import { UHIDVolumePress } from './uhid_volume.js';
+import { UHIDVolumePress } from './button_uhid.js';
 
 const TYPE_KEY = 0x00; // key event
 const TYPE_KEY_ACTION_DOWN = 0;

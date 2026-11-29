@@ -176,7 +176,8 @@ function handleNexusHandshake(event) {
 async function updateUIBasedOnCapabilities(caps) {
     if (!caps) return;
 
-    // await loadScript('/static/connection.js');
+    await loadScript('/static/connection-superresolution.js');
+    await loadScript('/static/connection-translate.js');
     // // still under developing
     // await loadScript('/static/translate.js')
 
@@ -193,7 +194,8 @@ async function updateUIBasedOnCapabilities(caps) {
                 await loadScript('/static/capabilities/mouse.js');
                 await loadScript('/static/capabilities/keyboard.js');
                 await loadScript('/static/capabilities/touch.js');
-                await loadScript('/static/capabilities/gamestream.js');
+                await loadScript('/static/capabilities/trackpad.js');
+                await loadScript('/static/capabilities/gamepad_gs.js');
             }
             if (caps.is_android) {
                 await loadScript('/static/capabilities/keyboard.js');
@@ -204,9 +206,9 @@ async function updateUIBasedOnCapabilities(caps) {
                 // Handle UHID
                 if (caps.can_uhid) {
                     try {
-                        await loadScript('/static/capabilities/uhid_mouse.js');
-                        await loadScript('/static/capabilities/uhid_keyboard.js');
-                        await loadScript('/static/capabilities/uhid_gamepad.js');
+                        await loadScript('/static/capabilities/mouse_uhid.js');
+                        await loadScript('/static/capabilities/keyboard_uhid.js');
+                        await loadScript('/static/capabilities/gamepad_uhid.js');
                         console.log("UHID scripts loaded");
                     } catch (e) {
                         console.error("Failed to load UHID scripts", e);

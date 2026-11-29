@@ -110,8 +110,8 @@ func (d *Driver) updateModifierState(vk uint16, down bool) {
 }
 
 func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
-	dx := int16(int32(e.PosX))
-	dy := int16(int32(e.PosY))
+	dx := int16(int32(e.DX))
+	dy := int16(int32(e.DY))
 	if dx != 0 || dy != 0 {
 		// NV_REL_MOUSE_MOVE_PACKET: size(4 BE=8) + magic(4 LE=0x07) + deltaX(2 BE) + deltaY(2 BE) = 12 bytes
 		pkt := make([]byte, 12)
@@ -204,12 +204,6 @@ func (d *Driver) sendHScroll(amt int16) error {
 func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
 	var evType byte = 0x03 // LI_TOUCH_EVENT_MOVE
 	evType = toSunshineTouchEvent(e.Action)
-	// switch e.Action {
-	// case sdriver.TOUCH_ACTION_DOWN:
-	// 	evType = 0x01 // LI_TOUCH_EVENT_DOWN
-	// case sdriver.TOUCH_ACTION_UP:
-	// 	evType = 0x02 // LI_TOUCH_EVENT_UP
-	// }
 	// log.Println("[gamestream] touch event:", e)
 	w := float32(e.Width)
 	if w <= 0 {

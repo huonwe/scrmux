@@ -26,8 +26,8 @@ func (d *LinuxDriver) SendEvent(event sdriver.Event) error {
 
 		// Payload
 		buf.WriteByte(v.Action)                        // [0] Action
-		binary.Write(buf, binary.BigEndian, v.PosX)    // [1-4] X (或 DeltaX)
-		binary.Write(buf, binary.BigEndian, v.PosY)    // [5-8] Y (或 DeltaY)
+		binary.Write(buf, binary.BigEndian, v.DX)      // [1-4] X (或 DeltaX)
+		binary.Write(buf, binary.BigEndian, v.DY)      // [5-8] Y (或 DeltaY)
 		binary.Write(buf, binary.BigEndian, v.Buttons) // [9-12] Buttons
 
 		// 填充滚轮数据 (对应 TouchEvent 里的 int16(0))

@@ -49,6 +49,8 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 	switch e := event.(type) {
 	case *sdriver.TouchEvent:
 		sd.SendTouchEvent(e)
+	case *sdriver.MouseEvent:
+		sd.SendMouseEvent(e)
 	case *sdriver.KeyEvent:
 		sd.SendKeyEvent(e)
 	case *sdriver.ScrollEvent:
