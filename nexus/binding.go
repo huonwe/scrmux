@@ -219,8 +219,8 @@ func (b *remoteBinding) parseScrollEvent(raw []byte) (*sdriver.ScrollEvent, erro
 		return nil, fmt.Errorf("invalid scroll event message length: %d", len(raw))
 	}
 
-	log.Printf("Parsing scroll event: raw=%v", raw)
-	log.Printf("X, Y: %d, %d", binary.BigEndian.Uint16(raw[1:3]), binary.BigEndian.Uint16(raw[3:5]))
+	// log.Printf("Parsing scroll event: raw=%v", raw)
+	// log.Printf("X, Y: %d, %d", binary.BigEndian.Uint16(raw[1:3]), binary.BigEndian.Uint16(raw[3:5]))
 	e := &sdriver.ScrollEvent{
 		PosX:    uint32(binary.BigEndian.Uint16(raw[1:3])),
 		PosY:    uint32(binary.BigEndian.Uint16(raw[3:5])),

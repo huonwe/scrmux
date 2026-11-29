@@ -102,7 +102,7 @@ func (da *ScrcpyDriver) SendScrollEvent(e *sdriver.ScrollEvent) {
 	// 将 0~65535 还原为当前视频流的真实像素坐标
 	realX := uint32(math.Round((normX / 65535.0) * float64(da.mediaMeta.Width)))
 	realY := uint32(math.Round((normY / 65535.0) * float64(da.mediaMeta.Height)))
-	log.Printf("Scroll event real coordinates: X=%d, Y=%d", realX, realY)
+	// log.Printf("Scroll event real coordinates: X=%d, Y=%d", realX, realY)
 	buf := make([]byte, 21)
 	buf[0] = TYPE_INJECT_SCROLL_EVENT
 	binary.BigEndian.PutUint32(buf[1:5], realX)

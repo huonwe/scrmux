@@ -41,8 +41,6 @@ const handleWheel = (event) => {
     // 缓存坐标位置，用于后续批量发送
     lastScrollCoords = coords;
 
-    // 增加滚动敏感度
-
     // 累积滚动量
     pendingScroll.x = coords.x;
     pendingScroll.y = coords.y;
