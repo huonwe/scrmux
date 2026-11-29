@@ -616,3 +616,5 @@ document.addEventListener('DOMContentLoaded', () => {
     refreshDevices({ silent: true });
     startStreamingStatusPolling();
 });
+
+showToast("The Project has been renamed to scrmux. Please see github for details.", 'success');
