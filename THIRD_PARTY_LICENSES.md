@@ -47,6 +47,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+All listed components below are licensed under the Apache-2.0 License.
 
 ## scrcpy (`scrcpy-server`)
 
