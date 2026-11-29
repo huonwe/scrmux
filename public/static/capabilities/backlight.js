@@ -6,7 +6,7 @@
  * 决定走本机 su 还是 adb -s），不依赖 UHID 或 DataChannel。
  */
 import { addControlButton } from '../screen.js';
-import { GetConfigValue } from '../connect-new.js';
+// import { GetConfigValue } from '../connect-new.js';
 
 const btn = addControlButton('backlightToggleBtn',
     '黑屏（隐私保护：屏幕不显示，串流与触控照常）',
@@ -21,6 +21,11 @@ let busy = false;
 function flashError() {
     btn.classList.add('ctrl-error');
     setTimeout(() => btn.classList.remove('ctrl-error'), 1200);
+}
+
+function getURLParam(name) {
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.get(name);
 }
 
 // 可见状态提示：不弹窗，页面顶部淡入一行文字，3 秒后淡出。
@@ -53,7 +58,7 @@ async function setBacklight(off) {
         const res = await fetch('/api/screen/backlight', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ serial: GetConfigValue('device_id'), off: !!off })
+            body: JSON.stringify({ serial: getURLParam('device_id'), off: !!off })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.result !== 'success') {
@@ -77,9 +82,9 @@ btn.setAttribute('title', TITLE_OFF);
 btn.addEventListener('click', () => setBacklight(!screenOff));
 
 // 离开页面时恢复背光，避免把手机留在黑屏状态
-window.addEventListener('beforeunload', () => {
+document.addEventListener('beforeunload', () => {
     if (!screenOff) return;
-    const body = JSON.stringify({ serial: GetConfigValue('device_id'), off: false });
+    const body = JSON.stringify({ serial: getURLParam('device_id'), off: false });
     try {
         if (navigator.sendBeacon) {
             navigator.sendBeacon('/api/screen/backlight', new Blob([body], { type: 'application/json' }));
@@ -88,5 +93,3 @@ window.addEventListener('beforeunload', () => {
         }
     } catch (e) { /* ignore */ }
 });
-
-window.setDeviceBacklight = setBacklight;

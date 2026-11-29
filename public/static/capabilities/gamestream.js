@@ -1,17 +1,25 @@
-import { addControlButton, showToast, getRemoteCanvas, getCachedRect, updateVideoCache } from '../screen.js';
-import { showToast } from '../screen.js';
+import { addControlButton, getRemoteCanvas, getCachedRect, updateVideoCache } from '../screen.js';
+import { ShowToast } from '../screen.js';
 import { NormalizeCoords } from './coordinate.js';
+import i18n from '../i18n.js';
 const TYPE_MOUSE = 0x01;
 const TYPE_TOUCH = 0x02;
 const TYPE_GAMEPAD = 0x11;
 
-const MOUSE_DOWN = 0;
-const MOUSE_UP = 1;
-const MOUSE_MOVE = 2;
+// const MOUSE_DOWN = 0;
+// const MOUSE_UP = 1;
+// const MOUSE_MOVE = 2;
 
-const TOUCH_MOVE = 0;
-const TOUCH_DOWN = 1;
-const TOUCH_UP = 2;
+// const TOUCH_MOVE = 0;
+// const TOUCH_DOWN = 1;
+// const TOUCH_UP = 2;
+
+export const INPUT_ACTION = {
+    DOWN:   0,
+    UP:     1,
+    MOVE:   2,
+    CANCEL: 3, // 断触/切后台/来电中断时释放手指，防止卡死
+};
 
 // Moonlight / XInput button bitmasks
 const GS_BTN = {
@@ -100,7 +108,7 @@ function sendTouchPacket(action, ptrId, x, y, pressure) {
     v.setUint16(3, x, false);
     v.setUint16(5, y, false);
     v.setUint16(7, pressure, false);
-    v.setUint8(9, action === TOUCH_UP ? 0 : 1);
+    v.setUint8(9, action);
     SendPacket(buf);
 }
 
@@ -131,7 +139,7 @@ function initGameStreamTouchAndTrackpad() {
         for (let i = 0; i < event.changedTouches.length; i++) {
             const t = event.changedTouches[i];
             let ptrId = activeTouches.get(t.identifier);
-            if (action === TOUCH_DOWN) {
+            if (action === INPUT_ACTION.DOWN) {
                 ptrId = t.identifier % 10;
                 activeTouches.set(t.identifier, ptrId);
             } else if (ptrId === undefined) {
@@ -140,10 +148,10 @@ function initGameStreamTouchAndTrackpad() {
             const coords = NormalizeCoords(t.clientX, t.clientY);
             if (coords) {
                 const force = typeof t.force === 'number' && t.force > 0 ? t.force : 1.0;
-                const pressure = action === TOUCH_UP ? 0 : Math.min(65535, Math.round(force * 65535));
+                const pressure = action === INPUT_ACTION.UP ? 0 : Math.min(65535, Math.round(force * 65535));
                 sendTouchPacket(action, ptrId, coords.x, coords.y, pressure);
             }
-            if (action === TOUCH_UP) {
+            if (action === INPUT_ACTION.UP) {
                 activeTouches.delete(t.identifier);
             }
         }
@@ -151,7 +159,7 @@ function initGameStreamTouchAndTrackpad() {
 
     canvas.addEventListener('touchstart', (e) => {
         if (gsTouchEnabled) {
-            handleDirectTouch(e, TOUCH_DOWN);
+            handleDirectTouch(e, INPUT_ACTION.DOWN);
             return;
         }
         e.preventDefault();
@@ -177,7 +185,7 @@ function initGameStreamTouchAndTrackpad() {
 
     canvas.addEventListener('touchmove', (e) => {
         if (gsTouchEnabled) {
-            handleDirectTouch(e, TOUCH_MOVE);
+            handleDirectTouch(e, INPUT_ACTION.MOVE);
             return;
         }
         e.preventDefault();
@@ -195,7 +203,7 @@ function initGameStreamTouchAndTrackpad() {
             if (sendX !== 0 || sendY !== 0) {
                 tpAccumX -= sendX;
                 tpAccumY -= sendY;
-                sendMousePacket(MOUSE_MOVE, sendX, sendY, 0, 0, 0);
+                sendMousePacket(INPUT_ACTION.MOVE, sendX, sendY, 0, 0, 0);
             }
         } else if (tpMode === 'two' && e.touches.length >= 2) {
             const avg = avgTwoFingers(e.touches);
@@ -212,14 +220,14 @@ function initGameStreamTouchAndTrackpad() {
             if (sx !== 0 || sy !== 0) {
                 tpScrollAccumX -= sx;
                 tpScrollAccumY -= sy;
-                sendMousePacket(MOUSE_MOVE, 0, 0, 0, sx, sy);
+                sendMousePacket(INPUT_ACTION.MOVE, 0, 0, 0, sx, sy);
             }
         }
     }, { passive: false });
 
     const endTrackpadOrTouch = (e) => {
         if (gsTouchEnabled) {
-            handleDirectTouch(e, TOUCH_UP);
+            handleDirectTouch(e, INPUT_ACTION.UP);
             return;
         }
         e.preventDefault();
@@ -227,12 +235,12 @@ function initGameStreamTouchAndTrackpad() {
         if (e.touches.length === 0) {
             if (tpMode === 'one' && elapsed < 250 && tpMovedDist < 8) {
                 // Single-finger tap -> Left click
-                sendMousePacket(MOUSE_DOWN, 0, 0, 1, 0, 0);
-                sendMousePacket(MOUSE_UP, 0, 0, 1, 0, 0);
+                sendMousePacket(INPUT_ACTION.DOWN, 0, 0, 1, 0, 0);
+                sendMousePacket(INPUT_ACTION.UP, 0, 0, 1, 0, 0);
             } else if (tpMode === 'two' && elapsed < 300 && tpMovedDist < 12) {
                 // Two-finger tap -> Right click
-                sendMousePacket(MOUSE_DOWN, 0, 0, 2, 0, 0);
-                sendMousePacket(MOUSE_UP, 0, 0, 2, 0, 0);
+                sendMousePacket(INPUT_ACTION.DOWN, 0, 0, 2, 0, 0);
+                sendMousePacket(INPUT_ACTION.UP, 0, 0, 2, 0, 0);
             }
             tpMode = 'idle';
         }
@@ -641,14 +649,12 @@ addControlButton(
     gsTouchEnabled = !gsTouchEnabled;
     const btn = document.getElementById('gamestreamTouchToggleBtn');
     if (btn) btn.classList.toggle('active', gsTouchEnabled);
-    if (typeof showToast === 'function') {
-        showToast(
-            gsTouchEnabled
-                ? (i18n.t('gamestream_touch_on') || '触控模式已开启')
-                : (i18n.t('gamestream_trackpad_on') || '触摸板模式已开启'),
-            1500
-        );
-    }
+    ShowToast(
+        gsTouchEnabled
+            ? (i18n.t('gamestream_touch_on') || '触控模式已开启')
+            : (i18n.t('gamestream_trackpad_on') || '触摸板模式已开启'),
+        1500
+    );
 });
 
 addControlButton(

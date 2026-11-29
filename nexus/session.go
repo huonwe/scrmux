@@ -153,8 +153,14 @@ func (v *ViewSession) PushingAVM() {
 	}
 	log.Println("[nexus] ViewSession PushingAVBox started, sessionID:", v.SessionID, "protocol:", v.ConnectionConfig.Protocol)
 	if v.ConnectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBSOCKET {
+		time_start := time.Now()
 		for {
 			if !v.ShouldStart {
+				if time.Since(time_start) > 5*time.Second {
+					log.Printf("[nexus] ViewSession %s waiting to start for too long, exiting", v.SessionID)
+					v.Close()
+					return
+				}
 				time.Sleep(100 * time.Millisecond)
 				continue
 			}

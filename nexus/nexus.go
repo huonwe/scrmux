@@ -383,6 +383,7 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 				}
 				if time.Since(start) > 10*time.Second {
 					log.Printf("ViewSession %s start signal timeout, stopping", v.SessionID)
+					v.Close()
 					return
 				}
 				time.Sleep(100 * time.Millisecond)

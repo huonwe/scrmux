@@ -1,4 +1,4 @@
-import { addControlButton, addControlSeparator, getRemoteCanvas, PointerLocked, RequestPointerLock } from '../screen.js';
+import { addControlButton, addControlSeparator, getRemoteCanvas, PointerLocked, RequestPointerLock, ExitPointerLock } from '../screen.js';
 import { SendPacket } from '../connect-new.js';
 
 const SC_CONTROL_MSG_TYPE_UHID_CREATE = 12;
@@ -59,13 +59,13 @@ function toggleUHIDMouse() {
         initUHIDMouse();
         uhidMouseEnabled = true;
         console.log("UHID Mouse enabled - relative mouse mode");
-        requestPointerLock();
+        RequestPointerLock();
         if (btn) btn.classList.add('active');
     } else {
         destroyUHIDMouse();
         uhidMouseEnabled = false;
         console.log("UHID Mouse disabled - touch mode");
-        exitPointerLock();
+        ExitPointerLock();
         if (btn) btn.classList.remove('active');
     }
 }

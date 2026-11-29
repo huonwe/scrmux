@@ -203,12 +203,13 @@ func (d *Driver) sendHScroll(amt int16) error {
 
 func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
 	var evType byte = 0x03 // LI_TOUCH_EVENT_MOVE
-	switch e.Action {
-	case sdriver.TOUCH_ACTION_DOWN:
-		evType = 0x01 // LI_TOUCH_EVENT_DOWN
-	case sdriver.TOUCH_ACTION_UP:
-		evType = 0x02 // LI_TOUCH_EVENT_UP
-	}
+	evType = toSunshineTouchEvent(e.Action)
+	// switch e.Action {
+	// case sdriver.TOUCH_ACTION_DOWN:
+	// 	evType = 0x01 // LI_TOUCH_EVENT_DOWN
+	// case sdriver.TOUCH_ACTION_UP:
+	// 	evType = 0x02 // LI_TOUCH_EVENT_UP
+	// }
 	w := float32(e.Width)
 	if w <= 0 {
 		w = float32(d.meta.Width)
@@ -296,6 +297,23 @@ func mapMouseButton(buttons uint32) byte {
 		return 5
 	default:
 		return 0
+	}
+}
+
+// 0 -> 0 (DOWN), 1 -> 1 (UP), 2 -> 2 (MOVE), 3 -> 3 (CANCEL)
+// SunshineDriver：在发送给 Sunshine / limelight 前做一次枚举映射
+func toSunshineTouchEvent(action uint8) uint8 {
+	switch action {
+	case 0: // 统一 DOWN -> Sunshine LI_TOUCH_EVENT_DOWN
+		return 0x01
+	case 1: // 统一 UP   -> Sunshine LI_TOUCH_EVENT_UP
+		return 0x02
+	case 2: // 统一 MOVE -> Sunshine LI_TOUCH_EVENT_MOVE (或悬停 0x00)
+		return 0x03
+	case 3: // 统一 CANCEL -> Sunshine LI_TOUCH_EVENT_CANCEL
+		return 0x04
+	default:
+		return 0x00
 	}
 }
 

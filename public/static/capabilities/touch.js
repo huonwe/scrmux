@@ -13,10 +13,16 @@ const TYPE_TOUCH = 0x02; // touch event
 // 5,       2,          uint16,     Y,          "归一化 Y (0 = 最上, 65535 = 最下)"
 // 7,       2,          uint16,     Pressure,   压力值 (通常 0 或 65535)
 // 9,       1,          uint8,      Buttons,    "鼠标按键 (1:主键, 2:右键)"
-const TOUCH_ACTION_DOWN = 0;
-const TOUCH_ACTION_UP = 1;
-const TOUCH_ACTION_MOVE = 2;
-
+// const TOUCH_ACTION_DOWN = 0;
+// const TOUCH_ACTION_UP = 1;
+// const TOUCH_ACTION_MOVE = 2;
+// 前端全输入模块统一枚举（鼠标、触屏、触控笔共用）
+export const INPUT_ACTION = {
+    DOWN:   0,
+    UP:     1,
+    MOVE:   2,
+    CANCEL: 3, // 断触/切后台/来电中断时释放手指，防止卡死
+};
 
 // 使用 requestAnimationFrame 批量处理移动事件，减少延迟
 let pendingMoveEvents = new Map(); // pointerId -> {x, y}
@@ -29,7 +35,7 @@ function scheduleMoveSend() {
             rafScheduled = false;
             // 批量发送所有待发送的移动事件
             pendingMoveEvents.forEach((data, pointerId) => {
-                sendTouchEvent(TOUCH_ACTION_MOVE, pointerId, data.x, data.y, data.pressure);
+                sendTouchEvent(INPUT_ACTION.MOVE, pointerId, data.x, data.y, data.pressure);
             });
             pendingMoveEvents.clear();
         });
@@ -98,7 +104,7 @@ getRemoteCanvas().addEventListener('mousedown', (event) => {
     activeMousePointer = 0; // 使用 pointerId 0 表示鼠标
     const coords = NormalizeCoords(event.clientX, event.clientY);
     if (coords) {
-        sendTouchEvent(TOUCH_ACTION_DOWN, 0, coords.x, coords.y);
+        sendTouchEvent(INPUT_ACTION.DOWN, 0, coords.x, coords.y);
     }
 });
 
@@ -109,7 +115,7 @@ getRemoteCanvas().addEventListener('mouseup', (event) => {
     if (activeMousePointer !== null) {
         const coords = NormalizeCoords(event.clientX, event.clientY);
         if (coords) {
-            sendTouchEvent(TOUCH_ACTION_UP, 0, coords.x, coords.y);
+            sendTouchEvent(INPUT_ACTION.UP, 0, coords.x, coords.y);
         }
         activeMousePointer = null;
     }
@@ -136,7 +142,7 @@ getRemoteCanvas().addEventListener('mouseleave', (event) => {
     if (activeMousePointer !== null && event.buttons !== 1) {
         const coords = NormalizeCoords(event.clientX, event.clientY);
         if (coords) {
-            sendTouchEvent(TOUCH_ACTION_UP, 0, coords.x, coords.y);
+            sendTouchEvent(INPUT_ACTION.UP, 0, coords.x, coords.y);
         }
         activeMousePointer = null;
     }
@@ -157,7 +163,7 @@ getRemoteCanvas().addEventListener('touchstart', (event) => {
         const coords = NormalizeCoords(touch.clientX, touch.clientY);
         if (coords) {
             const pressure = getTouchPressure(touch);
-            sendTouchEvent(TOUCH_ACTION_DOWN, pointerId, coords.x, coords.y, pressure);
+            sendTouchEvent(INPUT_ACTION.DOWN, pointerId, coords.x, coords.y, pressure);
         }
     }
 }, { passive: false });
@@ -172,7 +178,7 @@ getRemoteCanvas().addEventListener('touchend', (event) => {
         if (pointerId !== undefined) {
             const coords = NormalizeCoords(touch.clientX, touch.clientY);
             if (coords) {
-                sendTouchEvent(TOUCH_ACTION_UP, pointerId, coords.x, coords.y);
+                sendTouchEvent(INPUT_ACTION.UP, pointerId, coords.x, coords.y);
             }
             activeTouches.delete(touch.identifier);
         }
@@ -207,7 +213,7 @@ getRemoteCanvas().addEventListener('touchcancel', (event) => {
         if (pointerId !== undefined) {
             const coords = NormalizeCoords(touch.clientX, touch.clientY);
             if (coords) {
-                sendTouchEvent(TOUCH_ACTION_UP, pointerId, coords.x, coords.y,0,0);
+                sendTouchEvent(INPUT_ACTION.CANCEL, pointerId, coords.x, coords.y,0,0);
             }
             activeTouches.delete(touch.identifier);
         }

@@ -12,11 +12,11 @@ function homeButton() {
 
     // Send Down
     let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_HOME);
-    sendButtonEvent(p);
+    SendPacket(p);
 
     // Send Up
     p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_HOME);
-    sendButtonEvent(p);
+    SendPacket(p);
 }
 
 function volumeUpButton() {

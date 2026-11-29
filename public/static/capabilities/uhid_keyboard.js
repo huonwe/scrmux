@@ -80,8 +80,24 @@ const KEY_MAP = {
 
 const MODIFIER_MAP = {
     'ControlLeft': 0x01, 'ShiftLeft': 0x02, 'AltLeft': 0x04, 'MetaLeft': 0x08,
-    'ControlRight': 0x10, 'ShiftRight': 0x02, 'AltRight': 0x40, 'MetaRight': 0x80
+    'ControlRight': 0x10, 'ShiftRight': 0x20, 'AltRight': 0x40, 'MetaRight': 0x80
 };
+
+function resolveKeyCode(event) {
+    if (event.code) return event.code;
+
+    // 当物理扫描码丢失（event.code === ""）时，用 event.key + event.location 兜底
+    if (event.key === 'Shift') {
+        return event.location === 2 ? 'ShiftRight' : 'ShiftLeft';
+    }
+    if (event.key === 'Control') {
+        return event.location === 2 ? 'ControlRight' : 'ControlLeft';
+    }
+    if (event.key === 'Alt') {
+        return event.location === 2 ? 'AltRight' : 'AltLeft';
+    }
+    return '';
+}
 
 function initUHIDKeyboard() {
     SendPacket(createUHIDKeyboardDestroyPacket());
@@ -115,9 +131,6 @@ function toggleUHIDKeyboard() {
     }
 }
 
-addControlButton('uhidKeyboardToggleBtn', 'UHID Keyboard',
-    'M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z')
-    .addEventListener('click', toggleUHIDKeyboard);
 
 function sendKeyboardReport() {
     if (!uhidKeyboardEnabled) return;
@@ -126,26 +139,35 @@ function sendKeyboardReport() {
     SendPacket(packet);
 }
 
+export function CreateButtonUHIDKeyboard() {
+    addControlButton('uhidKeyboardToggleBtn', 'UHID Keyboard',
+        'M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z')
+        .addEventListener('click', toggleUHIDKeyboard);
+}
+
 // 事件监听
-window.addEventListener('keydown', (event) => {
+document.addEventListener('keydown', (event) => {
+    console.log("Key down event:", event.code);
+    console.log("UHID Keyboard enabled:", uhidKeyboardEnabled);
     if (!uhidKeyboardEnabled) return;
 
     // 阻止默认行为 (拦截所有按键，包括 F1-F12)
     event.preventDefault();
 
+    const code = resolveKeyCode(event); // <--- 使用兜底后的 code
     let changed = false;
 
     // 处理修饰键
-    if (MODIFIER_MAP[event.code]) {
-        const newMods = currentModifiers | MODIFIER_MAP[event.code];
+    if (MODIFIER_MAP[code]) {
+        const newMods = currentModifiers | MODIFIER_MAP[code];
         if (newMods !== currentModifiers) {
             currentModifiers = newMods;
             changed = true;
         }
     }
     // 处理普通键
-    else if (KEY_MAP[event.code]) {
-        const hidCode = KEY_MAP[event.code];
+    else if (KEY_MAP[code]) {
+        const hidCode = KEY_MAP[code];
         if (!pressedKeys.has(hidCode)) {
             pressedKeys.add(hidCode);
             changed = true;
@@ -157,24 +179,25 @@ window.addEventListener('keydown', (event) => {
     }
 });
 
-window.addEventListener('keyup', (event) => {
+document.addEventListener('keyup', (event) => {
     if (!uhidKeyboardEnabled) return;
 
     event.preventDefault();
 
+    const code = resolveKeyCode(event); // <--- 使用兜底后的 code
     let changed = false;
 
     // 处理修饰键
-    if (MODIFIER_MAP[event.code]) {
-        const newMods = currentModifiers & ~MODIFIER_MAP[event.code];
+    if (MODIFIER_MAP[code]) {
+        const newMods = currentModifiers & ~MODIFIER_MAP[code];
         if (newMods !== currentModifiers) {
             currentModifiers = newMods;
             changed = true;
         }
     }
     // 处理普通键
-    else if (KEY_MAP[event.code]) {
-        const hidCode = KEY_MAP[event.code];
+    else if (KEY_MAP[code]) {
+        const hidCode = KEY_MAP[code];
         if (pressedKeys.has(hidCode)) {
             pressedKeys.delete(hidCode);
             changed = true;
@@ -187,13 +210,13 @@ window.addEventListener('keyup', (event) => {
 });
 
 // 窗口失去焦点时重置所有按键
-window.addEventListener('blur', () => {
+document.addEventListener('blur', () => {
     if (uhidKeyboardEnabled && (pressedKeys.size > 0 || currentModifiers !== 0)) {
         pressedKeys.clear();
         currentModifiers = 0;
         sendKeyboardReport();
     }
-});
+},true);
 
 
 // ========== Packet Creation ==========
@@ -414,7 +437,7 @@ function vkToggleModifier(bit, el) {
 
 // 把某个键按下/抬起注入 UHID 键盘状态并上报
 function vkSendKey(keyName, isDown) {
-    if (!window.uhidKeyboardEnabled) return;
+    if (!uhidKeyboardEnabled) return;
     if (keyName === 'CTRL' || keyName === 'SHIFT' || keyName === 'ALT') return;
     const hid = VK_KEY[keyName];
     if (hid === undefined) return;

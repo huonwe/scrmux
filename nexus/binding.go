@@ -171,21 +171,22 @@ func (b *remoteBinding) parseTouchEvent(raw []byte) (*sdriver.TouchEvent, error)
 	if len(raw) != 10 {
 		return nil, fmt.Errorf("invalid touch event message length: %d", len(raw))
 	}
-	normX := float64(binary.BigEndian.Uint16(raw[3:5]))
-	normY := float64(binary.BigEndian.Uint16(raw[5:7]))
-	// 将 0~65535 还原为当前视频流的真实像素坐标
-	realX := uint32(math.Round((normX / 65535.0) * float64(b.sdriver.MediaMeta().Width)))
-	realY := uint32(math.Round((normY / 65535.0) * float64(b.sdriver.MediaMeta().Height)))
+	// normX := float64(binary.BigEndian.Uint16(raw[3:5]))
+	// normY := float64(binary.BigEndian.Uint16(raw[5:7]))
+	// // 将 0~65535 还原为当前视频流的真实像素坐标
+	// realX := uint32(math.Round((normX / 65535.0) * float64(b.sdriver.MediaMeta().Width)))
+	// realY := uint32(math.Round((normY / 65535.0) * float64(b.sdriver.MediaMeta().Height)))
 	e := &sdriver.TouchEvent{
 		Action:    raw[1],
 		PointerID: uint64(raw[2]),
-		PosX:      realX,
-		PosY:      realY,
+		PosX:      uint32(binary.BigEndian.Uint16(raw[3:5])),
+		PosY:      uint32(binary.BigEndian.Uint16(raw[5:7])),
 		Pressure:  binary.BigEndian.Uint16(raw[7:9]),
 		Buttons:   uint32(raw[9]),
 		Width:     uint16(b.sdriver.MediaMeta().Width),
 		Height:    uint16(b.sdriver.MediaMeta().Height),
 	}
+	log.Printf("Parsed touch event: %+v", e)
 	return e, nil
 }
 

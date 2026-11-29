@@ -1,4 +1,4 @@
-import { addControlButton, showToast, getRemoteCanvas, getCanvasContainer } from '../screen.js';
+import { addControlButton, ShowToast, getRemoteCanvas, getCanvasContainer } from '../screen.js';
 import { getSetting } from '../global-settings.js';
 
 const CAPTURE_INTERVAL_MS = 200; // 采样周期（Worker 内部会自动跳过未变化帧）
@@ -68,7 +68,7 @@ function getRenderedContentRect(canvas) {
 }
 
 function notifyToast(msg, duration = 1800) {
-    showToast(msg, duration);
+    ShowToast(msg, duration);
 }
 
 function setButtonActive(active) {

@@ -3,11 +3,18 @@ import { getRemoteCanvas, RequestPointerLock, PointerLocked } from '../screen.js
 // 动作常量定义 (必须与 Go 后端 InputController 保持一致)
 // Go端: 0=Down, 1=Up, 2=Move
 const TYPE_MOUSE = 0x01;
-const TYPE_TOUCH = 0x02;
+// const TYPE_TOUCH = 0x02;
 
-const MOUSE_ACTION_DOWN = 0;
-const MOUSE_ACTION_UP = 1;
-const MOUSE_ACTION_MOVE = 2;
+// const MOUSE_ACTION_DOWN = 0;
+// const MOUSE_ACTION_UP = 1;
+// const MOUSE_ACTION_MOVE = 2;
+
+export const INPUT_ACTION = {
+    DOWN:   0,
+    UP:     1,
+    MOVE:   2,
+    CANCEL: 3, // 断触/切后台/来电中断时释放手指，防止卡死
+};
 
 /**
  * Remote Control Mouse Handler
@@ -96,7 +103,7 @@ function handlePointerLockChange() {
         if (mouseButtonsMask !== 0) {
             for (const bit of [1, 2, 4, 8, 16]) {
                 if (mouseButtonsMask & bit) {
-                    sendControlPacket(MOUSE_ACTION_UP, 0, 0, bit, 0);
+                    sendControlPacket(INPUT_ACTION.UP, 0, 0, bit, 0);
                 }
             }
             mouseButtonsMask = 0;
@@ -119,7 +126,7 @@ function handleMouseMove(e) {
     pendingMovement.x += dx;
     pendingMovement.y += dy;
 
-    scheduleSend(MOUSE_ACTION_MOVE);
+    scheduleSend(INPUT_ACTION.MOVE);
 }
 
 function handleMouseDown(e) {
@@ -127,13 +134,13 @@ function handleMouseDown(e) {
     e.preventDefault();
     e.stopPropagation();
 
-    flushPendingEvents(MOUSE_ACTION_MOVE);
+    flushPendingEvents(INPUT_ACTION.MOVE);
 
     const pressingMask = getMouseButtonMask(e.button);
     if (pressingMask === 0) return;
 
     mouseButtonsMask |= pressingMask;
-    sendControlPacket(MOUSE_ACTION_DOWN, 0, 0, pressingMask, 0);
+    sendControlPacket(INPUT_ACTION.DOWN, 0, 0, pressingMask, 0);
 }
 
 function handleMouseUp(e) {
@@ -141,12 +148,12 @@ function handleMouseUp(e) {
     e.preventDefault();
     e.stopPropagation();
 
-    flushPendingEvents(MOUSE_ACTION_MOVE);
+    flushPendingEvents(INPUT_ACTION.MOVE);
 
     const releasingMask = getMouseButtonMask(e.button);
     if (releasingMask === 0) return;
 
-    sendControlPacket(MOUSE_ACTION_UP, 0, 0, releasingMask, 0);
+    sendControlPacket(INPUT_ACTION.UP, 0, 0, releasingMask, 0);
     mouseButtonsMask &= ~releasingMask;
 }
 
@@ -156,7 +163,7 @@ function handleWheel(e) {
 
     // 保持原始方向（向下为 +1，向上为 -1），由 Go 后端统一转换为 Windows 符号
     pendingMovement.wheelY += Math.sign(e.deltaY);
-    scheduleSend(MOUSE_ACTION_MOVE);
+    scheduleSend(INPUT_ACTION.MOVE);
 }
 
 
@@ -164,13 +171,13 @@ function scheduleSend(actionType) {
     // 如果是 RAF 调度，我们需要保存最后一次的 actionType 吗？
     // 简化起见，移动和滚动统一走 RAF，点击直接发
     // 这里传入 actionType 主要是为了区分是否是移动
-    // flushPendingEvents(MOUSE_ACTION_MOVE);
+    // flushPendingEvents(INPUT_ACTION.MOVE);
     if (rafScheduled) return;
     rafScheduled = true;
 
     requestAnimationFrame(() => {
         rafScheduled = false;
-        flushPendingEvents(MOUSE_ACTION_MOVE);
+        flushPendingEvents(INPUT_ACTION.MOVE);
     });
 }
 
@@ -180,7 +187,7 @@ function scheduleSend(actionType) {
  * @param {number} buttonsOverride - 可选，强制指定发送的按键掩码
  */
 function flushPendingEvents(actionType, buttonsOverride) {
-    if (actionType === MOUSE_ACTION_MOVE &&
+    if (actionType === INPUT_ACTION.MOVE &&
         pendingMovement.x === 0 &&
         pendingMovement.y === 0 &&
         pendingMovement.wheelY === 0) {
@@ -197,7 +204,7 @@ function flushPendingEvents(actionType, buttonsOverride) {
     const wheel = pendingMovement.wheelY;
     const buttons = (buttonsOverride !== undefined) ? buttonsOverride : mouseButtonsMask;
 
-    if (dx !== 0 || dy !== 0 || wheel !== 0 || actionType !== MOUSE_ACTION_MOVE) {
+    if (dx !== 0 || dy !== 0 || wheel !== 0 || actionType !== INPUT_ACTION.MOVE) {
         sendControlPacket(actionType, dx, dy, buttons, wheel);
     }
 

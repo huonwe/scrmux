@@ -41,6 +41,12 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 				return
 			}
 			vs.WSConnTransport = conn
+			vs.WSConnTransport.SetCloseHandler(func(code int, text string) error {
+				vs.ShouldClose = true
+				log.Println("WebSocket transport connection closed for session:", vs.SessionID)
+				wm.Nexus.CloseViewSession(vs.SessionID)
+				return nil
+			})
 			vs.ShouldStart = true
 			log.Println("WebSocket transport connection completed for session:", vs.SessionID)
 			conn.WriteJSON(map[string]any{"status": "ok", "message": "WebSocket transport connection established", "stage": "connection_view_session"})

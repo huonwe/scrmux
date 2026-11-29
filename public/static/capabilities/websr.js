@@ -1,4 +1,4 @@
-import { showToast } from '../screen.js';
+import { ShowToast } from '../screen.js';
 
 let worker = null;
 let outputCanvas = null;
@@ -94,9 +94,7 @@ function removeOutputCanvas() {
 function failUpscaling(error) {
     console.error('WebSR rendering failed', error);
     disableUpscaling();
-    if (typeof showToast === 'function') {
-        showToast(`超分辨率失败: ${error.message || error}`, 3000);
-    }
+    ShowToast(`超分辨率失败: ${error.message || error}`, 3000);
 }
 
 function sendFrame(frame, generation) {
@@ -263,9 +261,7 @@ function createWebSRButton() {
             await enableUpscaling(button);
         } catch (error) {
             console.error('Failed to enable WebSR', error);
-            if (typeof showToast === 'function') {
-                showToast(`无法启用超分辨率: ${error.message}`, 3000);
-            }
+            ShowToast(`无法启用超分辨率: ${error.message}`, 3000);
         } finally {
             button.disabled = false;
         }

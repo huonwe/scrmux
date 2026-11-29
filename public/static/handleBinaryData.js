@@ -1,17 +1,9 @@
 import { ShowToast } from './screen.js';
 const decoder = new TextDecoder();
 
-function handleBinaryData(data) {
+export function HandleBinaryData(data) {
     const view = new Uint8Array(data);
     switch (view[0]) {
-        // Video Frame
-        case 0x00: {
-
-        }
-        // Audio Frame
-        case 0x01: {
-
-        }
         case 0x17: {
             const text = decoder.decode(view.slice(1));
             console.log("Clipboard from device:", text);

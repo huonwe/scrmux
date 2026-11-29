@@ -3,6 +3,7 @@ package scrcpy
 import (
 	"encoding/binary"
 	"log"
+	"math"
 	"scrmux/sdriver"
 )
 
@@ -20,12 +21,17 @@ func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) {
 		log.Printf("Mismatch Event Type: %d\n", e.Type())
 		return
 	}
+	normX := float64(e.PosX)
+	normY := float64(e.PosY)
+	// 将 0~65535 还原为当前视频流的真实像素坐标
+	realX := uint32(math.Round((normX / 65535.0) * float64(da.mediaMeta.Width)))
+	realY := uint32(math.Round((normY / 65535.0) * float64(da.mediaMeta.Height)))
 	// 2. 使用 Put 系列函数直接填充内存，速度极快
 	buf[0] = byte(e.Type())                            // Type
 	buf[1] = e.Action                                  // Action
 	binary.BigEndian.PutUint64(buf[2:10], e.PointerID) // PointerID (8 bytes)
-	binary.BigEndian.PutUint32(buf[10:14], e.PosX)     // PosX (4 bytes)
-	binary.BigEndian.PutUint32(buf[14:18], e.PosY)     // PosY (4 bytes)
+	binary.BigEndian.PutUint32(buf[10:14], realX)      // PosX (4 bytes)
+	binary.BigEndian.PutUint32(buf[14:18], realY)      // PosY (4 bytes)
 	binary.BigEndian.PutUint16(buf[18:20], e.Width)    // Width (2 bytes)
 	binary.BigEndian.PutUint16(buf[20:22], e.Height)   // Height (2 bytes)
 	binary.BigEndian.PutUint16(buf[22:24], e.Pressure) // Pressure (2 bytes)

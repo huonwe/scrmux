@@ -34,7 +34,7 @@ function checkOrientation() {
     if ((isPagePortrait && isVideoLandscape) ||
         (isPageLandscape && isVideoPortrait)) {
         const packet = createRotatePacket();
-        sendButtonEvent(packet);
+        SendPacket(packet);
     }
 }
 
@@ -156,7 +156,7 @@ initVideoObserver();
 
 // 指针锁定 API (Pointer Lock) - 用于更好的鼠标控制
 export function RequestPointerLock() {
-    // if (!uhidMouseEnabled) return;
+    // if (!UHIDMouseEnabled()) return;
 
     const remoteCanvas = getRemoteCanvas();
     const requestMethod = remoteCanvas.requestPointerLock ||
@@ -168,7 +168,7 @@ export function RequestPointerLock() {
     }
 }
 
-export function exitPointerLock() {
+export function ExitPointerLock() {
     const exitMethod = document.exitPointerLock ||
         document.mozExitPointerLock ||
         document.webkitExitPointerLock;
