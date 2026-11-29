@@ -30,9 +30,9 @@ Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK
 
 https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 
-<p align="center">
+<!-- <p align="center">
   <img src="./doc/assets/timer-difference.png" alt="scrmux Showcase" width="85%">
-</p>
+</p> -->
 
 ## ⚡ Why scrmux?
 
