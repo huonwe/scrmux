@@ -616,5 +616,3 @@ document.addEventListener('DOMContentLoaded', () => {
     refreshDevices({ silent: true });
     startStreamingStatusPolling();
 });
-
-showToast('The project has been renamed to scrmux, and remember to change your docker image url!', 'success');
