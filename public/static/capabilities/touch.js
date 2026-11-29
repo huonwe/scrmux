@@ -1,4 +1,4 @@
-import { getRemoteCanvas, getCachedRect, updateVideoCache, PointerLocked } from '../screen.js';
+import { getRemoteCanvas, PointerLocked } from '../screen.js';
 import { NormalizeCoords } from './coordinate.js';
 import { SendPacket } from '../connection.js'
 // import { UHIDMouseEnabled } from './uhid_mouse.js'
@@ -41,42 +41,6 @@ function scheduleMoveSend() {
         });
     }
 }
-
-// function getScreenCoordinates(clientX, clientY) {
-//     const remoteCanvas = getRemoteCanvas();
-//     const dimensions = {
-//         width: remoteCanvas.width,
-//         height: remoteCanvas.height
-//     };
-//     if (!dimensions.width || !dimensions.height) {
-//         return null;
-//     }
-//     const cache = getCachedRect();
-//     if (!cache.VideoRect ||
-//         cache.MediaWidth !== dimensions.width ||
-//         cache.MediaHeight !== dimensions.height) {
-//         if (!updateVideoCache()) {
-//             return null;
-//         }
-//     }
-
-//     const offsetX = clientX - cache.VideoRect.left;
-//     const offsetY = clientY - cache.VideoRect.top;
-
-//     // 相对于视频内容区域的坐标
-//     const contentX = offsetX - cache.ContentRect.left;
-//     const contentY = offsetY - cache.ContentRect.top;
-
-//     // 映射到视频源分辨率
-//     const x = (contentX / cache.ContentRect.width) * dimensions.width;
-//     const y = (contentY / cache.ContentRect.height) * dimensions.height;
-
-//     // Clamp coordinates to be within video bounds
-//     const clampedX = Math.max(0, Math.min(Math.round(x), dimensions.width));
-//     const clampedY = Math.max(0, Math.min(Math.round(y), dimensions.height));
-
-//     return { x: clampedX, y: clampedY };
-// }
 
 // 获取触摸压力值
 function getTouchPressure(touch) {
@@ -153,7 +117,6 @@ const activeTouches = new Map(); // touchIdentifier -> pointerId
 
 getRemoteCanvas().addEventListener('touchstart', (event) => {
     event.preventDefault();
-    updateVideoCache(); // 触摸开始时更新缓存
 
     for (let i = 0; i < event.changedTouches.length; i++) {
         const touch = event.changedTouches[i];

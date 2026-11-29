@@ -6,6 +6,8 @@ const MEDIA_KIND_AUDIO = 1;
 let ctx2d = null;
 let canvas2d = null;
 let srPort = null; // 指向 websrWorker 的 MessagePort
+let srEnabled = false; // 仅通过布尔值控制路由，连端口都不用反复关闭重建
+
 let currentWidth = 0;
 let currentHeight = 0;
 
@@ -17,24 +19,19 @@ let waitingForKeyFrame = true;
 
 // 统一视频帧出口：WebRTC 和 WebSocket 解出来的 VideoFrame 全部汇合于此
 function emitFrame(frame) {
-  // 1. 分辨率变化时通知主线程（方便 WebSR 选择对应权重）
   if (frame.displayWidth !== currentWidth || frame.displayHeight !== currentHeight) {
     currentWidth = frame.displayWidth;
     currentHeight = frame.displayHeight;
-    self.postMessage({
-      type: 'resolution',
-      width: currentWidth,
-      height: currentHeight
-    });
+    self.postMessage({ type: 'resolution', width: currentWidth, height: currentHeight });
   }
 
-  // 2. 分支 A：已开启 WebSR，零拷贝转移给 websrWorker（转移后绝不能再调 frame.close()）
-  if (srPort) {
+  // 开启超分时：零拷贝转给 websrWorker
+  if (srEnabled && srPort) {
     srPort.postMessage({ type: 'frame', frame }, [frame]);
     return;
   }
 
-  // 3. 分支 B：未开启 WebSR，直接在当前 Worker 渲染 2D
+  // 关闭超分时：直接画回常驻的 canvas2d
   if (ctx2d && canvas2d) {
     if (canvas2d.width !== frame.displayWidth || canvas2d.height !== frame.displayHeight) {
       canvas2d.width = frame.displayWidth;
@@ -85,7 +82,7 @@ async function cleanup() {
     ws = null;
   }
   if (webrtcReader) {
-    await webrtcReader.cancel().catch(() => {});
+    await webrtcReader.cancel().catch(() => { });
     webrtcReader = null;
   }
   if (videoDecoder) {
@@ -230,13 +227,14 @@ self.onmessage = async (e) => {
     case 'bind-2d-canvas':
       break;
 
-    case 'bind-sr-port':
-      ctx2d = null;
-      canvas2d = null;
-      if (srPort) srPort.close();
+    case 'set-sr-port':
       srPort = msg.port;
       break;
 
+    case 'toggle-sr':
+      srEnabled = msg.enabled;
+      break;
+      
     case 'start-webrtc':
       await startWebRTCMode(msg.readable);
       break;

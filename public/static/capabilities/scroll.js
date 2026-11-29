@@ -1,4 +1,4 @@
-import { getRemoteCanvas, getCachedRect, updateVideoCache } from '../screen.js';
+import { getRemoteCanvas } from '../screen.js';
 import { SendPacket } from '../connection.js';
 import { NormalizeCoords } from './coordinate.js';
 const TYPE_SCROLL = 0x03; // scroll event
@@ -30,42 +30,6 @@ function sendPendingScroll() {
     }
 }
 
-// function getScreenCoordinates(clientX, clientY) {
-//     const remoteCanvas = getRemoteCanvas();
-//     if (!remoteCanvas) return null;
-//     const dimensions = {
-//             width: remoteCanvas.width,
-//             height: remoteCanvas.height
-//         };
-//     if (!dimensions.width || !dimensions.height) {
-//         return null;
-//     }
-//     const cache = getCachedRect();
-//     if (!cache.VideoRect ||
-//         cache.MediaWidth !== dimensions.width ||
-//         cache.MediaHeight !== dimensions.height) {
-//         if (!updateVideoCache()) {
-//             return null;
-//         }
-//     }
-
-//     const offsetX = clientX - cache.VideoRect.left;
-//     const offsetY = clientY - cache.VideoRect.top;
-
-//     // 相对于视频内容区域的坐标
-//     const contentX = offsetX - cache.ContentRect.left;
-//     const contentY = offsetY - cache.ContentRect.top;
-
-//     // 映射到视频源分辨率
-//     const x = (contentX / cache.ContentRect.width) * dimensions.width;
-//     const y = (contentY / cache.ContentRect.height) * dimensions.height;
-
-//     // Clamp coordinates to be within video bounds
-//     const clampedX = Math.max(0, Math.min(Math.round(x), dimensions.width));
-//     const clampedY = Math.max(0, Math.min(Math.round(y), dimensions.height));
-
-//     return { x: clampedX, y: clampedY };
-// }
 
 const handleWheel = (event) => {
     // 阻止默认的页面滚动行为

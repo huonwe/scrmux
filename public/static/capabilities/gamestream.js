@@ -1,4 +1,4 @@
-import { addControlButton, getRemoteCanvas, getCachedRect, updateVideoCache } from '../screen.js';
+import { addControlButton, getRemoteCanvas } from '../screen.js';
 import { ShowToast } from '../screen.js';
 import { NormalizeCoords } from './coordinate.js';
 import i18n from '../i18n.js';
@@ -77,27 +77,6 @@ function sendMousePacket(action, dx, dy, buttons, wheelX, wheelY) {
     SendPacket(buf);
 }
 
-// 前端：直接返回 0 ~ 65535 的归一化坐标，彻底免疫分辨率切换和 CSS 缩放
-// function getNormalizedTouchCoords(clientX, clientY) {
-//     const canvas = getRemoteCanvas();
-//     if (!canvas) return null;
-//     let cachedRect = getCachedRect();
-//     if (cachedRect === null) {
-//         updateVideoCache();
-//     }
-//     cachedRect = getCachedRect();
-//     const rect = canvas.getBoundingClientRect();
-//     const content = cachedRect.ContentRect
-
-//     const relX = clientX - rect.left - content.left;
-//     const relY = clientY - rect.top - content.top;
-//     if (relX < 0 || relY < 0 || relX > content.width || relY > content.height) return null;
-
-//     return {
-//         x: Math.max(0, Math.min(65535, Math.round((relX / content.width) * 65535))),
-//         y: Math.max(0, Math.min(65535, Math.round((relY / content.height) * 65535))),
-//     };
-// }
 
 function sendTouchPacket(action, ptrId, x, y, pressure) {
     const buf = new ArrayBuffer(10);

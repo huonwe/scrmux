@@ -7,13 +7,14 @@
     <title>scrmux</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="/static/screen.css">
-    <script type="module" src="/static/i18n.js"></script>
-    <script type="module" src="/static/screen.js"></script>
+    <!-- <script type="module" src="/static/i18n.js"></script>
+    <script type="module" src="/static/screen.js"></script> -->
     <!-- <script src="/static/connect-ws.js" defer></script> -->
     <!-- <script src="/static/connect.js" defer></script> -->
-    <script type="module" src="/static/connect-new.js"></script>
-    <script type="module" src="/static/global-settings.js"></script>
-
+    <!-- <script type="module" src="/static/connect.js"></script> -->
+    <!-- <script type="module" src="/static/global-settings.js"></script> -->
+    <script type="module" src="/static/connection-superresolution.js"></script>
+    <script type="module" src="/static/connection-translate.js"></script>
     <script type="importmap">
     {
       "imports": {
@@ -23,17 +24,30 @@
     </script>
 </head>
 
+<!-- // 开启超分（收到首帧 'done' 后）
+canvas2d.style.opacity = '0'; // 隐藏画面，但保留物理占位和鼠标监听
+canvasSR.style.opacity = '1'; // 显示超分画面
+
+// 关闭超分时
+canvasSR.style.opacity = '0';
+canvas2d.style.opacity = '1'; -->
+
 <body>
     <div class="main-container">
-        <div id="canvasContainer" class="canvas-container">
-            <canvas id="remoteCanvas"></canvas>
+        <div id="screen-container" style="position: relative; width: 100%; height: 100%;">
+            <!-- 下层：始终保持在布局中，负责接收所有鼠标事件 -->
+            <canvas id="canvas-2d" style="width: 100%; height: 100%; object-fit: contain;"></canvas>
+
+            <!-- 上层：纯视觉展示超分画面，鼠标事件全部穿透给下层 -->
+            <canvas id="canvas-sr"
+                style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; opacity: 0;"></canvas>
         </div>
         <div class="controls-container">
-            
+
         </div>
     </div>
     <script type="module">
-        import { StartSession } from '/static/connect-new.js';
+        import { StartSession } from '/static/connection.js';
 
         StartSession();
     </script>

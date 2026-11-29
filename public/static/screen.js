@@ -1,14 +1,6 @@
-let isUHIDMouseEnabled = false;
-// 缓存视频元素的位置和尺寸，避免频繁调用 getBoundingClientRect
-let cachedRect = {
-    VideoRect: null,
-    ContentRect: { left: 0, top: 0, width: 0, height: 0 },
-    MediaWidth: 0,
-    MediaHeight: 0
-}
-
-const remoteCanvas = document.getElementById('remoteCanvas');
-const canvasContainer = document.getElementById('canvasContainer');
+const remoteCanvas = document.getElementById('canvas-2d');
+const srCanvas = document.getElementById('canvas-sr');
+const canvasContainer = document.getElementById('screen-container');
 let mannualRotate = false;
 remoteCanvas.style.touchAction = 'none';
 remoteCanvas.style.overscrollBehavior = 'none';
@@ -25,7 +17,7 @@ remoteCanvas.addEventListener('resize', triggerCheck);
 
 function checkOrientation() {
     if (mannualRotate) return;
-    const video = document.getElementById('remoteCanvas');
+    const video = document.getElementById('canvas-2d');
     if (!video.width || !video.height) return;
 
     const isPagePortrait = window.innerHeight > window.innerWidth;
@@ -50,111 +42,13 @@ export function MannualRotated() {
 export function getRemoteCanvas() {
     return remoteCanvas;
 }
-
+export function getSrCanvas() {
+    return srCanvas;
+}
 export function getCanvasContainer() {
     return canvasContainer;
 }
 
-export function getCachedRect() {
-    return cachedRect;
-}
-
-
-// 1. VideoRect（DOM 容器矩形）
-// 来源：remoteCanvas.getBoundingClientRect()
-// 含义：<canvas> 元素本身在浏览器视口（Viewport）中的位置和大小（CSS 像素）。
-// 包含属性：left、top、right、bottom、width、height、x、y。
-// 作用：确定整个播放器框在屏幕上的绝对位置，以及框的总宽高（elWidth、elHeight）。
-// 2. ContentRect（实际视频内容显示区）
-// 含义：视频画面在 <canvas> 容器内部等比例缩放居中（Contain 模式）后，真正有画面的区域（不含黑边），单位为 CSS 像素。
-// 包含属性：
-// left / top：有效画面相对于 remoteCanvas 左上角的偏移量（即上下黑边或左右黑边的厚度）。
-// width / height：有效画面实际渲染出来的宽度和高度。
-// 计算逻辑：
-// 当容器比视频更宽（elRatio > vidRatio）：画面高度撑满容器（top = 0），左右留黑边，水平居中（left = (elWidth - drawWidth) / 2）。
-// 当容器比视频更高（elRatio <= vidRatio）：画面宽度撑满容器（left = 0），上下留黑边，垂直居中（top = (elHeight - drawHeight) / 2）。
-// 3. MediaWidth 与 MediaHeight（原始媒体分辨率）
-// 来源：remoteCanvas.width 和 remoteCanvas.height
-// 含义：视频源本身的固有像素分辨率（Buffer 尺寸，例如 1920 × 1080），与 CSS 样式拉伸无关。
-// 作用：作为坐标换算的目标基准。
-// 更新缓存的视频尺寸和位置
-export function updateVideoCache() {
-    const vidWidth = remoteCanvas.width;
-    const vidHeight = remoteCanvas.height;
-
-    if (vidWidth && vidHeight) {
-        cachedRect.VideoRect =
-            remoteCanvas.getBoundingClientRect();
-
-        const elWidth = cachedRect.VideoRect.width;
-        const elHeight = cachedRect.VideoRect.height;
-
-        if (elWidth === 0 || elHeight === 0) return false;
-
-        const vidRatio = vidWidth / vidHeight;
-        const elRatio = elWidth / elHeight;
-
-        let drawWidth, drawHeight, startX, startY;
-
-        if (elRatio > vidRatio) {
-            drawHeight = elHeight;
-            drawWidth = drawHeight * vidRatio;
-            startY = 0;
-            startX = (elWidth - drawWidth) / 2;
-        } else {
-            drawWidth = elWidth;
-            drawHeight = drawWidth / vidRatio;
-            startX = 0;
-            startY = (elHeight - drawHeight) / 2;
-        }
-
-        cachedRect.ContentRect = {
-            left: startX,
-            top: startY,
-            width: drawWidth,
-            height: drawHeight
-        };
-        cachedRect.MediaWidth = vidWidth;
-        cachedRect.MediaHeight = vidHeight;
-        return true;
-    }
-
-    return false;
-}
-
-/**
- * 自动监听视频元素尺寸变化
- * 代替 window.resize，能捕捉 CSS 旋转、缩放等引起的尺寸改变
- */
-let updateCacheTimer;
-function initVideoObserver() {
-    const remoteCanvas = getRemoteCanvas();
-    if (!remoteCanvas) return;
-
-    const observer = new ResizeObserver(entries => {
-        // for (let entry of entries) {
-        // 使用防抖，防止短时间内频繁触发
-        if (updateCacheTimer) clearTimeout(updateCacheTimer);
-
-        updateCacheTimer = setTimeout(() => {
-            console.log("Detected video size change, updating cache...");
-            updateVideoCache();
-        }, 100);
-        // }
-    });
-
-    // 开始观察视频元素
-    observer.observe(remoteCanvas);
-}
-initVideoObserver();
-
-// 监听视频尺寸变化
-// remoteCanvas.addEventListener('loadedmetadata', updateVideoCache);
-// window.addEventListener('resize', ()=> {
-//     setTimeout(() => {
-//         updateVideoCache();
-//     }, 500);
-// });
 
 // 指针锁定 API (Pointer Lock) - 用于更好的鼠标控制
 export function RequestPointerLock() {
@@ -270,42 +164,23 @@ function getFullscreenElement() {
 
 export function RequestFullScreen() {
     console.log("Attempting to toggle fullscreen");
-    const remoteCanvas = getRemoteCanvas();
-    if (!remoteCanvas) return;
-    const target = canvasContainer || remoteCanvas;
+    // ⚠️ 关键：必须让包裹两个 canvas 的外层容器进入全屏，不能只让 canvas2D 全屏
+    const target = canvasContainer; 
+    if (!target) return;
 
-    // if (!getFullscreenElement()) {
-        const requestMethod = target.requestFullscreen ||
-            target.webkitRequestFullscreen ||
-            target.mozRequestFullScreen ||
-            target.msRequestFullscreen;
+    const requestMethod = target.requestFullscreen ||
+        target.webkitRequestFullscreen ||
+        target.mozRequestFullScreen ||
+        target.msRequestFullscreen;
 
-        if (requestMethod) {
-            const ret = requestMethod.call(target);
-            // 兼容旧版 WebKit 返回 undefined 而非 Promise 的情况
-            if (ret && typeof ret.catch === 'function') {
-                ret.catch(err => {
-                    console.error(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
-                });
-            }
-        } else if (remoteCanvas && typeof remoteCanvas.webkitEnterFullscreen === 'function') {
-            // iPhone Safari 兜底（注意：原生播放器全屏会遮挡自定义 HTML 覆盖层）
-            remoteCanvas.webkitEnterFullscreen();
+    if (requestMethod) {
+        const ret = requestMethod.call(target);
+        if (ret && typeof ret.catch === 'function') {
+            ret.catch(err => {
+                console.error(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
+            });
         }
-    // } 
-    // else {
-    //     const exitMethod = document.exitFullscreen ||
-    //         document.webkitExitFullscreen ||
-    //         document.mozCancelFullScreen ||
-    //         document.msExitFullscreen;
-
-    //     if (exitMethod) {
-    //         const ret = exitMethod.call(document);
-    //         if (ret && typeof ret.catch === 'function') {
-    //             ret.catch(() => { });
-    //         }
-    //     }
-    // }
+    }
 }
 
 async function syncKeyboardLock(isFullscreen) {
@@ -322,25 +197,28 @@ async function syncKeyboardLock(isFullscreen) {
 }
 
 function handleFullscreenChange() {
-    const remoteCanvas = getRemoteCanvas();
-    if (!remoteCanvas) return;
     const isFullscreen = !!getFullscreenElement();
 
-    if (isFullscreen) {
-        // remoteCanvas.style.width = '100%';
-        // remoteCanvas.style.height = '100%';
-        // remoteCanvas.style.objectFit = 'contain';
-    } else {
-        remoteCanvas.style.width = '';
-        remoteCanvas.style.height = '';
-        remoteCanvas.style.objectFit = '';
-    }
+    // 如果你其他地方没有用 JS 动态修改过 canvas 的内联宽高，下面这段样式重置其实可以直接删掉，完全交给 CSS（width: 100%; height: 100%; object-fit: contain）即可；
+    // 如果确实有动态修改过，务必同时重置 canvas2D 和 canvasSR：
+    // const canvases = [getRemoteCanvas(), getSRCanvas()].filter(Boolean);
+    // canvases.forEach(canvas => {
+    //     if (isFullscreen) {
+    //         // canvas.style.width = '100%';
+    //         // canvas.style.height = '100%';
+    //         // canvas.style.objectFit = 'contain';
+    //     } else {
+    //         canvas.style.width = '';
+    //         canvas.style.height = '';
+    //         canvas.style.objectFit = '';
+    //     }
+    // });
 
     syncKeyboardLock(isFullscreen);
 
     // 等浏览器完成全屏布局重排后再刷新视频区域与触控坐标缓存
     requestAnimationFrame(() => {
-        updateVideoCache();
+        // updateVideoCache();
         window.dispatchEvent(new Event('resize'));
     });
 }

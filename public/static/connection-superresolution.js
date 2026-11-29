@@ -1,4 +1,4 @@
-import { ShowToast } from '../screen.js';
+import { ShowToast } from '/static/screen.js';
 
 let worker = null;
 let outputCanvas = null;

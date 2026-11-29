@@ -1,5 +1,5 @@
-import { addControlButton, ShowToast, getRemoteCanvas, getCanvasContainer } from '../screen.js';
-import { getSetting } from '../global-settings.js';
+import { addControlButton, ShowToast, getRemoteCanvas, getCanvasContainer } from './screen.js';
+import { getSetting } from './global-settings.js';
 
 const CAPTURE_INTERVAL_MS = 200; // 采样周期（Worker 内部会自动跳过未变化帧）
 const WORKER_SCRIPT_URL = new URL('../paddleocr/worker.js', import.meta.url);

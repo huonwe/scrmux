@@ -8,8 +8,10 @@ let dataChannelOrdered, dataChannelUnordered;
 
 export function SendDataChannelPacket(packet, ordered = true) {
     if (ordered) {
+        if (dataChannelOrdered.readyState !== 'open') return;
         dataChannelOrdered.send(packet);
     } else {
+        if (dataChannelUnordered.readyState !== 'open') return;
         dataChannelUnordered.send(packet);
     }
 }

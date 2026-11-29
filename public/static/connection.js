@@ -13,6 +13,12 @@ let streamWorker, webSRWorker;
 let currentProtocol = sessionConfig.protocol_transport;
 let wsConnection;
 
+let currentVideoResolution;
+
+export function CurrentVideoResolution() {
+    return currentVideoResolution;
+}
+
 export function SendPacket(packet, ordered = true) {
     if (currentProtocol == "websocket") {
         wsConnection.send(packet);
@@ -66,14 +72,23 @@ export async function StartSession() {
         delete sessionConfig.device_uuid;
         delete sessionConfig.extra;
         delete sessionConfig.dont_trust_remote_timestamp;
+        delete sessionConfig.av_sync
         console.log("remote config:", sessionConfig);
         wsConnection.send(JSON.stringify(sessionConfig));
         wsConnection.binaryType = "arraybuffer"
         wsConnection.onmessage = handleNexusHandshake;
-        streamWorker = new Worker('/static/streamWorker.js');
+        const worker = new Worker('/static/connection-worker.js');
+        streamWorker = worker;
         const canvas = getRemoteCanvas()
         const offscreen = canvas.transferControlToOffscreen();
-        streamWorker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
+        worker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
+        worker.onmessage = (event) => {
+            console.log("Worker message received:", event.data);
+            if (event.data.type === 'resolution') {
+                const { width, height } = event.data;
+                currentVideoResolution = { width, height };
+            }
+        };
     }
 }
 
@@ -119,9 +134,9 @@ function handleNexusHandshake(event) {
 async function updateUIBasedOnCapabilities(caps) {
     if (!caps) return;
 
-    await loadScript('/static/capabilities/websr.js');
-    // still under developing
-    await loadScript('/static/capabilities/translate.js')
+    // await loadScript('/static/connection.js');
+    // // still under developing
+    // await loadScript('/static/translate.js')
 
     // Handle Control
     if (caps.can_control) {
