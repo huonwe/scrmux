@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/Deployment-Single_Binary-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Single Binary">
   <img src="https://img.shields.io/badge/Arch-amd64%20%7C%20arm64-success?style=flat-square" alt="Architectures">
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Termux-lightgrey?style=flat-square" alt="Platforms">
-  <img src="https://img.shields.io/badge/AI-WebSR%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4?style=flat-square" alt="AI Enhanced">
+  <img src="https://img.shields.io/badge/AI-Real--time%20Super%20Resolution%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4?style=flat-square" alt="AI Enhanced">
 </p>
 
 **Turn any browser into an AI-enhanced universal remote screen.**  
