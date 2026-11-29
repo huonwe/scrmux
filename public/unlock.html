@@ -11,8 +11,6 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/static/favicon/apple-touch-icon.png" />
     <link rel="manifest" href="/static/favicon/site.webmanifest" />
     <script src="https://cdn.tailwindcss.com"></script>
-    <script type="module" src="/static/i18n.js"></script>
-    <script type="module" src="/static/ui.js"></script>
     <link rel="stylesheet" href="/static/lock.css">
 </head>
 
@@ -66,46 +64,37 @@
         <div class="w-full max-w-xs mb-8">
             <div class="grid grid-cols-3 gap-y-6 gap-x-8">
                 <!-- 1-9 -->
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(1)">1</button>
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(2)">2</button>
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(3)">3</button>
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(4)">4</button>
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(5)">5</button>
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(6)">6</button>
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(7)">7</button>
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(8)">8</button>
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(9)">9</button>
+                <button data-num="1"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">1</button>
+                <button data-num="2"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">2</button>
+                <button data-num="3"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">3</button>
+                <button data-num="4"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">4</button>
+                <button data-num="5"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">5</button>
+                <button data-num="6"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">6</button>
+                <button data-num="7"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">7</button>
+                <button data-num="8"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">8</button>
+                <button data-num="9"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">9</button>
 
                 <!-- 空位 -->
                 <div class="w-16 h-16 mx-auto"></div>
 
                 <!-- 0 -->
-                <button
-                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto"
-                    onclick="addPin(0)">0</button>
+                <button data-num="0"
+                    class="key-btn w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center text-2xl font-light hover:bg-gray-700 transition mx-auto">0</button>
 
                 <!-- Delete -->
                 <button
+                    id="delete-btn"
                     class="w-16 h-16 rounded-full flex items-center justify-center text-xl text-gray-400 active:text-white transition mx-auto"
-                    onclick="deletePin()">
+                    >
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24"
                         stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
@@ -135,8 +124,8 @@
         </div>
     </div>
 
-    <script>
-        import i18n from './i18n.js';
+    <script type="module">
+        import i18n from '/static/i18n.js';
         // 配置
         const PIN_LENGTH = 6;
         const API_URL = '/api/unlock';
@@ -152,6 +141,22 @@
         const pinDisplay = document.getElementById('pin-display');
         const blockOverlay = document.getElementById('block-overlay');
         const countdownEl = document.getElementById('countdown');
+
+        document.querySelectorAll('.key-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const num = btn.getAttribute('data-num');
+                if (num !== null) addPin(num);
+            });
+        });
+
+        document.getElementById('delete-btn').addEventListener('click', () => {
+            deletePin();
+        });
+
+        // 绑定删除和忘记密码
+        // document.getElementById('forgot-btn').addEventListener('click', () => {
+        //     alert(i18n.t('unlock_contact_admin'));
+        // });
 
         // 输入数字
         function addPin(num) {
