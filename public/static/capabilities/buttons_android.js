@@ -115,15 +115,16 @@ function checkOrientation() {
 
     // 冷却期内跳过检测，防止新分辨率尚未生效时重复发送旋转指令
     if (Date.now() - lastRotateAt < ROTATE_COOLDOWN_MS) return;
-
-    const { width: videoW, height: videoH } = CurrentVideoResolution();
-    if (!videoW || !videoH) return;
+    console.log("Current video resolution:", CurrentVideoResolution());
+    const { width, height } = CurrentVideoResolution();
+    
+    if (!width || !height) return;
 
     // 排除正方形窗口边界情况
     if (window.innerWidth === window.innerHeight) return;
 
     const isPagePortrait = window.innerHeight > window.innerWidth;
-    const isVideoLandscape = videoW > videoH;
+    const isVideoLandscape = width > height;
 
     // 仅在“浏览器调成竖屏”且“Android 仍是横屏”时发送旋转
     // （如果后续想改成双向自动跟随，把条件改回 isPagePortrait === isVideoLandscape 即可）

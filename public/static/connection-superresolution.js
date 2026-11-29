@@ -1,237 +1,258 @@
-import { ShowToast } from '/static/screen.js';
+import { ShowToast, getRemoteCanvas, getSrCanvas, getCanvasContainer } from '/static/screen.js';
+import { CurrentVideoResolution, GetStreamWorker } from '/static/connection.js';
 
-let worker = null;
-let outputCanvas = null;
+let websrWorker = null;
+let boundStreamWorker = null; // 记录当前绑定 MessageChannel 的 streamWorker 实例
 let renderGeneration = 0;
-let sourceStyle = null;
-let resizeObserver = null;
-let isProcessing = false;
 let isReady = false;
+let isEnabled = false;
 let isShowingOutput = false;
-let pendingSourceFrame = null;
+let fadeTimer = null;
 
-function getSourceCanvas() {
-    return document.getElementById('remoteCanvas');
+function getActiveStreamWorker() {
+    return (typeof GetStreamWorker === 'function' ? GetStreamWorker() : null);
 }
 
-function getVideoContainer() {
-    return document.querySelector('.canvas-container');
-}
-
-function updateCanvasBounds() {
-    const source = getSourceCanvas();
-    const container = getVideoContainer();
-    if (!source || !container || !outputCanvas) return;
-
-    const sourceRect = source.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    Object.assign(outputCanvas.style, {
-        left: `${sourceRect.left - containerRect.left}px`,
-        top: `${sourceRect.top - containerRect.top}px`,
-        width: `${sourceRect.width}px`,
-        height: `${sourceRect.height}px`
-    });
-}
-
-function createOutputCanvas() {
-    const source = getSourceCanvas();
-    const container = getVideoContainer();
-    if (!source || !container) {
-        throw new Error('WebSR requires the remote canvas and its container');
+// 初始化双 Canvas 的基础层叠样式（canvas-sr 在上层纯展示，canvas-2d 在下层接管所有鼠标事件）
+function ensureCanvasLayers() {
+    const container = getCanvasContainer();
+    const canvas2d = getRemoteCanvas();
+    const canvasSR = getSrCanvas();
+    if (!container || !canvas2d || !canvasSR) {
+        throw new Error('缺少必要的视频容器或双 Canvas 节点');
     }
 
     if (getComputedStyle(container).position === 'static') {
         container.style.position = 'relative';
     }
 
-    outputCanvas = document.createElement('canvas');
-    outputCanvas.id = 'websr-output';
-    outputCanvas.setAttribute('aria-hidden', 'true');
-    Object.assign(outputCanvas.style, {
-        position: 'absolute',
+    Object.assign(canvas2d.style, {
+        position: 'relative',
         zIndex: '0',
-        pointerEvents: 'none',
-        display: 'block',
-        objectFit: 'contain',
-        objectPosition: 'center'
+        opacity: isShowingOutput ? '0' : '1'
     });
 
-    sourceStyle = {
-        opacity: source.style.opacity,
-        position: source.style.position,
-        zIndex: source.style.zIndex,
-        transition: source.style.transition
-    };
-    source.style.position = 'relative';
-    source.style.zIndex = '1';
-
-    container.insertBefore(outputCanvas, source);
-    updateCanvasBounds();
-    resizeObserver = new ResizeObserver(updateCanvasBounds);
-    resizeObserver.observe(source);
-    window.addEventListener('resize', updateCanvasBounds);
+    Object.assign(canvasSR.style, {
+        position: 'absolute',
+        inset: '0',
+        width: '100%',
+        height: '100%',
+        objectFit: 'contain',
+        pointerEvents: 'none', // 鼠标/触控事件全部穿透给下层的 canvas-2d
+        zIndex: '1',
+        opacity: isShowingOutput ? '1' : '0'
+    });
 }
 
-function removeOutputCanvas() {
-    const source = getSourceCanvas();
-    if (resizeObserver) {
-        resizeObserver.disconnect();
-        resizeObserver = null;
-    }
-    window.removeEventListener('resize', updateCanvasBounds);
-
-    if (source && sourceStyle) {
-        source.style.opacity = sourceStyle.opacity;
-        source.style.position = sourceStyle.position;
-        source.style.zIndex = sourceStyle.zIndex;
-        source.style.transition = sourceStyle.transition;
-    }
-    if (outputCanvas) outputCanvas.remove();
-    outputCanvas = null;
-    sourceStyle = null;
+// 仅在 Worker 崩溃重建时调用：替换已锁定上下文的 canvas-sr
+function replaceDeadSrCanvas() {
+    const oldSr = getSrCanvas();
+    if (!oldSr) return null;
+    const freshSr = oldSr.cloneNode(false);
+    oldSr.replaceWith(freshSr);
+    return freshSr;
 }
 
-function failUpscaling(error) {
-    console.error('WebSR rendering failed', error);
-    disableUpscaling();
+// 建立或重新绑定 streamWorker <-> websrWorker 的直连通道
+function bindChannelToStreamWorker(streamWorker, isInitialInit = false, offscreenSR = null, initPayload = null) {
+    const channel = new MessageChannel();
+
+    if (isInitialInit) {
+        websrWorker.postMessage(
+            {
+                type: 'init',
+                canvas: offscreenSR,
+                port: channel.port2,
+                ...initPayload
+            },
+            [offscreenSR, channel.port2]
+        );
+    } else {
+        websrWorker.postMessage({ type: 'set-source-port', port: channel.port2 }, [channel.port2]);
+    }
+
+    streamWorker.postMessage({ type: 'set-sr-port', port: channel.port1 }, [channel.port1]);
+    boundStreamWorker = streamWorker;
+}
+
+// 无黑屏切换显示层
+function showSrLayer() {
+    if (isShowingOutput) return;
+    isShowingOutput = true;
+
+    const canvas2d = getRemoteCanvas();
+    const canvasSR = getSrCanvas();
+    if (!canvas2d || !canvasSR) return;
+
+    clearTimeout(fadeTimer);
+    // 1. canvas-2d 保持 opacity: 1 垫底，canvas-sr 在上层平滑淡入
+    canvasSR.style.transition = 'opacity 180ms ease';
+    canvasSR.style.opacity = '1';
+
+    // 2. 等上层完全不透明后再隐藏底层，避免交叉淡入期间透出背景黑底
+    fadeTimer = setTimeout(() => {
+        if (isShowingOutput && getRemoteCanvas()) {
+            getRemoteCanvas().style.opacity = '0';
+        }
+    }, 190);
+}
+
+function show2dLayer() {
+    isShowingOutput = false;
+    clearTimeout(fadeTimer);
+
+    const canvas2d = getRemoteCanvas();
+    const canvasSR = getSrCanvas();
+    // 立即恢复底层 2D 显示，再淡出上层 SR
+    if (canvas2d) {
+        canvas2d.style.transition = 'none';
+        canvas2d.style.opacity = '1';
+    }
+    if (canvasSR) {
+        canvasSR.style.transition = 'opacity 150ms ease';
+        canvasSR.style.opacity = '0';
+    }
+}
+
+function updateToggleButton(active) {
+    const button = document.getElementById('websrToggleButton');
+    if (!button) return;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+}
+
+function handleFatalError(error) {
+    console.error('WebSR rendering failed:', error);
+    renderGeneration++;
+    isEnabled = false;
+    isReady = false;
+    boundStreamWorker = null;
+
+    const streamWorker = getActiveStreamWorker();
+    streamWorker?.postMessage({ type: 'toggle-sr', enabled: false });
+
+    if (websrWorker) {
+        websrWorker.terminate();
+        websrWorker = null;
+    }
+    // 销毁 Worker 后替换新的 canvas-sr，保证下次点击仍可重新 transferControlToOffscreen
+    replaceDeadSrCanvas();
+    show2dLayer();
+    updateToggleButton(false);
     ShowToast(`超分辨率失败: ${error.message || error}`, 3000);
 }
 
-function sendFrame(frame, generation) {
-    if (!worker || !outputCanvas || generation !== renderGeneration) {
-        frame.close();
-        return;
-    }
-    if (!isReady || isProcessing) {
-        if (pendingSourceFrame) pendingSourceFrame.close();
-        pendingSourceFrame = frame;
-        return;
+async function enableUpscaling(button) {
+    const streamWorker = getActiveStreamWorker();
+    if (!streamWorker) {
+        throw new Error('视频流工作线程尚未就绪');
     }
 
-    isProcessing = true;
-    try {
-        worker.postMessage({ type: 'frame', frame }, [frame]);
-    } catch (error) {
-        frame.close();
-        isProcessing = false;
-        if (generation === renderGeneration) failUpscaling(error);
+    const { width: resolution_width, height: resolution_height } = CurrentVideoResolution() || {};
+    if (!resolution_width || !resolution_height) {
+        throw new Error('请等待视频画面加载后再开启超分辨率');
     }
-}
 
-window.notifySourceFrameUpdated = function (frame) {
-    if (!frame || typeof frame.close !== 'function') return;
-    if (!worker || !outputCanvas || renderGeneration === 0) {
-        frame.close();
-        return;
-    }
-    sendFrame(frame, renderGeneration);
-};
-
-function enableUpscaling(button) {
-    const source = getSourceCanvas();
-    if (!(source instanceof HTMLCanvasElement)) {
-        throw new Error('WebSR requires remoteCanvas to be a canvas');
-    }
-    if (!source.width || !source.height) {
-        throw new Error('WebSR cannot start before the canvas has a frame');
-    }
     if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) {
-        throw new Error('This browser does not support OffscreenCanvas');
-    }
-    if (typeof window.setWebSRSourceEnabled !== 'function') {
-        throw new Error('The active video pipeline cannot forward source frames');
+        throw new Error('当前浏览器不支持 OffscreenCanvas');
     }
 
-    createOutputCanvas();
+    ensureCanvasLayers();
     const generation = ++renderGeneration;
-    isProcessing = false;
-    isReady = false;
+    isEnabled = true;
     isShowingOutput = false;
-    pendingSourceFrame = null;
-    window.setWebSRSourceEnabled(true);
 
-    const ready = new Promise((resolve, reject) => {
-        worker = new Worker(new URL('../websr/worker.js', import.meta.url), {
-            type: 'module'
-        });
-        connectStreamToWebSR(window.streamWorker, worker);
-
-        worker.onmessage = (event) => {
+    // 绑定消息监听（首次创建和热重启共用）
+    const attachWorkerHandlers = (targetWorker, onReadyResolve, onReadyReject) => {
+        targetWorker.onmessage = (event) => {
             const { type, message, width, height } = event.data;
-            if (generation !== renderGeneration) return;
+            if (generation !== renderGeneration || !isEnabled) return;
 
             if (type === 'ready') {
                 isReady = true;
-                button.classList.add('active');
-                button.setAttribute('aria-pressed', 'true');
-                resolve();
+                onReadyResolve?.();
             } else if (type === 'done') {
-                isProcessing = false;
-                if (!isShowingOutput) {
-                    if (!width || !height) {
-                        failUpscaling(new Error('WebSR output canvas is empty'));
-                        return;
-                    }
-                    isShowingOutput = true;
-                    const renderedSource = getSourceCanvas();
-                    renderedSource.style.transition = 'opacity 240ms ease';
-                    renderedSource.style.opacity = '0';
+                if (!width || !height) {
+                    handleFatalError(new Error('WebSR 输出画布为空'));
+                    return;
                 }
-                if (pendingSourceFrame) {
-                    const nextFrame = pendingSourceFrame;
-                    pendingSourceFrame = null;
-                    sendFrame(nextFrame, generation);
-                }
+                // 真正拿到超分首帧后才切换画布，杜绝黑屏
+                showSrLayer();
             } else if (type === 'error') {
-                const error = new Error(message || 'Unknown WebSR worker error');
-                if (!isReady) reject(error);
-                else failUpscaling(error);
+                const err = new Error(message || 'Unknown WebSR worker error');
+                if (!isReady) onReadyReject?.(err);
+                else handleFatalError(err);
             }
         };
-        worker.onerror = (event) => {
-            const error = new Error(event.message || 'WebSR worker failed');
-            if (!isReady) reject(error);
-            else failUpscaling(error);
+
+        targetWorker.onerror = (event) => {
+            const err = new Error(event.message || 'WebSR worker crashed');
+            if (!isReady) onReadyReject?.(err);
+            else handleFatalError(err);
         };
+    };
 
-        try {
-            const offscreen = outputCanvas.transferControlToOffscreen();
-            const resolution_width = window.videoResolution?.width || 0;
-            const resolution_height = window.videoResolution?.height || 0;
-            worker.postMessage({ type: 'init', canvas: offscreen, resolution_width, resolution_height }, [offscreen]);
-        } catch (error) {
-            reject(error);
-        }
-    });
+    try {
+        // 情况 A：首次启动，初始化 WebSR Worker
+        if (!websrWorker) {
+            isReady = false;
+            const srCanvas = getSrCanvas();
+            const offscreenSR = srCanvas.transferControlToOffscreen();
 
-    return ready.then(() => {
-        if (pendingSourceFrame) {
-            const firstFrame = pendingSourceFrame;
-            pendingSourceFrame = null;
-            sendFrame(firstFrame, generation);
+            websrWorker = new Worker(new URL('./websr/worker.js', import.meta.url), {
+                type: 'module'
+            });
+
+            await new Promise((resolve, reject) => {
+                attachWorkerHandlers(websrWorker, resolve, reject);
+                bindChannelToStreamWorker(streamWorker, true, offscreenSR, {
+                    resolution_width,
+                    resolution_height
+                });
+            });
+        } else {
+            // 情况 B：热启动（Worker 已常驻），若中途重连换了 streamWorker 则自动重绑端口
+            attachWorkerHandlers(websrWorker, null, null);
+            if (boundStreamWorker !== streamWorker) {
+                bindChannelToStreamWorker(streamWorker, false);
+            }
         }
-    }).catch((error) => {
-        if (generation === renderGeneration) disableUpscaling();
+
+        if (generation !== renderGeneration || !isEnabled) return;
+
+        // 通知 streamWorker 开始向超分端口送帧（画面会在收到首帧 'done' 时自动切过去）
+        streamWorker.postMessage({ type: 'toggle-sr', enabled: true });
+        updateToggleButton(true);
+    } catch (error) {
+        if (generation === renderGeneration) {
+            handleFatalError(error);
+        }
         throw error;
-    });
+    }
 }
 
 function disableUpscaling() {
     renderGeneration++;
-    window.setWebSRSourceEnabled(false);
-    if (pendingSourceFrame) pendingSourceFrame.close();
-    pendingSourceFrame = null;
-    if (worker) worker.terminate();
-    worker = null;
-    isProcessing = false;
-    isReady = false;
-    isShowingOutput = false;
-    removeOutputCanvas();
+    isEnabled = false;
 
-    const button = document.getElementById('websrToggleButton');
-    if (button) {
-        button.classList.remove('active');
-        button.setAttribute('aria-pressed', 'false');
+    const streamWorker = getActiveStreamWorker();
+    streamWorker?.postMessage({ type: 'toggle-sr', enabled: false });
+
+    // 保留 websrWorker 和 WebGPU 上下文，仅清理排队帧并重置首帧通知标志
+    websrWorker?.postMessage({ type: 'reset' });
+
+    show2dLayer();
+    updateToggleButton(false);
+}
+
+// 供 connection.js 在重连创建新的 streamWorker 时调用，保持超分状态无缝延续
+export function SyncWebSRWithStreamWorker(newStreamWorker) {
+    if (!websrWorker || !isReady || !newStreamWorker) return;
+    bindChannelToStreamWorker(newStreamWorker, false);
+    if (isEnabled) {
+        isShowingOutput = false;
+        websrWorker.postMessage({ type: 'reset' });
+        newStreamWorker.postMessage({ type: 'toggle-sr', enabled: true });
     }
 }
 
@@ -251,7 +272,7 @@ function createWebSRButton() {
             <path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2zm7 13 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/>
         </svg>`;
     button.addEventListener('click', async () => {
-        if (worker) {
+        if (isEnabled) {
             disableUpscaling();
             return;
         }
@@ -260,8 +281,7 @@ function createWebSRButton() {
         try {
             await enableUpscaling(button);
         } catch (error) {
-            console.error('Failed to enable WebSR', error);
-            ShowToast(`无法启用超分辨率: ${error.message}`, 3000);
+            console.error('Failed to enable WebSR:', error);
         } finally {
             button.disabled = false;
         }

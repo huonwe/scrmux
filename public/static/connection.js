@@ -3,6 +3,7 @@ import { getSetting } from '/static/global-settings.js';
 import { HandleBinaryData } from './connection-handle-msg.js'
 import { SetupWebSocketTransport } from './connection-websocket.js'
 import { SetupLocal, SetRemoteDescription, SendDataChannelPacket } from './connection-webrtc.js';
+import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js'; // 路径按实际位置调整
 import { CreateButtonUHIDKeyboard } from '/static/capabilities/uhid_keyboard.js';
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
@@ -15,6 +16,10 @@ let wsConnection;
 
 let currentVideoResolution;
 let remoteCapabilities;
+
+export function GetStreamWorker() {
+    return streamWorker;
+}
 
 export function RemoteCapabilities() {
     return remoteCapabilities;
@@ -84,14 +89,40 @@ export async function StartSession() {
         wsConnection.onmessage = handleNexusHandshake;
         const worker = new Worker('/static/connection-worker.js');
         streamWorker = worker;
+        SyncWebSRWithStreamWorker(worker);
         const canvas = getRemoteCanvas()
         const offscreen = canvas.transferControlToOffscreen();
         worker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
+        // 初始化音频上下文
+        const audioCtx = new AudioContext({ sampleRate: 48000 });
+        let nextPlayTime = 0;
         worker.onmessage = (event) => {
-            console.log("Worker message received:", event.data);
+            if (event.data.type === 'audio') {
+                const audioData = event.data.audioData;
+                const { numberOfFrames, numberOfChannels, sampleRate } = audioData;
+                const audioBuffer = audioCtx.createBuffer(numberOfChannels, numberOfFrames, sampleRate);
+
+                // 将 AudioData 拷贝进 Web Audio 缓冲区
+                for (let ch = 0; ch < numberOfChannels; ch++) {
+                    audioData.copyTo(audioBuffer.getChannelData(ch), { planeIndex: ch, format: 'f32-planar' });
+                }
+                audioData.close(); // 务必释放
+
+                const source = audioCtx.createBufferSource();
+                source.buffer = audioBuffer;
+                source.connect(audioCtx.destination);
+
+                // 简单顺序调度，防止音频重叠爆音
+                const now = audioCtx.currentTime;
+                if (nextPlayTime < now) nextPlayTime = now;
+                source.start(nextPlayTime);
+                nextPlayTime += audioBuffer.duration;
+            } else {
+                console.log("Worker message received:", event.data);
+            }
             if (event.data.type === 'resolution') {
-                const { width, height } = event.data;
-                currentVideoResolution = { width, height };
+                currentVideoResolution = event.data;
+                console.log("Video resolution received:", currentVideoResolution);
             }
         };
     }
@@ -119,6 +150,8 @@ function handleNexusHandshake(event) {
             }
             if (data.capabilities) {
                 const remoteMeta = data.media_meta
+                console.log("Remote media meta:", remoteMeta);
+                // currentVideoResolution = { width: remoteMeta.width, height: remoteMeta.height };
                 const remoteCaps = data.capabilities;
                 remoteCapabilities = remoteCaps;
                 updateUIBasedOnCapabilities(remoteCaps);
