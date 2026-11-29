@@ -24,10 +24,10 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 		return
 	}
 	defer conn.Close()
-	log.Println("Request params:", c.Params)
+	// log.Println("Request params:", c.Params)
 	userID, exists := c.Get("userid")
 	if !exists {
-		conn.WriteJSON(map[string]any{"status": "error", "message": "Unauthorized", "stage": "connection_view_session"})
+		conn.WriteJSON(map[string]any{"status": "error", "message": "Unauthorized"})
 		return
 	}
 	session_uuid := c.Query("transport_for")
@@ -36,7 +36,7 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 		if vs, exists := wm.Nexus.GetViewSession(session_uuid); exists {
 			log.Println("Found existing view session for transport:", vs.SessionID)
 			if vs.UserID != userID.(string) {
-				conn.WriteJSON(map[string]any{"status": "error", "message": "User ID mismatch", "stage": "connection_view_session"})
+				conn.WriteJSON(map[string]any{"status": "error", "message": "User ID mismatch"})
 				log.Println("User ID mismatch for transport connection")
 				return
 			}
@@ -49,7 +49,7 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 			})
 			vs.ShouldStart = true
 			log.Println("WebSocket transport connection completed for session:", vs.SessionID)
-			conn.WriteJSON(map[string]any{"status": "ok", "message": "WebSocket transport connection established", "stage": "connection_view_session"})
+			conn.WriteJSON(map[string]any{"status": "complete", "message": "WebSocket transport connection established"})
 			for {
 				if vs.ShouldClose {
 					return
@@ -57,7 +57,7 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 				time.Sleep(1 * time.Second)
 			}
 		} else {
-			conn.WriteJSON(map[string]any{"status": "error", "message": "View session not found", "stage": "connection_view_session"})
+			conn.WriteJSON(map[string]any{"status": "error", "message": "View session not found"})
 			log.Println("No existing view session found for transport:", session_uuid)
 			return
 		}
@@ -66,43 +66,43 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 	err = conn.ReadJSON(&connectionConfig)
 	if err != nil {
 		log.Println("Failed to read connection options:", err)
-		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "connection_view_session"})
+		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
 	log.Println("Received connection config: ", connectionConfig.Protocol, connectionConfig.RemoteUUID, connectionConfig.VideoCodec, connectionConfig.AudioCodec)
 	remoteUUID := connectionConfig.RemoteUUID
 	if remoteUUID == "" {
-		conn.WriteJSON(map[string]any{"status": "error", "message": "Remote UUID is required", "stage": "connection_view_session"})
+		conn.WriteJSON(map[string]any{"status": "error", "message": "Remote UUID is required"})
 		return
 	}
 
 	viewSession, err := wm.Nexus.NewViewSession(userID.(string), connectionConfig)
 	if err != nil {
 		log.Println("Failed to create view session:", err)
-		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "connection_view_session"})
+		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
-	conn.WriteJSON(map[string]any{"status": "ok", "session_id": viewSession.SessionID})
+
 	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBSOCKET {
 		viewSession.WSConn = conn
 		log.Println("set WSConnection to viewSession")
-		conn.WriteJSON(map[string]any{"status": "ok", "useWSTransport": true, "message": "WebSocket connection established", "stage": "connection_view_session"})
+		conn.WriteJSON(map[string]any{"status": "incomplete", "session_id": viewSession.SessionID})
 	}
 	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBRTC {
 		finalSDP := viewSession.FinalSDP2Nexus
 		if finalSDP == "" {
 			log.Println("Failed to create view session: Final SDP is empty")
-			conn.WriteJSON(map[string]any{"status": "error", "message": "Failed to create view session: Final SDP is empty", "stage": "connection_view_session"})
+			conn.WriteJSON(map[string]any{"status": "error", "message": "Failed to create view session: Final SDP is empty"})
 			return
 		}
-		conn.WriteJSON(map[string]any{"status": "ok", "sdp": finalSDP, "stage": "connection_view_session"})
+		conn.WriteJSON(map[string]any{"status": "incomplete", "sdp": finalSDP})
 	}
 
 	remoteConfig := nexus.RemoteConfig{}
 	err = conn.ReadJSON(&remoteConfig)
 	if err != nil {
 		log.Println("Failed to read remote config:", err)
-		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "connection_view_session"})
+		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
 	log.Printf("Received remote config: %+v", remoteConfig)
@@ -111,22 +111,24 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 	err = wm.Nexus.ConnectToRemote(remoteUUID, remoteConfig)
 	if err != nil {
 		log.Println("Failed to connect to remote device:", err)
-		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "connection_remote"})
+		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
 	capabilities := wm.Nexus.GetRemoteCapabilities(remoteUUID)
 	media_meta := wm.Nexus.GetRemoteMediaMeta(remoteUUID)
 	log.Printf("Remote Capabilities: %+v", capabilities)
 	log.Printf("Remote Media Meta: %+v", media_meta)
-	conn.WriteJSON(map[string]any{"status": "ok", "capabilities": capabilities, "media_meta": media_meta, "stage": "metainfo_remote"})
+	conn.WriteJSON(map[string]any{"status": "incomplete", "capabilities": capabilities, "media_meta": media_meta})
 	err = wm.Nexus.BindViewSessionToRemote(viewSession.SessionID, remoteUUID)
 	if err != nil {
 		log.Println("Failed to bind view session to remote:", err)
-		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error(), "stage": "connection_remote"})
+		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		wm.Nexus.CloseViewSession(viewSession.SessionID)
 		return
 	}
-
+	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBRTC {
+		conn.WriteJSON(map[string]any{"status": "complete", "message": "WebRTC connection established"})
+	}
 	viewSession.PushingAVM() // 启动独立协程处理视频/音频缓存队列，避免阻塞 pumpRemote
 }
 

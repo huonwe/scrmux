@@ -1,6 +1,6 @@
 import { getRemoteCanvas, getCachedRect, updateVideoCache, PointerLocked } from '../screen.js';
 import { NormalizeCoords } from './coordinate.js';
-import { SendPacket } from '../connect-new.js'
+import { SendPacket } from '../connection.js'
 // import { UHIDMouseEnabled } from './uhid_mouse.js'
 const TYPE_TOUCH = 0x02; // touch event
 // All Big Endian

@@ -1,27 +1,33 @@
 import { ShowToast, getRemoteCanvas } from '/static/screen.js';
 import { getSetting } from '/static/global-settings.js';
-import { HandleBinaryData } from './handleBinaryData.js'
+import { HandleBinaryData } from './connection-handle-msg.js'
+import { SetupWebSocketTransport } from './connection-websocket.js'
+import { SetupLocal, SetRemoteDescription, SendDataChannelPacket } from './connection-webrtc.js';
 import { CreateButtonUHIDKeyboard } from '/static/capabilities/uhid_keyboard.js';
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
 
 document.title = sessionConfig.device_id || CONFIG.device_uuid;
 
-let webRTCWorker, webSocketWorker, webSRWorker;
+let streamWorker, webSRWorker;
 let currentProtocol = sessionConfig.protocol_transport;
-let wsConnection, webRTCConnection;
+let wsConnection;
 
 export function SendPacket(packet, ordered = true) {
     if (currentProtocol == "websocket") {
         wsConnection.send(packet);
     } else if (currentProtocol == "webrtc") {
-        console.log("Sending packet via WebRTC");
+        SendDataChannelPacket(packet, ordered);
     }
 
 }
 
 export function GetSessionConfigValue(key) {
+    return sessionConfig[key];
+}
 
+export function StreamWorker() {
+    return streamWorker;
 }
 
 // export function CanControl() {
@@ -39,11 +45,14 @@ export async function StartSession() {
     const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}${handshakeWSPath}`;
     wsConnection = new WebSocket(wsUrl);
 
-    wsConnection.onopen = () => {
+    wsConnection.onopen = async () => {
         console.log("WebSocket connection established.");
         const extra = {};
-        if (webRTCConnection) extra.sdp = webRTCConnection.localDescription.sdp;
-        if (webRTCConnection && sessionConfig.av_sync) extra.av_sync = sessionConfig.av_sync;
+        if (currentProtocol == "webrtc") {
+            const localSDP = await SetupLocal();
+            extra.sdp = localSDP;
+            if (sessionConfig.av_sync) extra.av_sync = sessionConfig.av_sync;
+        }
         const connectionConfig = {
             protocol_transport: sessionConfig.protocol_transport,
             video_codec: sessionConfig.video_codec || getSetting('video_codec'),
@@ -51,6 +60,7 @@ export async function StartSession() {
             remote_uuid: sessionConfig.device_uuid,
             extra
         };
+        console.log("Connection config:", connectionConfig);
         wsConnection.send(JSON.stringify(connectionConfig));
         delete sessionConfig.protocol_transport;
         delete sessionConfig.device_uuid;
@@ -59,12 +69,15 @@ export async function StartSession() {
         console.log("remote config:", sessionConfig);
         wsConnection.send(JSON.stringify(sessionConfig));
         wsConnection.binaryType = "arraybuffer"
-        wsConnection.onmessage = handleWebSocketMessage;
-
+        wsConnection.onmessage = handleNexusHandshake;
+        streamWorker = new Worker('/static/streamWorker.js');
+        const canvas = getRemoteCanvas()
+        const offscreen = canvas.transferControlToOffscreen();
+        streamWorker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
     }
 }
 
-function handleWebSocketMessage(event) {
+function handleNexusHandshake(event) {
     const event_data = event.data;
     console.log("WebSocket message received:", event_data);
     if (typeof event_data === "string") {
@@ -73,47 +86,28 @@ function handleWebSocketMessage(event) {
             ShowToast(data.message, 3000);
             return
         }
-        if (data.stage == "metainfo_remote") {
-            const remoteMeta = data.media_meta
-            const remoteCaps = data.capabilities;
-            updateUIBasedOnCapabilities(remoteCaps);
+        if (data.status == "error") {
+            ShowToast(data.message, 3000);
         }
-        if (data.status === "ok" && data.session_id && currentProtocol == "websocket") {
-            console.log("Session ID received:", data.session_id);
-            const sessionID = data.session_id;
-            const canvas = getRemoteCanvas()
-            const offscreen = canvas.transferControlToOffscreen();
-            const worker = new Worker('/static/streamWorker.js');
-            worker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
-            worker.postMessage({ type: 'start-websocket', session_id: sessionID, video_codec: sessionConfig.video_codec || getSetting('video_codec'), audio_codec: sessionConfig.audio_codec || getSetting('audio_codec') });
-
-            // 初始化音频上下文
-            const audioCtx = new AudioContext({ sampleRate: 48000 });
-            let nextPlayTime = 0;
-            worker.onmessage = (e) => {
-                if (e.data.type === 'audio') {
-                    const audioData = e.data.audioData;
-                    const { numberOfFrames, numberOfChannels, sampleRate } = audioData;
-                    const audioBuffer = audioCtx.createBuffer(numberOfChannels, numberOfFrames, sampleRate);
-
-                    // 将 AudioData 拷贝进 Web Audio 缓冲区
-                    for (let ch = 0; ch < numberOfChannels; ch++) {
-                        audioData.copyTo(audioBuffer.getChannelData(ch), { planeIndex: ch, format: 'f32-planar' });
-                    }
-                    audioData.close(); // 务必释放
-
-                    const source = audioCtx.createBufferSource();
-                    source.buffer = audioBuffer;
-                    source.connect(audioCtx.destination);
-
-                    // 简单顺序调度，防止音频重叠爆音
-                    const now = audioCtx.currentTime;
-                    if (nextPlayTime < now) nextPlayTime = now;
-                    source.start(nextPlayTime);
-                    nextPlayTime += audioBuffer.duration;
-                }
-            };
+        if (data.status == "incomplete") {
+            if (data.session_id && currentProtocol == "websocket") {
+                SetupWebSocketTransport(data.session_id);
+            }
+            if (data.sdp && currentProtocol == "webrtc") {
+                console.log("SDP received:", data.sdp);
+                SetRemoteDescription(data.sdp);
+            }
+            if (data.capabilities) {
+                const remoteMeta = data.media_meta
+                const remoteCaps = data.capabilities;
+                updateUIBasedOnCapabilities(remoteCaps);
+            }
         }
+        if (data.status === "complete") {
+            ShowToast(data.message, 3000);
+
+        }
+
     }
     if (event_data instanceof ArrayBuffer) {
         const bytes = new Uint8Array(event_data);

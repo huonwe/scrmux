@@ -1,5 +1,5 @@
 import { addControlButton } from '../screen.js';
-import { SendPacket } from '../connect-new.js';
+import { SendPacket } from '../connection.js';
 
 function setClipboard(text) {
     const encoder = new TextEncoder();

@@ -1,4 +1,4 @@
-import { SendPacket } from '../connect-new.js'
+import { SendPacket } from '../connection.js'
 import { getRemoteCanvas, RequestPointerLock, PointerLocked } from '../screen.js'
 // 动作常量定义 (必须与 Go 后端 InputController 保持一致)
 // Go端: 0=Down, 1=Up, 2=Move

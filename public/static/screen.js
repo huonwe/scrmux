@@ -19,7 +19,9 @@ function triggerCheck() {
     checkTimeout = setTimeout(checkOrientation, 1000);
 }
 
-window.addEventListener('resize', triggerCheck);
+// window.addEventListener('resize', triggerCheck);
+remoteCanvas.addEventListener('loadedmetadata', triggerCheck);
+remoteCanvas.addEventListener('resize', triggerCheck);
 
 function checkOrientation() {
     if (mannualRotate) return;

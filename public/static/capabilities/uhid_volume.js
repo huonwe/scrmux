@@ -1,4 +1,4 @@
-import { SendPacket } from '../connect-new.js';
+import { SendPacket } from '../connection.js';
 /* UHID 音量键 —— 内核级虚拟 Consumer Control 设备
  *
  * 为什么不用 scrcpy 的按键注入（TYPE_INJECT_KEYCODE）：

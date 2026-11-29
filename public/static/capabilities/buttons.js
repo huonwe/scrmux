@@ -1,5 +1,5 @@
 import { addControlButton, addControlSeparator } from '../screen.js';
-import { SendPacket } from '../connect-new.js';
+import { SendPacket } from '../connection.js';
 import { UHIDKeyboardEnabled } from './uhid_keyboard.js';
 import { UHIDVolumePress } from './uhid_volume.js';
 import { SetMannualRotate, updateVideoCache } from '../screen.js';

@@ -1,5 +1,5 @@
 import { addControlButton, getCanvasContainer } from '../screen.js';
-import { SendPacket } from '../connect-new.js'
+import { SendPacket } from '../connection.js'
 
 /**
  * UHID Virtual Gamepad

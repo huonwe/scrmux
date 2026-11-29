@@ -1,6 +1,6 @@
 
 import { addControlButton, getCanvasContainer } from '../screen.js';
-import { SendPacket } from '../connect-new.js';
+import { SendPacket } from '../connection.js';
 
 const UHID_KEYBOARD_MSG_CREATE = 12;
 const UHID_KEYBOARD_MSG_INPUT = 13;

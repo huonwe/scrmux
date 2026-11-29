@@ -1,5 +1,5 @@
 import { getRemoteCanvas, getCachedRect, updateVideoCache } from '../screen.js';
-import { SendPacket } from '../connect-new.js';
+import { SendPacket } from '../connection.js';
 import { NormalizeCoords } from './coordinate.js';
 const TYPE_SCROLL = 0x03; // scroll event
 const SCROLL_SCALE = 30; // 调整此值以改变滚动灵敏度

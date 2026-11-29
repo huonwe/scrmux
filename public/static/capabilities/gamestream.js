@@ -57,7 +57,7 @@ const gsPadState = {
     ry: 0,
 };
 
-import { SendPacket } from '../connect-new.js';
+import { SendPacket } from '../connection.js';
 
 // =========================================================================
 // 1. GameStream Trackpad (Default) & Touch Screen (Toggleable)

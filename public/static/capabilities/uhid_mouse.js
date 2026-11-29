@@ -1,5 +1,5 @@
 import { addControlButton, addControlSeparator, getRemoteCanvas, PointerLocked, RequestPointerLock, ExitPointerLock } from '../screen.js';
-import { SendPacket } from '../connect-new.js';
+import { SendPacket } from '../connection.js';
 
 const SC_CONTROL_MSG_TYPE_UHID_CREATE = 12;
 const SC_CONTROL_MSG_TYPE_UHID_INPUT = 13;

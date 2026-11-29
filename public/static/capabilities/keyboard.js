@@ -1,5 +1,5 @@
 import { UHIDKeyboardEnabled } from './uhid_keyboard.js';
-import { SendPacket } from '../connect-new.js';
+import { SendPacket } from '../connection.js';
 
 const TYPE_KEY = 0x00;
 const TYPE_KEY_ACTION_DOWN = 0;
