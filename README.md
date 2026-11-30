@@ -16,10 +16,10 @@
   <img src="https://img.shields.io/badge/AI-Real--time%20Super%20Resolution%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4?style=flat-square" alt="AI Enhanced">
 </p>
 
-Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **WebSR Super Resolution (Anime4K models)** and **LLM Translation**.
+Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **Super Resolution (Anime4K models)** and **LLM Translation**.
 
 > [!NOTE]
-> **Project Renamed**: **Webscreen** is now **Scrmux** (Unified Web Screen Multiplexer). If you use docker, remember to update the config!
+> **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
 
 > [!NOTE]
 > For the best compatibility, Chrome or **Chromium-based** browser is highly recommended.
@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 
 ## ⚡ Why scrmux?
 
-Most remote streaming tools force you to juggle separate apps, suffer blurry low-bitrate streams, or manually screenshot foreign text. **Scrmux unifies everything into one lightweight web interface:**
+**Scrmux unifies everything into one lightweight web interface:**
 
 * 🔍 **Client-Side WebSR Super Resolution**: Upscale low-bitrate streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks or old games without extra server GPU load.
 * 🌐 **Instant LLM OCR Translation**: Playing untranslated games or watching foreign streams? Select any region on screen to extract and translate text on the fly via your preferred LLM endpoint.
