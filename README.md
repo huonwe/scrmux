@@ -202,7 +202,6 @@ This project builds upon and integrates several open-source projects, models, an
 - **[Pion WebRTC](https://github.com/pion/webrtc)** — Pure Go implementation of the WebRTC API powering real-time media and data transport.
 - **[WebSR](https://github.com/sb2702/websr)** — Super-resolution shader/inference implementation and pre-trained model weights.
 - **[PaddleOCR (PP-OCR)](https://github.com/PaddlePaddle/PaddleOCR)** — Pre-trained text detection and recognition models (fetched dynamically by the client from Hugging Face at runtime).
-- **[ONNX Runtime Web](https://github.com/microsoft/onnxruntime)** — Client-side machine learning inference engine for in-browser model execution.
 
 ## 📄 License
 
