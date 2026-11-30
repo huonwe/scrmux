@@ -22,7 +22,7 @@ Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
 
 > [!NOTE]
-> For the best compatibility, Chrome or **Chromium-based** browser is highly recommended.
+> For the best performance and compatibility, Chrome or **Chromium-based** browser is highly recommended.
 
 [简体中文](./README.zh.md) • [日本語](./README.jp.md)
 
