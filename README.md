@@ -202,6 +202,9 @@ You might need to pair your Android device via [Wireless Debugging](https://deve
 * This is usually due to the H.264 High Profile (`profile=8`).
 * **Fix**: Set `profile=1` in `video_codec_options`.
 
+## Known Issues
+- Server runs on Windows system can't discover Game Stream devices correctly.
+
 ---
 
 ## 🤝 Acknowledgements
