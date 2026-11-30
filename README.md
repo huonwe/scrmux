@@ -179,7 +179,7 @@ You might also change/add these options in `data/config.yml`:
 - `ice_servers`: A list of strings.
 
 > `ip_listen` will be `--ip` when give args or `IP` when use environment value.
-> `ip_listen` will be `--port` when give args or `PORT` when use environment value.
+> `port_listen` will be `--port` when give args or `PORT` when use environment value.
 
 Arg value and enviroment value will overwrite the `config.yml` values.
 
