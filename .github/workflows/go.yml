@@ -78,7 +78,8 @@ jobs:
         git config user.email "github-actions[bot]@users.noreply.github.com"
         git tag -f rolling
         git push origin rolling --force
-
+        git push origin :refs/tags/${GITHUB_REF_NAME}
+        
     # 发布 Release：dev* 进 rolling 预发布；v* 进对应正式版
     - name: Create Release
       uses: softprops/action-gh-release@v3
