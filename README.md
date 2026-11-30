@@ -131,15 +131,6 @@ adb connect <your Android device IP>
 ./scrmux --tls
 ```
 
-You might also change/add these options in `data/config.yml`:
-- `domain`: A string value. To be included in the TLS cert.
-- `ip_listen`: A string value. The server will listen on this IP address. Default to `127.0.0.1`.
-- `port_listen`: A int value. The server will listen on this port. Default to `8081`.
-- `tls`: A boolean value. Whether to enable embedded TLS.
-- `jwt_secret`: A string value.
-- `trusted_ips`: A list of strings. Access from these IPs can have PIN unlock.
-- `pin`: A string value. Must be 6 digits.
-
 Then open your browser and visit: `https://<ip_listen>:<port_listen>`
 
 ### Option 2: Build from Source
@@ -186,6 +177,9 @@ You might also change/add these options in `data/config.yml`:
 - `udp_range_start`: A int value.
 - `udp_range_end`: A int value.
 - `ice_servers`: A list of strings.
+
+> `ip_listen` will be `--ip` when give args or `IP` when use environment value.
+> `ip_listen` will be `--port` when give args or `PORT` when use environment value.
 
 Arg value and enviroment value will overwrite the `config.yml` values.
 
