@@ -324,7 +324,6 @@ self.onmessage = async (e) => {
       if (msg.frame) {
         const frame = msg.frame;
         emitFrame(frame);
-        frame.close(); // 释放 VideoFrame 资源，防止内存泄漏
       }
       break;
 
