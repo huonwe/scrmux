@@ -66,7 +66,6 @@ scrmux follows a three-tier architecture: **Browser (Viewer)** ↔ **scrmux Serv
 * **Modern Web Browser**: Chrome, Edge, Safari, or Firefox with **WebRTC** hardware decoding support (**H.264 High Profile** or **H.265 Main Profile**).
 * **HTTPS Context** *(Recommended)*: Required if you want to use **WebSR Super Resolution**, **Clipboard Sync**, or **WebSocket** streaming mode.
 
----
 
 ### 2. Server Side (Where scrmux Runs)
 Depending on which backends you plan to host, prepare the corresponding environment on your server (Linux, Windows, macOS, Docker, or Termux):
@@ -132,7 +131,16 @@ adb connect <your Android device IP>
 ./scrmux --tls
 ```
 
-Then open your browser and visit: `https://<your-ip>:8081`
+You might also change/add these options in `data/config.yml`:
+- `domain`: A string value. To be included in the TLS cert.
+- `ip_listen`: A string value. The server will listen on this IP address. Default to `127.0.0.1`.
+- `port_listen`: A int value. The server will listen on this port. Default to `8081`.
+- `tls`: A boolean value. Whether to enable embedded TLS.
+- `jwt_secret`: A string value.
+- `trusted_ips`: A list of strings. Access from these IPs can have PIN unlock.
+- `pin`: A string value. Must be 6 digits.
+
+Then open your browser and visit: `https://<ip_listen>:<port_listen>`
 
 ### Option 2: Build from Source
 
@@ -157,6 +165,7 @@ services:
     restart: unless-stopped
     volumes:
       - /dev/bus/usb:/dev/bus/usb
+      - ./data:/scrmux/data
     privileged: true
     environment:
       - TLS=true
@@ -165,8 +174,20 @@ services:
 
 ```
 
+You might also change/add these options in `data/config.yml`:
+- `domain`: A string value. To be included in the TLS cert.
+- `ip_listen`: A string value. The server will listen on this IP address. Default to `127.0.0.1`.
+- `port_listen`: A int value. The server will listen on this port. Default to `8081`.
+- `tls`: A boolean value. Whether to enable embedded TLS.
+- `jwt_secret`: A string value.
+- `trusted_ips`: A list of strings. Access from these IPs can have PIN unlock.
+- `pin`: A string value. Must be 6 digits.
+- `mtu`: A int value.
+- `udp_range_start`: A int value.
+- `udp_range_end`: A int value.
+- `ice_servers`: A list of strings.
 
-> 💡 **Tip:** `host` network mode is highly recommended due to WebRTC UDP traffic and USB device connection stability.
+Arg value and enviroment value will overwrite the `config.yml` values.
 
 #### Android Pairing
 
