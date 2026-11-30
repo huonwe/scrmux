@@ -7,14 +7,14 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var errUnauthorized = errors.New("未授权访问")
+var errUnauthorized = errors.New("Unauthorized")
 
 // RequireAdmin 保护鼠标键盘控制、生成分享链接等高危接口
 func (s *Service) RequireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, err := s.parseRoleFromCookie(c)
 		if err != nil || role != "admin" {
-			c.AbortWithStatusJSON(403, gin.H{"error": "需要管理员权限"})
+			c.AbortWithStatusJSON(403, gin.H{"error": "Need admin privileges"})
 			return
 		}
 
@@ -28,7 +28,7 @@ func (s *Service) RequireViewer() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, err := s.parseRoleFromCookie(c)
 		if err != nil || (role != "admin" && role != "viewer") {
-			c.AbortWithStatusJSON(401, gin.H{"error": "未授权访问画面"})
+			c.AbortWithStatusJSON(401, gin.H{"error": "Unauthorized to access the stream"})
 			return
 		}
 

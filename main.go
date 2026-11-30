@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"embed"
+	"encoding/base64"
 	"flag"
 	"io/fs"
 	"log"
@@ -78,9 +80,13 @@ func main() {
 		config.TLS = TLS
 	}
 
+	if config.JWTSecret == "" || config.JWTSecret == "change_before_use" {
+		log.Fatalln(consts.ColorRed + "JWT secret is not set or is the default value! Please set a proper JWT secret in the config.yml" + consts.ColorReset)
+	}
+
 	webMaster := webservice.New(config, pub)
 	log.Printf("Data directory: %s", DATA_DIR)
-	log.Printf("Starting web service on %s:%d", config.IP_Listen, config.Port_Listen)
+	log.Printf("Listening on %s:%d", config.IP_Listen, config.Port_Listen)
 	log.Printf("TLS enabled: %v", config.TLS)
 	log.Printf("Trusted IPs: %v", config.TrustedIPs)
 	go webMaster.Serve(config.IP_Listen, config.Port_Listen, config.TLS, config.Domain)
@@ -113,4 +119,12 @@ func getEnvInt(key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+func GenerateJWTSecret() string {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		log.Fatalf("Failed to generate JWT secret: %v", err)
+	}
+	return base64.StdEncoding.EncodeToString(secret)
 }
