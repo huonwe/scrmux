@@ -116,9 +116,10 @@ function checkOrientation() {
     // 冷却期内跳过检测，防止新分辨率尚未生效时重复发送旋转指令
     if (Date.now() - lastRotateAt < ROTATE_COOLDOWN_MS) return;
     console.log("Current video resolution:", CurrentVideoResolution());
-    const { width, height } = CurrentVideoResolution();
+    const res = CurrentVideoResolution();
+    if (!res) return;
+    const { width, height } = res;
 
-    if (!width || !height) return;
 
     // 排除正方形窗口边界情况
     if (window.innerWidth === window.innerHeight) return;

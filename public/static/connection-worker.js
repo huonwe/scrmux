@@ -319,6 +319,14 @@ self.onmessage = async (e) => {
     case 'start-webrtc':
       await startWebRTCMode(msg.readable);
       break;
+    // ================= 处理单帧视频数据 =================
+    case 'video-frame': // For firefox fallback single-frame mode
+      if (msg.frame) {
+        const frame = msg.frame;
+        emitFrame(frame);
+        frame.close(); // 释放 VideoFrame 资源，防止内存泄漏
+      }
+      break;
 
     case 'start-websocket': {
       console.log('Starting WebSocket mode with message:', msg);

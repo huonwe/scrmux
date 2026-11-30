@@ -23,17 +23,20 @@ export async function SetupLocal() {
     pc.ontrack = function (event) {
         if (event.track.kind === 'video') {
             console.log("Received remote video track:", event.track);
-            const processor = new MediaStreamTrackProcessor({ track: event.track });
-            const readable = processor.readable;
-
             const worker = StreamWorker();
-            worker.postMessage(
-                {
-                    type: 'start-webrtc',
-                    readable,
-                },
-                [readable]
-            );
+            if (typeof MediaStreamTrackProcessor !== "undefined") {
+                const processor = new MediaStreamTrackProcessor({ track: event.track });
+                const readable = processor.readable;
+                worker.postMessage(
+                    {
+                        type: 'start-webrtc',
+                        readable,
+                    },
+                    [readable]
+                );
+            } else {
+                startFallbackFramePump(event.track, worker);
+            }
         }
         if (event.track.kind === 'audio') {
             const audioEl = document.createElement('audio');
@@ -93,4 +96,44 @@ export async function SetRemoteDescription(finalSDP) {
         .join('\r\n') + '\r\n';
     await pc.setRemoteDescription({ type: 'answer', sdp: formattedSdp });
     console.log("WebRTC connection established with Nexus");
+}
+
+function startFallbackFramePump(track, worker) {
+    const video = document.createElement('video');
+    video.srcObject = new MediaStream([track]);
+    video.muted = true;
+    video.playsInline = true;
+    video.play().catch(err => console.error("Fallback video play failed:", err));
+
+    // 通知 Worker 进入单帧接收模式
+    worker.postMessage({ type: 'start-webrtc-frames' });
+
+    function pumpFrame() {
+        if (track.readyState === 'ended') return;
+
+        if (video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+            // 直接从 video 元素创建 VideoFrame（Firefox 支持）
+            const frame = new VideoFrame(video, {
+                timestamp: performance.now() * 1000 // 微秒
+            });
+
+            // 通过 Transferable 零拷贝转移给 Worker（转移后主线程的 frame 自动关闭，无需手动 close）
+            worker.postMessage(
+                {
+                    type: 'video-frame',
+                    frame: frame
+                },
+                [frame]
+            );
+        }
+
+        // 优先使用 requestVideoFrameCallback 避免重复抽同一帧
+        if ('requestVideoFrameCallback' in video) {
+            video.requestVideoFrameCallback(pumpFrame);
+        } else {
+            requestAnimationFrame(pumpFrame);
+        }
+    }
+
+    pumpFrame();
 }
