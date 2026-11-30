@@ -18,13 +18,6 @@ Copyright: Copyright (c) 2018 Pion
 
 License: MIT License
 
-## ONNX Runtime
-
-Repository: https://github.com/microsoft/onnxruntime
-
-Copyright: Copyright (c) Microsoft Corporation
-
-License: MIT License
 
 MIT License Text
 
