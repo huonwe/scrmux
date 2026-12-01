@@ -137,7 +137,7 @@ func (wm *WebMaster) handleAndroidConnect(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := android.GetManager().AddWiFi(address); err != nil {
+	if err := android.ConnectDevice(address); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}

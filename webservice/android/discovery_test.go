@@ -5,7 +5,10 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"sync"
@@ -15,7 +18,7 @@ import (
 	"scrmux/utils"
 )
 
-func noADBDevices(context.Context) ([]ADBDevice, error) {
+func noADBDevices(context.Context) ([]adbDevice, error) {
 	return nil, nil
 }
 
@@ -53,6 +56,33 @@ func TestFindAndroidDevices(t *testing.T) {
 	expected := []string{"_adb-tls-connect._tcp", "_adb-tls-pairing._tcp", "_adb._tcp"}
 	if !reflect.DeepEqual(services, expected) {
 		t.Fatalf("services = %v, want %v", services, expected)
+	}
+}
+
+func TestGetDevicesUsesCurrentADBList(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake adb uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	script := `#!/bin/sh
+printf '* daemon started successfully\nList of devices attached\nserial-1 device usb:1-1\n192.0.2.1:5555 device\nemulator-5554 offline\nserial-2 unauthorized\n'
+`
+	if err := os.WriteFile(filepath.Join(dir, "adb"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	devices, err := GetDevices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []AndroidDevice{
+		{DeviceID: "serial-1", Status: "connected"},
+		{DeviceID: "192.0.2.1:5555", Status: "connected"},
+		{DeviceID: "emulator-5554", Status: "offline"},
+		{DeviceID: "serial-2", Status: "unauthorized"},
+	}
+	if !reflect.DeepEqual(devices, want) {
+		t.Fatalf("devices = %+v, want %+v", devices, want)
 	}
 }
 
@@ -134,8 +164,8 @@ func TestDiscoveryConnectedState(t *testing.T) {
 			{Name: "unauthorized." + service + ".local.", Port: 5555, Addresses: []string{"192.0.2.5"}},
 		}, nil
 	}
-	list := func(context.Context) ([]ADBDevice, error) {
-		return ParseDevicesOutput(`List of devices attached
+	list := func(context.Context) ([]adbDevice, error) {
+		return parseADBDevices(`List of devices attached
 192.0.2.1:5555 device
 [2001:0db8:0:0:0:0:0:1]:5555 device
 delta._adb-tls-connect._tcp.local. device
@@ -166,7 +196,7 @@ delta._adb-tls-connect._tcp.local. device
 func TestDiscoveryADBError(t *testing.T) {
 	query := func(context.Context, string, time.Duration) ([]utils.MDNSEntry, error) { return nil, nil }
 	failure := errors.New("adb unavailable")
-	list := func(context.Context) ([]ADBDevice, error) { return nil, failure }
+	list := func(context.Context) ([]adbDevice, error) { return nil, failure }
 	if _, err := findAndroidDevices(context.Background(), query, list, time.Second); !errors.Is(err, failure) {
 		t.Fatalf("expected ADB error, got %v", err)
 	}
@@ -175,7 +205,7 @@ func TestDiscoveryADBError(t *testing.T) {
 func TestDiscoveryCancellationDuringADBList(t *testing.T) {
 	query := func(context.Context, string, time.Duration) ([]utils.MDNSEntry, error) { return nil, nil }
 	started := make(chan struct{})
-	list := func(ctx context.Context) ([]ADBDevice, error) {
+	list := func(ctx context.Context) ([]adbDevice, error) {
 		close(started)
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -221,11 +251,4 @@ func TestNormalizeDiscoveryIPv6Zone(t *testing.T) {
 		return
 	}
 	t.Skip("no interface with an IPv6 index")
-}
-
-func TestSplitHostPortIPv6(t *testing.T) {
-	host, port, ok := splitHostPort("[fe80::1%4]:5555")
-	if !ok || host != "fe80::1%4" || port != 5555 {
-		t.Fatalf("got %q, %d, %v", host, port, ok)
-	}
 }

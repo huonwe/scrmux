@@ -1,6 +1,9 @@
 package db
 
-import "database/sql"
+import (
+	"database/sql"
+	"scrmux/consts"
+)
 
 type DeviceInfo struct {
 	Type        string `json:"device_type"`
@@ -14,7 +17,8 @@ type DeviceInfo struct {
 
 func QueryDeviceTypeByUUID(db *sql.DB, deviceUUID string) (DeviceInfo, error) {
 	var device DeviceInfo
-	err := db.QueryRow("SELECT type, id_adb, uuid, display_name, ip, port, status_adb, status_ui FROM devices WHERE uuid = ?", deviceUUID).Scan(&device.Type, &device.DeviceID, &device.UUID, &device.DisplayName, &device.IP, &device.Port, &device.Status, &device.Status)
+	var statusUI string
+	err := db.QueryRow("SELECT type, id_adb, uuid, display_name, ip, port, status_adb, status_ui FROM devices WHERE uuid = ?", deviceUUID).Scan(&device.Type, &device.DeviceID, &device.UUID, &device.DisplayName, &device.IP, &device.Port, &device.Status, &statusUI)
 	if err != nil {
 		return DeviceInfo{}, err
 	}
@@ -39,6 +43,22 @@ func DeviceExists(db *sql.DB, dtype string, ip string, port int) (bool, error) {
 	return exists, nil
 }
 
+func AndroidDeviceExists(db *sql.DB, serial string) (bool, error) {
+	var exists bool
+	err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM devices WHERE type = ? AND id_adb = ?)", consts.DEVICE_TYPE_ANDROID, serial).Scan(&exists)
+	return exists, err
+}
+
+func UpdateAndroidDeviceStatus(db *sql.DB, serial, status string) error {
+	_, err := db.Exec("UPDATE devices SET status_adb = ? WHERE type = ? AND id_adb = ?", status, consts.DEVICE_TYPE_ANDROID, serial)
+	return err
+}
+
+func MarkAndroidDevicesDisconnected(db *sql.DB) error {
+	_, err := db.Exec("UPDATE devices SET status_adb = ? WHERE type = ?", "disconnected", consts.DEVICE_TYPE_ANDROID)
+	return err
+}
+
 func InsertDevice(db *sql.DB, uuid string, dtype string, idAdb string, displayName string, ip string, port int, statusADB string, statusUI string) error {
 	_, err := db.Exec("INSERT INTO devices (uuid, type, id_adb, display_name, ip, port, status_adb, status_ui) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", uuid, dtype, idAdb, displayName, ip, port, statusADB, statusUI)
 	return err
@@ -59,7 +79,8 @@ func QueryAllDevices(db *sql.DB) ([]DeviceInfo, error) {
 	var devices []DeviceInfo
 	for rows.Next() {
 		var device DeviceInfo
-		err := rows.Scan(&device.Type, &device.DeviceID, &device.UUID, &device.DisplayName, &device.IP, &device.Port, &device.Status, &device.Status)
+		var statusUI string
+		err := rows.Scan(&device.Type, &device.DeviceID, &device.UUID, &device.DisplayName, &device.IP, &device.Port, &device.Status, &statusUI)
 		if err != nil {
 			return nil, err
 		}

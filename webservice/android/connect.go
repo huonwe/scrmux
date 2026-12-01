@@ -20,74 +20,57 @@ func ExecADB(args ...string) error {
 	return cmd.Run()
 }
 
-// GetDevices returns a list of connected devices.
-// In on-device (root) mode the device itself is the only available device.
-func GetDevices() ([]AndroidDevice, error) {
-	// if utils.IsLocalRootMode() {
-	// 	return []AndroidDevice{
-	// 		{
-	// 			DeviceID: scrcpy.LocalDeviceName(),
-	// 			IP:       "127.0.0.1",
-	// 			Port:     0,
-	// 			Status:   "connected",
-	// 		},
-	// 	}, nil
-	// }
+type adbDevice struct {
+	serial string
+	state  string
+}
 
+func listADBDevicesContext(ctx context.Context) ([]adbDevice, error) {
 	adbPath, err := utils.GetADBPath()
 	if err != nil {
 		return nil, err
 	}
-
-	cmd := exec.Command(adbPath, "devices", "-l")
-	output, err := cmd.Output()
+	output, err := exec.CommandContext(ctx, adbPath, "devices", "-l").CombinedOutput()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("adb devices: %w: %s", err, strings.TrimSpace(string(output)))
 	}
+	return parseADBDevices(string(output)), nil
+}
 
-	var adbDevices []AndroidDevice
-	lines := strings.Split(string(output), "\n")
-	for _, line := range lines {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "List of devices attached") {
+func parseADBDevices(output string) []adbDevice {
+	var devices []adbDevice
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "List of devices") || strings.HasPrefix(line, "*") {
 			continue
 		}
 		parts := strings.Fields(line)
 		if len(parts) >= 2 {
-			transport := TransportWiFi
-			for _, f := range parts[2:] {
-				if strings.HasPrefix(f, "usb:") {
-					transport = TransportUSB
-				}
-			}
-			if strings.Contains(parts[0], ":") {
-				transport = TransportWiFi
-			}
-			switch parts[1] {
-			case "device":
-				adbDevices = append(adbDevices, AndroidDevice{
-					DeviceID:   parts[0],
-					Status:     "connected",
-					Connection: transport,
-					State:      StatusOnline,
-				})
-			case "offline":
-				adbDevices = append(adbDevices, AndroidDevice{
-					DeviceID:   parts[0],
-					Status:     "offline",
-					Connection: transport,
-					State:      StatusOffline,
-				})
-			case "unauthorized":
-				adbDevices = append(adbDevices, AndroidDevice{
-					DeviceID:   parts[0],
-					Status:     "unauthorized",
-					Connection: transport,
-					State:      StatusUnauthorized,
-				})
-			}
+			devices = append(devices, adbDevice{serial: parts[0], state: parts[1]})
 		}
 	}
-	return adbDevices, nil
+	return devices
+}
+
+// GetDevices returns the devices currently reported by ADB.
+func GetDevices() ([]AndroidDevice, error) {
+	devices, err := listADBDevicesContext(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	var result []AndroidDevice
+	for _, device := range devices {
+		status := device.state
+		switch status {
+		case "device":
+			status = "connected"
+		case "offline", "unauthorized":
+		default:
+			continue
+		}
+		result = append(result, AndroidDevice{DeviceID: device.serial, Status: status})
+	}
+	return result, nil
 }
 
 // ConnectDevice connects to a device via TCP/IP
@@ -101,10 +84,13 @@ func ConnectDevice(address string) error {
 	if err != nil {
 		return fmt.Errorf("adb connect failed: %v, output: %s", err, string(output))
 	}
-	if strings.Contains(string(output), "unable to connect") || strings.Contains(string(output), "failed to connect") {
-		return fmt.Errorf("adb connect failed: %s", string(output))
+	for _, line := range strings.Split(string(output), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "connected to "+address || line == "already connected to "+address {
+			return nil
+		}
 	}
-	return nil
+	return fmt.Errorf("adb connect failed: %s", strings.TrimSpace(string(output)))
 }
 
 // PairDevice pairs with a device using a pairing code

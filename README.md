@@ -107,6 +107,8 @@ Notes for Linux Desktop Backend:
 ### 3. Target Device Side (Controlled Devices)
 Android Devices: No app installation required on the phone. Simply enable Developer Options → USB Debugging or Wireless Debugging (supports pairing code).
 
+The console reads Android devices directly from ADB without distinguishing transports. Previously saved devices remain listed as disconnected until removed; a device still reported by ADB reappears after refresh.
+
 PC / Cloud Gaming Host: Must have Sunshine or Wolf installed and running.
 
 To pair a GameStream host, select **GameStream Pair** in the console and click the discovered host, or expand the manual entry section and enter its address and port (default 47989). Enter the displayed four-digit PIN on the host while the console waits for pairing to complete.
@@ -221,7 +223,7 @@ Android and GameStream discovery query multicast-capable network interfaces over
 
 * Huge thanks to [@Enterpr1se0](https://github.com/Enterpr1se0) and [@rogniceguy-max](https://github.com/rogniceguy-max) for fixing connection bugs!
 
-* Huge thanks to [youyoudezhuzhu/scrmux](https://github.com/youyoudezhuzhu/scrmux) for fixing agent unused sdriver resource release bugs and adding android adb manager!
+* Huge thanks to [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) for fixing agent unused sdriver resource release!
 
 This project builds upon and integrates several open-source projects, models, and runtimes:
 

@@ -117,15 +117,6 @@ func (wm *WebMaster) setRouter() {
 		api.POST("/android/connect", wm.handleAndroidConnect)
 		// api.POST("/device/discovery", wm.handleListDevicesDiscoveried)
 
-		// 统一设备管理（USB / Wi-Fi）：设备列表、事件日志、命名与连接控制
-		api.GET("/adb/devices", wm.handleADBDevices)
-		api.GET("/adb/events", wm.handleADBEvents)
-		api.POST("/adb/usb/rescan", wm.handleADBRescanUSB)
-		api.POST("/adb/device/name", wm.handleADBSetName)
-		api.POST("/adb/device/wifi", wm.handleADBAddWiFi)
-		api.POST("/adb/device/remove", wm.handleADBRemove)
-		api.POST("/adb/device/disconnect", wm.handleADBDisconnect)
-		api.POST("/adb/device/reconnect", wm.handleADBReconnect)
 		// 受控端背光（隐私保护：屏幕黑，但不锁屏，串流照常）
 		api.POST("/screen/backlight", wm.handleBacklight)
 
@@ -135,8 +126,6 @@ func (wm *WebMaster) setRouter() {
 }
 
 func (wm *WebMaster) Serve(ip string, port int, tls_on bool, tls_hostname string) {
-	// 统一设备管理器：USB 热插拔、RSA 授权状态与无线重连都由它跟踪。
-	// android.GetManager().Start()
 	wm.setRouter()
 	if tls_on {
 		cert, err := loadOrGenerateCert(tls_hostname)

@@ -26,7 +26,7 @@ func FindAndroidDevices(ctx context.Context) ([]DiscoveredService, error) {
 	return findAndroidDevices(ctx, utils.DiscoverMDNS, listADBDevicesContext, 2*time.Second)
 }
 
-func findAndroidDevices(ctx context.Context, query func(context.Context, string, time.Duration) ([]utils.MDNSEntry, error), listADB func(context.Context) ([]ADBDevice, error), timeout time.Duration) ([]DiscoveredService, error) {
+func findAndroidDevices(ctx context.Context, query func(context.Context, string, time.Duration) ([]utils.MDNSEntry, error), listADB func(context.Context) ([]adbDevice, error), timeout time.Duration) ([]DiscoveredService, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -95,13 +95,13 @@ func findAndroidDevices(ctx context.Context, query func(context.Context, string,
 	addresses := make(map[netip.AddrPort]bool)
 	serviceNames := make(map[string]bool)
 	for _, device := range adbDevices {
-		if device.State != "device" {
+		if device.state != "device" {
 			continue
 		}
-		if address, err := netip.ParseAddrPort(device.Serial); err == nil {
+		if address, err := netip.ParseAddrPort(device.serial); err == nil {
 			addresses[netip.AddrPortFrom(normalizeDiscoveryIP(address.Addr()), address.Port())] = true
 		} else {
-			serviceNames[strings.ToLower(strings.TrimSuffix(device.Serial, "."))] = true
+			serviceNames[strings.ToLower(strings.TrimSuffix(device.serial, "."))] = true
 		}
 	}
 	for i := range devices {

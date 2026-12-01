@@ -84,6 +84,8 @@ Linux 桌面后端注意事项：
 
 Android 设备：手机端无需安装任何 App，只需开启“开发者选项” → “USB 调试”或“无线调试”（支持配对码连接）。
 
+控制台直接读取 ADB 设备列表，不区分连接方式。已保存但不在 ADB 列表中的设备会显示为已断开，可手动移除；仍被 ADB 报告的设备在刷新后会重新出现。
+
 PC / 云游戏主机：必须安装并运行 Sunshine 或 Wolf。
 
 配对 GameStream 主机时，在控制台点击 **GameStream 配对**，选择发现的主机，或展开手动输入区域并输入地址和端口（默认 47989），然后在主机端输入页面显示的四位 PIN 码，等待配对完成。
@@ -186,7 +188,7 @@ Android 和 GameStream 发现会在支持组播的网卡上分别使用 IPv4 和
 ## 🤝 致谢
 
 * 衷心感谢 [@Enterpr1se0](https://github.com/Enterpr1se0) 和 [@rogniceguy-max](https://github.com/rogniceguy-max) 修复连接相关 Bug！
-* 衷心感谢 [youyoudezhuzhu/scrmux](https://github.com/youyoudezhuzhu/scrmux) 修复未使用的 sdriver 资源释放 Bug 并新增 Android ADB 管理器！
+* 衷心感谢 [youyoudezhuzhu/scrmux](https://github.com/youyoudezhuzhu/scrmux) 修复未使用的 sdriver 资源释放 Bug！
 * 感谢 [websr](https://github.com/sb2702/websr) 提供的超分辨率技术支持。
 
 ## 📄 开源协议

@@ -84,6 +84,8 @@ Linux デスクトップバックエンドに関する注意事項：
 
 Android デバイス：スマホ側へのアプリインストールは不要です。「開発者向けオプション」→「USB デバッグ」または「ワイヤレスデバッグ」（ペアリングコード対応）を有効にするだけです。
 
+コンソールは接続方式を区別せず、ADB のデバイス一覧を直接読み取ります。保存済みで ADB に表示されないデバイスは切断済みとして残り、手動で削除できます。ADB に表示されるデバイスは更新時に再表示されます。
+
 PC / クラウドゲーミングホスト：Sunshine または Wolf がインストールされ、起動している必要があります。
 
 GameStream ホストをペアリングするには、コンソールで **GameStream ペアリング** を選び、検出されたホストをクリックするか、手動入力欄を開いてアドレスとポート（既定値 47989）を入力します。表示された4桁の PIN をホスト側で入力し、完了を待ちます。
@@ -186,7 +188,7 @@ Android と GameStream の検出は、マルチキャスト対応インターフ
 ## 🤝 謝辞
 
 * 接続関連のバグを修正してくださった [@Enterpr1se0](https://github.com/Enterpr1se0) 氏と [@rogniceguy-max](https://github.com/rogniceguy-max) 氏に深く感謝いたします！
-* 未使用の sdriver リソース解放バグの修正および Android ADB マネージャーを追加してくださった [youyoudezhuzhu/scrmux](https://github.com/youyoudezhuzhu/scrmux) に深く感謝いたします！
+* 未使用の sdriver リソース解放バグの修正してくださった [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) に深く感謝いたします！
 * 超解像技術の利用にあたり、[websr](https://github.com/sb2702/websr) に感謝いたします。
 
 ## 📄 ライセンス

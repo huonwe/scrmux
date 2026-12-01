@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"scrmux/consts"
+	db "scrmux/database"
+	"scrmux/webservice/android"
+
 	"github.com/gin-gonic/gin"
 	"github.com/skip2/go-qrcode"
 )
@@ -34,6 +38,8 @@ case "$1" in
   connect)
     if [ "$2" = "192.0.2.1:5555" ]; then
       printf '* daemon started successfully\nconnected to %s\n' "$2"
+    elif [ "$2" = "192.0.2.3:5555" ]; then
+      echo "unexpected output"
     else
       echo "failed to connect to $2"
     fi ;;
@@ -70,6 +76,7 @@ esac
 		{"invalid port", "/api/android/connect", `{"device_ip":"192.0.2.1","device_port":65536}`, 400, ""},
 		{"malformed JSON", "/api/android/connect", `{`, 400, ""},
 		{"connect failure with zero exit code", "/api/android/connect", `{"device_ip":"192.0.2.2","device_port":5555}`, 502, ""},
+		{"connect unexpected response", "/api/android/connect", `{"device_ip":"192.0.2.3","device_port":5555}`, 502, ""},
 		{"connect default port", "/api/android/connect", `{"device_ip":"192.0.2.1"}`, 200, "connected"},
 	}
 
@@ -94,6 +101,69 @@ esac
 				t.Fatalf("missing error in %v", body)
 			}
 		})
+	}
+	if _, err := os.Stat(filepath.Join(dir, "devices.json")); !os.IsNotExist(err) {
+		t.Fatalf("Android connect must not create an ADB manager registry, stat error: %v", err)
+	}
+}
+
+func TestRegisterAndroidDevicesBySerial(t *testing.T) {
+	database, err := db.InitDB(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	previous := consts.DB
+	consts.DB = database
+	defer func() { consts.DB = previous }()
+
+	wm := &WebMaster{}
+	if err := wm.registerAndroidDevices([]android.AndroidDevice{
+		{DeviceID: "serial-1", Status: "connected"},
+		{DeviceID: "serial-2", Status: "offline"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	devices, err := db.QueryAllDevices(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 2 {
+		t.Fatalf("got %d devices; want 2 distinct serials", len(devices))
+	}
+	if err := db.UpdateDeviceDisplayNameByUUID(database, devices[0].UUID, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := wm.registerAndroidDevices([]android.AndroidDevice{
+		{DeviceID: devices[0].DeviceID, Status: "unauthorized"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := db.QueryDeviceTypeByUUID(database, devices[0].UUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.DisplayName != "renamed" || updated.Status != "unauthorized" {
+		t.Fatalf("updated device = %+v", updated)
+	}
+	devices, err = db.QueryAllDevices(database)
+	if err != nil || len(devices) != 2 {
+		t.Fatalf("after refresh got %d devices, error %v", len(devices), err)
+	}
+	if devices[1].Status != "disconnected" {
+		t.Fatalf("missing device status = %q; want disconnected", devices[1].Status)
+	}
+	if err := db.DeleteDeviceByUUID(database, devices[1].UUID); err != nil {
+		t.Fatal(err)
+	}
+	if err := wm.registerAndroidDevices([]android.AndroidDevice{
+		{DeviceID: devices[0].DeviceID, Status: "connected"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	devices, err = db.QueryAllDevices(database)
+	if err != nil || len(devices) != 1 {
+		t.Fatalf("removed device returned after refresh: %+v, error %v", devices, err)
 	}
 }
 

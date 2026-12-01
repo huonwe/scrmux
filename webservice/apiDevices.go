@@ -16,8 +16,8 @@ import (
 )
 
 func (wm *WebMaster) handleListDevices(c *gin.Context) {
-	wm.devicesDiscoveredMu.RLock()
-	defer wm.devicesDiscoveredMu.RUnlock()
+	wm.devicesDiscoveredMu.Lock()
+	defer wm.devicesDiscoveredMu.Unlock()
 
 	// var devicesInfo []db.DeviceInfo
 
@@ -25,23 +25,10 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	if err != nil {
 		log.Printf("[device-list] Android device discovery failed: %v", err)
 	} else {
-		for _, d := range devices {
-			// devicesInfo = append(devicesInfo, DeviceInfo{
-			// 	Type:     d.GetType(),
-			// 	DeviceID: d.GetDeviceID(),
-			// 	IP:       d.GetIP(),
-			// 	Port:     d.GetPort(),
-			// 	Status:   d.GetStatus(),
-			// })
-			wm.registerDevice(db.DeviceInfo{
-				Type:     d.GetType(),
-				DeviceID: d.GetDeviceID(),
-				UUID:     d.UUID,
-				IP:       d.GetIP(),
-				Port:     d.GetPort(),
-				Status:   d.GetStatus(),
-			})
-
+		if err := wm.registerAndroidDevices(devices); err != nil {
+			log.Printf("[device-list] Failed to update Android devices: %v", err)
+			c.JSON(500, gin.H{"error": "Internal server error"})
+			return
 		}
 	}
 
@@ -113,6 +100,22 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	// log.Printf("Queried all devices: %+v", all_devices)
 
 	c.JSON(200, gin.H{"devices": all_devices})
+}
+
+func (wm *WebMaster) registerAndroidDevices(devices []android.AndroidDevice) error {
+	if err := db.MarkAndroidDevicesDisconnected(consts.DB); err != nil {
+		return err
+	}
+	for _, d := range devices {
+		wm.registerDevice(db.DeviceInfo{
+			Type:     d.GetType(),
+			DeviceID: d.GetDeviceID(),
+			IP:       d.GetIP(),
+			Port:     d.GetPort(),
+			Status:   d.GetStatus(),
+		})
+	}
+	return nil
 }
 
 // HandleConnectDevice 处理连接设备的请求
@@ -247,7 +250,13 @@ func (wm *WebMaster) handleDeviceConfigDescription(c *gin.Context) {
 
 func (wm *WebMaster) registerDevice(device db.DeviceInfo) {
 	// register the device to the sqlite if not exists, otherwise update the device info
-	exists, err := db.DeviceExists(consts.DB, device.Type, device.IP, device.Port)
+	var exists bool
+	var err error
+	if device.Type == consts.DEVICE_TYPE_ANDROID {
+		exists, err = db.AndroidDeviceExists(consts.DB, device.DeviceID)
+	} else {
+		exists, err = db.DeviceExists(consts.DB, device.Type, device.IP, device.Port)
+	}
 	if err != nil {
 		log.Printf("Error checking device existence: %v", err)
 		return
@@ -258,7 +267,13 @@ func (wm *WebMaster) registerDevice(device db.DeviceInfo) {
 		if deviceUUID == "" {
 			deviceUUID = uuid.New().String()
 		}
-		db.InsertDevice(consts.DB, deviceUUID, device.Type, device.DeviceID, device.DeviceID, device.IP, device.Port, device.Status, "")
+		if err := db.InsertDevice(consts.DB, deviceUUID, device.Type, device.DeviceID, device.DeviceID, device.IP, device.Port, device.Status, ""); err != nil {
+			log.Printf("Error inserting device: %v", err)
+		}
+	} else if device.Type == consts.DEVICE_TYPE_ANDROID {
+		if err := db.UpdateAndroidDeviceStatus(consts.DB, device.DeviceID, device.Status); err != nil {
+			log.Printf("Error updating Android device status: %v", err)
+		}
 	}
 }
 
@@ -276,6 +291,8 @@ func (wm *WebMaster) handleRemoveDevice(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "Missing device_uuid"})
 		return
 	}
+	wm.devicesDiscoveredMu.Lock()
+	defer wm.devicesDiscoveredMu.Unlock()
 	if err := db.DeleteDeviceByUUID(consts.DB, deviceUUID); err != nil {
 		c.JSON(500, gin.H{"error": err.Error()})
 		return
