@@ -144,7 +144,7 @@ func TestEmitVideoFrameSplitsNALs(t *testing.T) {
 
 func TestParseConfig(t *testing.T) {
 	cfg, err := parseConfig(map[string]string{
-		"ip":             "192.168.1.10",
+		"device_ip":      "192.168.1.10",
 		"video_codec":    consts.CODEC_TYPE_H265,
 		"video_bit_rate": "15M",
 		"resolution":     "2560x1440",
