@@ -64,7 +64,7 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 scrmux follows a three-tier architecture: **Browser (Viewer)** ↔ **scrmux Server (Relay/Host)** ↔ **Target Devices (Remote)**.
 
 ### 1. Browser Side (Client)
-* **Modern Web Browser**: Chrome, Edge, Safari, or Firefox with **WebRTC** hardware decoding support (**H.264 High Profile** or **H.265 Main Profile**).
+* **Modern Web Browser**: Chrome, Edge, Safari, or Firefox with **WebCodecs** hardware decoding support.
 * **HTTPS Context** *(Recommended)*: Required if you want to use **WebSR Super Resolution**, **Clipboard Sync**, or **WebSocket** streaming mode.
 
 
