@@ -135,6 +135,7 @@ const translations = {
     codec_options_placeholder: { en: "e.g. i-frame-interval=10", cn: "例如: i-frame-interval=10", jp: "例: i-frame-interval=10" },
     av_sync: { en: "AV Sync", cn: "音画同步", jp: "AV同期" },
     use_local_timestamp: { en: "Use Local Timestamp", cn: "使用本地时间戳", jp: "ローカルタイムスタンプを使用" },
+    dont_trust_remote_timestamp: { en: "Don't Trust Remote Timestamp", cn: "不信任远端时间戳", jp: "リモートタイムスタンプを信頼しない" },
     max_fps: { en: "Max FPS", cn: "最大 FPS", jp: "最大 FPS" },
     frame_rate: { en: "Frame Rate", cn: "帧率", jp: "フレームレート" },
     resolution: { en: "Resolution", cn: "分辨率", jp: "解像度" },
