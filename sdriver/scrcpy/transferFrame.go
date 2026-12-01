@@ -43,8 +43,13 @@ func (da *ScrcpyDriver) convertVideoFrame() {
 		// showFrameHeaderInfo(frame.Header)
 		frameSize := int(header.Size)
 
-		// 从 LinearBuffer 获取内存
-		payloadBuf := da.videoBuffer.Get(frameSize)
+		videoBuffer := da.videoBuffer.Load()
+		var payloadBuf []byte
+		if frameSize > videoBuffer.size {
+			payloadBuf = make([]byte, frameSize)
+		} else {
+			payloadBuf = videoBuffer.buffer.Get(frameSize)
+		}
 
 		if _, err := io.ReadFull(da.videoConn, payloadBuf); err != nil {
 			log.Println("Failed to read video frame payload:", err)

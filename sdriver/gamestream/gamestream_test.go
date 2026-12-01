@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"scrmux/consts"
 	"scrmux/sdriver"
+	"scrmux/sdriver/comm"
 	"testing"
 	"time"
 )
@@ -123,7 +124,7 @@ func TestEmitVideoFrameSplitsNALs(t *testing.T) {
 		0x00, 0x00, 0x01, 0x65, 0x88, 0x84,
 	}
 	waitingForIDR := true
-	isIDR := d.emitVideoFrame(annexB, 1, &waitingForIDR)
+	isIDR := d.emitVideoFrame(annexB, 1, &waitingForIDR, comm.NewLinearBuffer(1024), 1024)
 	if !isIDR || waitingForIDR {
 		t.Fatalf("expected IDR frame and waitingForIDR cleared")
 	}

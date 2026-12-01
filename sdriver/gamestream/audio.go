@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"net"
 	"scrmux/sdriver"
+	"scrmux/sdriver/comm"
 	"time"
 )
 
@@ -25,6 +26,7 @@ func (d *Driver) audioLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 	go d.udpPingLoop(conn, remoteAddr, rtsp.audioPingPayload, rtsp.hasAudioPing)
 
 	buf := make([]byte, 2048)
+	audioBuffer := comm.NewLinearBuffer(4 * 1024 * 1024)
 	for {
 		select {
 		case <-d.done:
@@ -61,17 +63,17 @@ func (d *Driver) audioLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 			}
 			var iv [16]byte
 			binary.BigEndian.PutUint32(iv[:4], rikeyID+uint32(seq))
-			decrypted := make([]byte, len(payload))
+			decrypted := audioBuffer.Get(len(payload))
 			cipher.NewCBCDecrypter(block, iv[:]).CryptBlocks(decrypted, payload)
 			unpadded, ok := pkcs7Unpad(decrypted, aes.BlockSize)
 			if !ok || len(unpadded) == 0 {
 				continue
 			}
-			payload = unpadded
+			payload = unpadded[:len(unpadded):len(unpadded)]
 		} else {
-			cp := make([]byte, len(payload))
+			cp := audioBuffer.Get(len(payload))
 			copy(cp, payload)
-			payload = cp
+			payload = cp[:len(cp):len(cp)]
 		}
 
 		box := sdriver.AVBox{

@@ -8,6 +8,7 @@ import (
 	"net"
 	"scrmux/consts"
 	"scrmux/sdriver"
+	"scrmux/sdriver/comm"
 	"time"
 )
 
@@ -19,6 +20,9 @@ const (
 	nvFlagEOF          = 0x02
 	nvFlagSOF          = 0x04
 	encVideoHeaderSize = 32 // 12B iv + 4B frameNumber + 16B tag
+	videoScratchSize   = 4 * 1024 * 1024
+	minVideoBufferSize = 8 * 1024 * 1024
+	maxVideoBufferSize = 64 * 1024 * 1024
 )
 
 type fecBlock struct {
@@ -39,6 +43,34 @@ type fecBlock struct {
 	hasTemplate    bool
 }
 
+type fecScratch struct {
+	buffer *comm.LinearBuffer
+	used   int
+}
+
+func (s *fecScratch) get(size int) []byte {
+	if size > videoScratchSize-s.used {
+		return make([]byte, size)
+	}
+	s.used += size
+	return s.buffer.Get(size)
+}
+
+func (s *fecScratch) reset() {
+	s.buffer.Reset()
+	s.used = 0
+}
+
+func videoBufferSizeForBitrateKbps(bitrate int) int {
+	if bitrate <= minVideoBufferSize/250 {
+		return minVideoBufferSize
+	}
+	if bitrate > maxVideoBufferSize/250 {
+		return maxVideoBufferSize
+	}
+	return bitrate * 250
+}
+
 func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rtspResult, rikey [16]byte) {
 	defer close(d.videoChan)
 
@@ -54,6 +86,13 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 	go d.udpPingLoop(conn, remoteAddr, rtsp.videoPingPayload, rtsp.hasVideoPing)
 
 	buf := make([]byte, 4096)
+	scratch := fecScratch{buffer: comm.NewLinearBuffer(videoScratchSize)}
+	if d.cfg.bitrate <= 0 {
+		log.Printf("[gamestream] invalid video bitrate %d kbps; using the minimum output buffer", d.cfg.bitrate)
+	}
+	videoBufferSize := videoBufferSizeForBitrateKbps(d.cfg.bitrate)
+	videoBuffer := comm.NewLinearBuffer(videoBufferSize)
+	var frameBuf []byte
 	var curBlock *fecBlock
 	var frameBlocks [4][][]byte // up to 4 FEC blocks per frame
 	var curFrameIdx uint32
@@ -79,7 +118,7 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 			resetFrame()
 			return
 		}
-		var frameBuf []byte
+		frameBuf = frameBuf[:0]
 		for b := 0; b <= expectedLastBlock && b < len(frameBlocks); b++ {
 			if frameBlocks[b] == nil {
 				// Missing a block in this frame; drop the whole frame and wait for IDR.
@@ -101,7 +140,7 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 		}
 		lastEmittedFrameIdx = frameIdx
 		hasEmittedFrame = true
-		d.emitVideoFrame(frameBuf, frameIdx, &waitingForIDR)
+		d.emitVideoFrame(frameBuf, frameIdx, &waitingForIDR, videoBuffer, videoBufferSize)
 	}
 
 	completeBlock := func(blk *fecBlock) {
@@ -209,12 +248,12 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 				continue
 			}
 			iv := pkt[:12]
-			tag := pkt[16:32]
-			ct := pkt[32:]
-			sealed := make([]byte, len(ct)+len(tag))
-			copy(sealed, ct)
-			copy(sealed[len(ct):], tag)
-			plain, err := aead.Open(nil, iv, sealed, nil)
+			var tag [16]byte
+			copy(tag[:], pkt[16:32])
+			sealed := pkt[16:]
+			copy(sealed, pkt[32:])
+			copy(sealed[len(sealed)-len(tag):], tag[:])
+			plain, err := aead.Open(sealed[:0], iv, sealed, nil)
 			if err != nil {
 				continue
 			}
@@ -265,6 +304,10 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 			if curBlock != nil {
 				completeBlock(curBlock)
 			}
+			if !curFrameInit {
+				// No completed blocks remain referenced by an unfinished frame.
+				scratch.reset()
+			}
 			curBlock = &fecBlock{
 				frameIndex:   frameIndex,
 				blockNumber:  blockNum,
@@ -279,7 +322,7 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 		}
 
 		if !curBlock.present[fecIndex] {
-			cp := make([]byte, len(pkt))
+			cp := scratch.get(len(pkt))
 			copy(cp, pkt)
 			curBlock.shards[fecIndex] = cp
 			curBlock.rawLengths[fecIndex] = len(pkt)
@@ -318,7 +361,7 @@ func frameHeaderSize(payload []byte) int {
 
 var annexBStartCode = []byte{0x00, 0x00, 0x00, 0x01}
 
-func (d *Driver) emitVideoFrame(annexB []byte, frameIdx uint32, waitingForIDR *bool) bool {
+func (d *Driver) emitVideoFrame(annexB []byte, frameIdx uint32, waitingForIDR *bool, videoBuffer *comm.LinearBuffer, videoBufferSize int) bool {
 	ptsUs := uint64(time.Since(d.startTime).Microseconds())
 	isIDR := false
 
@@ -362,6 +405,10 @@ func (d *Driver) emitVideoFrame(annexB []byte, frameIdx uint32, waitingForIDR *b
 		return isIDR
 	}
 
+	outSize := 0
+	for _, nal := range vclNALs {
+		outSize += len(annexBStartCode) + len(nal)
+	}
 	var out []byte
 	if isIDR {
 		// Bundle VPS (if H.265), SPS, PPS, and IDR slices together with Annex-B start codes
@@ -369,11 +416,25 @@ func (d *Driver) emitVideoFrame(annexB []byte, frameIdx uint32, waitingForIDR *b
 		d.mu.RLock()
 		for _, cfg := range [][]byte{d.lastVPS, d.lastSPS, d.lastPPS} {
 			if len(cfg) > 0 {
+				outSize += len(annexBStartCode) + len(cfg)
+			}
+		}
+		if outSize <= videoBufferSize {
+			out = videoBuffer.Get(outSize)[:0:outSize]
+		} else {
+			out = make([]byte, 0, outSize)
+		}
+		for _, cfg := range [][]byte{d.lastVPS, d.lastSPS, d.lastPPS} {
+			if len(cfg) > 0 {
 				out = append(out, annexBStartCode...)
 				out = append(out, cfg...)
 			}
 		}
 		d.mu.RUnlock()
+	} else if outSize <= videoBufferSize {
+		out = videoBuffer.Get(outSize)[:0:outSize]
+	} else {
+		out = make([]byte, 0, outSize)
 	}
 	for _, nal := range vclNALs {
 		out = append(out, annexBStartCode...)

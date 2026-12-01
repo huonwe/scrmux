@@ -29,7 +29,7 @@ type ScrcpyDriver struct {
 	ControlChan chan sdriver.Event
 
 	// LinearBuffer 管理器
-	videoBuffer *comm.LinearBuffer
+	videoBuffer atomic.Pointer[videoLinearBuffer]
 	audioBuffer *comm.LinearBuffer
 
 	mediaMeta  sdriver.MediaMeta
@@ -68,6 +68,36 @@ type ScrcpyDriver struct {
 	LastIDRRequestTime time.Time
 }
 
+type videoLinearBuffer struct {
+	buffer *comm.LinearBuffer
+	size   int
+}
+
+// UpdateBitrate resizes the video buffer for approximately two seconds of
+// bitrate (in bits per second), bounded by 8 MiB and 64 MiB. It does not change the encoder.
+func (da *ScrcpyDriver) UpdateBitrate(bitrate int) error {
+	if bitrate <= 0 {
+		return fmt.Errorf("invalid video bitrate: %d", bitrate)
+	}
+	const minSize = 8 * 1024 * 1024
+	const maxSize = 64 * 1024 * 1024
+	size := bitrate / 4
+	if bitrate%4 != 0 {
+		size++
+	}
+	if size < minSize {
+		size = minSize
+	} else if size > maxSize {
+		size = maxSize
+	}
+	log.Printf("[scrcpy-driver] video bitrate: %d, updating video buffer size to %d bytes", bitrate, size)
+	da.videoBuffer.Store(&videoLinearBuffer{
+		buffer: comm.NewLinearBuffer(size),
+		size:   size,
+	})
+	return nil
+}
+
 // 一个ScrcpyDriver对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
 func New(config map[string]string) (*ScrcpyDriver, error) {
 	var err error
@@ -76,8 +106,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		AudioChan:   make(chan sdriver.AVBox, 2),
 		MsgChan:     make(chan sdriver.Event, 10),
 		ControlChan: make(chan sdriver.Event, 2),
-		videoBuffer: comm.NewLinearBuffer(20 * 1024 * 1024), // 20MB 视频缓冲区
-		audioBuffer: comm.NewLinearBuffer(4 * 1024 * 1024),  // 4MB 音频缓冲区
+		audioBuffer: comm.NewLinearBuffer(4 * 1024 * 1024), // 4MB 音频缓冲区
 
 		// scid: GenerateSCID(),
 		scid: "00000000",
@@ -225,6 +254,9 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		log.Printf("[scrcpy] invalid video bit rate %q, falling back to 4M", video_bit_rate_str)
 		video_bit_rate = 4_000_000
 		config["video_bit_rate"] = "4M"
+	}
+	if err := da.UpdateBitrate(video_bit_rate); err != nil {
+		return nil, err
 	}
 
 	// video_codec_options_user := config["video_codec_options"]

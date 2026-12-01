@@ -14,7 +14,14 @@ func NewLinearBuffer(size int) *LinearBuffer {
 	}
 }
 
-// Get 获取一段空闲内存用于写入。如果空间不足，返回 nil
+// Reset makes the entire buffer available again. Previously returned slices
+// must no longer be in use.
+func (lb *LinearBuffer) Reset() {
+	lb.offset = 0
+}
+
+// Get returns a writable slice, wrapping to the start when needed. length must
+// not exceed the buffer size; wrapping may overwrite previously returned data.
 func (lb *LinearBuffer) Get(length int) []byte {
 	if lb.offset+length > lb.size {
 		start := 0
