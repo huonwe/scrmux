@@ -39,14 +39,6 @@ func GetDevices() ([]AndroidDevice, error) {
 		return nil, err
 	}
 
-	// 设备管理器在跑时以它的结果为准：那里区分了 USB / Wi-Fi、带授权状态、
-	// 用户自定义名称与热插拔跟踪。首次轮询尚未完成时退回下面的直接解析。
-	if m := GetManager(); m != nil {
-		if legacy := m.legacyDevices(); len(legacy) > 0 {
-			return legacy, nil
-		}
-	}
-
 	cmd := exec.Command(adbPath, "devices", "-l")
 	output, err := cmd.Output()
 	if err != nil {

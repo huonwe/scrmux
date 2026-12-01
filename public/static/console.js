@@ -43,6 +43,7 @@ const state = {
     pollTimerId: null,
     isPollingStatus: false,
     deviceGeneration: 0,
+    removingDevices: new Set(),
 };
 
 // --- Formatting Helpers ---
@@ -427,6 +428,13 @@ function buildDeviceCard(device) {
                         title="${escapeHtml(t('configure_device', '配置设备'))}">
                         <span class="material-symbols-rounded text-[20px]">settings</span>
                     </button>
+                    <button type="button" data-action="remove"
+                        class="p-2 rounded-full hover:bg-white/10 text-gray-400 hover:text-red-400 transition-colors disabled:opacity-50"
+                        title="${escapeHtml(t('remove_device', '从列表移除'))}"
+                        aria-label="${escapeHtml(t('remove_device', '从列表移除'))}"
+                        ${!uuid || state.removingDevices.has(uuid) ? 'disabled' : ''}>
+                        <span class="material-symbols-rounded text-[20px]">delete</span>
+                    </button>
                 </div>
             </div>
 
@@ -476,6 +484,42 @@ function buildDeviceCard(device) {
             universalSchema: state.universalSchema,
             onSaved: () => renderDeviceGrid(),
         });
+    });
+
+    card.querySelector('[data-action="remove"]')?.addEventListener('click', async () => {
+        if (!uuid || state.removingDevices.has(uuid)) return;
+        state.removingDevices.add(uuid);
+        renderDeviceGrid();
+        try {
+            const confirmed = await openConfirmDialog({
+                title: t('remove_device', '从列表移除'),
+                message: t('confirm_remove_device', '从设备列表移除「{name}」？如果设备仍可被发现，刷新时会再次出现。', { name: displayName }),
+                confirmText: t('remove_device', '从列表移除'),
+                danger: true,
+            });
+            if (!confirmed) return;
+
+            const response = await fetch('/api/device/remove', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ device_uuid: uuid }),
+            });
+            if (!response.ok) {
+                const data = await response.json();
+                throw new Error(data.error || `HTTP ${response.status}`);
+            }
+
+            state.deviceGeneration += 1;
+            state.devices = state.devices.filter((item) => item.device_uuid !== uuid);
+            state.streamingStatusMap.delete(uuid);
+            showToast(t('device_removed', '已从列表移除'));
+        } catch (err) {
+            console.error('Failed to remove device:', err);
+            showToast(`${t('remove_device_failed', '移除设备失败')}: ${err.message}`, 'error');
+        } finally {
+            state.removingDevices.delete(uuid);
+            renderDeviceGrid();
+        }
     });
 
     return card;

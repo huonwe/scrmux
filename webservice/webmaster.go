@@ -15,7 +15,6 @@ import (
 	appauth "scrmux/auth"
 	db "scrmux/database"
 	"scrmux/nexus"
-	"scrmux/webservice/android"
 
 	"github.com/gin-gonic/gin"
 )
@@ -105,6 +104,7 @@ func (wm *WebMaster) setRouter() {
 	{
 		api.GET("/auth/status", wm.handleAuthStatus)
 		api.GET("/device/list", wm.handleListDevices)
+		api.POST("/device/remove", wm.handleRemoveDevice)
 		api.GET("/device/streaming/status", wm.handleDeviceStreamingStatus)
 		api.POST("/device/updateDisplayName", wm.handleUpdateDeviceDisplayName)
 		api.GET("/device/configDescription", wm.handleDeviceConfigDescription)
@@ -136,7 +136,7 @@ func (wm *WebMaster) setRouter() {
 
 func (wm *WebMaster) Serve(ip string, port int, tls_on bool, tls_hostname string) {
 	// 统一设备管理器：USB 热插拔、RSA 授权状态与无线重连都由它跟踪。
-	android.GetManager().Start()
+	// android.GetManager().Start()
 	wm.setRouter()
 	if tls_on {
 		cert, err := loadOrGenerateCert(tls_hostname)

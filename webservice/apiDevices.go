@@ -260,7 +260,27 @@ func (wm *WebMaster) registerDevice(device db.DeviceInfo) {
 		}
 		db.InsertDevice(consts.DB, deviceUUID, device.Type, device.DeviceID, device.DeviceID, device.IP, device.Port, device.Status, "")
 	}
+}
 
+// POST /api/device/remove
+func (wm *WebMaster) handleRemoveDevice(c *gin.Context) {
+	var req struct {
+		DeviceUUID string `json:"device_uuid"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "Invalid request"})
+		return
+	}
+	deviceUUID := req.DeviceUUID
+	if deviceUUID == "" {
+		c.JSON(400, gin.H{"error": "Missing device_uuid"})
+		return
+	}
+	if err := db.DeleteDeviceByUUID(consts.DB, deviceUUID); err != nil {
+		c.JSON(500, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(200, gin.H{"status": "removed"})
 }
 
 func (wm *WebMaster) handleUpdateDeviceDisplayName(c *gin.Context) {

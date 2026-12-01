@@ -44,6 +44,11 @@ func InsertDevice(db *sql.DB, uuid string, dtype string, idAdb string, displayNa
 	return err
 }
 
+func DeleteDeviceByUUID(db *sql.DB, deviceUUID string) error {
+	_, err := db.Exec("DELETE FROM devices WHERE uuid = ?", deviceUUID)
+	return err
+}
+
 func QueryAllDevices(db *sql.DB) ([]DeviceInfo, error) {
 	rows, err := db.Query("SELECT type, id_adb, uuid, display_name, ip, port, status_adb, status_ui FROM devices")
 	if err != nil {
