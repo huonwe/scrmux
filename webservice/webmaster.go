@@ -112,6 +112,8 @@ func (wm *WebMaster) setRouter() {
 		api.POST("/gamestream/pair", wm.handleGameStreamPair)
 		api.POST("/android/discover", wm.handleAndroidDiscover)
 		api.POST("/android/pair", wm.handleAndroidPair)
+		api.POST("/android/qr", wm.handleAndroidQR)
+		api.POST("/android/qr/pair", wm.handleAndroidQRPair)
 		api.POST("/android/connect", wm.handleAndroidConnect)
 		// api.POST("/device/discovery", wm.handleListDevicesDiscoveried)
 

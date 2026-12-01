@@ -9,7 +9,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func ipv6InterfaceIndex(iface net.Interface) (int, error) {
+// IPv6InterfaceIndex returns the interface index used for IPv6 zone identifiers.
+func IPv6InterfaceIndex(iface net.Interface) (int, error) {
 	size := uint32(15000)
 	for {
 		buf := make([]byte, size)

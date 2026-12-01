@@ -1,6 +1,7 @@
 package android
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -116,11 +117,15 @@ func ConnectDevice(address string) error {
 
 // PairDevice pairs with a device using a pairing code
 func PairDevice(address, code string) error {
+	return PairDeviceContext(context.Background(), address, code)
+}
+
+func PairDeviceContext(ctx context.Context, address, code string) error {
 	adbPath, err := utils.GetADBPath()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(adbPath, "pair", address, code)
+	cmd := exec.CommandContext(ctx, adbPath, "pair", address, code)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("adb pair failed: %v, output: %s", err, string(output))

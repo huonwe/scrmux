@@ -189,7 +189,11 @@ Arg value and enviroment value will overwrite the `config.yml` values.
 
 #### Android Pairing
 
-In the **Android** group, choose **Pair**, select a discovered pairing service and enter the six-digit code shown on the phone. After pairing, select a connection service or close the dialog and choose **Connect paired device** to enter the address manually. Use the connection port shown in Wireless Debugging, which may differ from the pairing port. If discovery fails, expand the manual entry section to enter pairing details.
+In the **Android** group, choose **Pair** and keep the phone's **Pair device with pairing code** screen open. Select the discovered pairing service and enter its six-digit code, or expand the manual entry section. After pairing, close the dialog and choose **Connect paired device** to select a discovered connection service or enter its address manually. Discovery of a connection service does not confirm pairing. The connection port may differ from the pairing port.
+
+Connection services matching online `adb devices` entries are marked **Connected** and listed last. Refresh the list to update their status.
+
+If no pairing service is found, scan the displayed QR code using **Wireless debugging → Pair device with QR code** on the phone. The server discovers the phone and pairs automatically; refresh if the QR code expires after two minutes. QR pairing requires mDNS discovery to work on the network.
 
 Android and GameStream discovery query multicast-capable network interfaces over IPv4 and IPv6. Link-local IPv6 addresses include an interface zone.
 

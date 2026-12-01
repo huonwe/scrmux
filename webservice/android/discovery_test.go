@@ -3,14 +3,21 @@ package android
 import (
 	"context"
 	"errors"
+	"net"
+	"net/netip"
 	"reflect"
 	"sort"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"scrmux/utils"
 )
+
+func noADBDevices(context.Context) ([]ADBDevice, error) {
+	return nil, nil
+}
 
 func TestFindAndroidDevices(t *testing.T) {
 	var mu sync.Mutex
@@ -29,7 +36,7 @@ func TestFindAndroidDevices(t *testing.T) {
 		entry := utils.MDNSEntry{Name: "phone." + service + ".local.", Port: port, Addresses: []string{"192.0.2.2", "fe80::1%4"}}
 		return []utils.MDNSEntry{entry, entry, {Name: "other._unrelated._tcp.local.", Port: 1234, Addresses: []string{"192.0.2.3"}}}, nil
 	}
-	devices, err := findAndroidDevices(context.Background(), query, 20*time.Millisecond)
+	devices, err := findAndroidDevices(context.Background(), query, noADBDevices, 20*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +89,7 @@ func TestDiscoveryCancellation(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := findAndroidDevices(ctx, query, 2*time.Second)
+		_, err := findAndroidDevices(ctx, query, noADBDevices, 2*time.Second)
 		done <- err
 	}()
 	for range 3 {
@@ -102,9 +109,118 @@ func TestDiscoveryCancellation(t *testing.T) {
 func TestDiscoveryQueryError(t *testing.T) {
 	queryErr := errors.New("multicast unavailable")
 	query := func(_ context.Context, _ string, _ time.Duration) ([]utils.MDNSEntry, error) { return nil, queryErr }
-	if _, err := findAndroidDevices(context.Background(), query, time.Second); !errors.Is(err, queryErr) {
+	if _, err := findAndroidDevices(context.Background(), query, noADBDevices, time.Second); !errors.Is(err, queryErr) {
 		t.Fatalf("expected query error, got %v", err)
 	}
+}
+
+func TestDiscoveryConnectedState(t *testing.T) {
+	query := func(_ context.Context, service string, _ time.Duration) ([]utils.MDNSEntry, error) {
+		if service == "_adb-tls-pairing._tcp" {
+			return []utils.MDNSEntry{{Name: "alpha." + service + ".local.", Port: 5555, Addresses: []string{"192.0.2.1"}}}, nil
+		}
+		if service == "_adb._tcp" {
+			return []utils.MDNSEntry{{Name: "delta." + service + ".local.", Port: 5555, Addresses: []string{"192.0.2.6"}}}, nil
+		}
+		if service != "_adb-tls-connect._tcp" {
+			return nil, nil
+		}
+		return []utils.MDNSEntry{
+			{Name: "alpha." + service + ".local.", Port: 5555, Addresses: []string{"192.0.2.1"}},
+			{Name: "beta." + service + ".local.", Port: 5556, Addresses: []string{"192.0.2.1"}},
+			{Name: "gamma." + service + ".local.", Port: 5555, Addresses: []string{"2001:db8::1"}},
+			{Name: "delta." + service + ".local.", Port: 3210, Addresses: []string{"192.0.2.4", "fe80::1%4"}},
+			{Name: "offline." + service + ".local.", Port: 5555, Addresses: []string{"192.0.2.3"}},
+			{Name: "unauthorized." + service + ".local.", Port: 5555, Addresses: []string{"192.0.2.5"}},
+		}, nil
+	}
+	list := func(context.Context) ([]ADBDevice, error) {
+		return ParseDevicesOutput(`List of devices attached
+192.0.2.1:5555 device
+[2001:0db8:0:0:0:0:0:1]:5555 device
+delta._adb-tls-connect._tcp.local. device
+192.0.2.3:5555 offline
+192.0.2.5:5555 unauthorized
+`), nil
+	}
+	devices, err := findAndroidDevices(context.Background(), query, list, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []DiscoveredService{
+		{DeviceID: "beta", IP: "192.0.2.1", Port: 5556, Service: "connect"},
+		{DeviceID: "delta", IP: "192.0.2.6", Port: 5555, Service: "connect"},
+		{DeviceID: "offline", IP: "192.0.2.3", Port: 5555, Service: "connect"},
+		{DeviceID: "unauthorized", IP: "192.0.2.5", Port: 5555, Service: "connect"},
+		{DeviceID: "alpha", IP: "192.0.2.1", Port: 5555, Service: "connect", Connected: true},
+		{DeviceID: "delta", IP: "192.0.2.4", Port: 3210, Service: "connect", Connected: true},
+		{DeviceID: "delta", IP: "fe80::1%4", Port: 3210, Service: "connect", Connected: true},
+		{DeviceID: "gamma", IP: "2001:db8::1", Port: 5555, Service: "connect", Connected: true},
+		{DeviceID: "alpha", IP: "192.0.2.1", Port: 5555, Service: "pairing"},
+	}
+	if !reflect.DeepEqual(devices, want) {
+		t.Fatalf("devices = %+v, want %+v", devices, want)
+	}
+}
+
+func TestDiscoveryADBError(t *testing.T) {
+	query := func(context.Context, string, time.Duration) ([]utils.MDNSEntry, error) { return nil, nil }
+	failure := errors.New("adb unavailable")
+	list := func(context.Context) ([]ADBDevice, error) { return nil, failure }
+	if _, err := findAndroidDevices(context.Background(), query, list, time.Second); !errors.Is(err, failure) {
+		t.Fatalf("expected ADB error, got %v", err)
+	}
+}
+
+func TestDiscoveryCancellationDuringADBList(t *testing.T) {
+	query := func(context.Context, string, time.Duration) ([]utils.MDNSEntry, error) { return nil, nil }
+	started := make(chan struct{})
+	list := func(ctx context.Context) ([]ADBDevice, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := findAndroidDevices(ctx, query, list, time.Second)
+		done <- err
+	}()
+	<-started
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected cancellation, got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("discovery did not return after ADB cancellation")
+	}
+}
+
+func TestNormalizeDiscoveryIPv6Zone(t *testing.T) {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, iface := range interfaces {
+		index, err := utils.IPv6InterfaceIndex(iface)
+		if err != nil || iface.Name == "" {
+			continue
+		}
+		base := netip.MustParseAddr("fe80::1234")
+		byName := normalizeDiscoveryIP(base.WithZone(iface.Name))
+		byIndex := normalizeDiscoveryIP(base.WithZone(strconv.Itoa(index)))
+		if byName != byIndex {
+			t.Fatalf("name and index zones differ: %s vs %s", byName, byIndex)
+		}
+		if byName == normalizeDiscoveryIP(base.WithZone(strconv.Itoa(index+1))) {
+			t.Fatal("different interfaces must not match")
+		}
+		return
+	}
+	t.Skip("no interface with an IPv6 index")
 }
 
 func TestSplitHostPortIPv6(t *testing.T) {

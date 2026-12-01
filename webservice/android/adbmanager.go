@@ -1,6 +1,7 @@
 package android
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -211,7 +212,11 @@ func (m *Manager) Stop() {
 
 // ListADBDevices 运行 `adb devices -l` 并解析。
 func ListADBDevices() ([]ADBDevice, error) {
-	out, err := runADB("devices", "-l")
+	return listADBDevicesContext(context.Background())
+}
+
+func listADBDevicesContext(ctx context.Context) ([]ADBDevice, error) {
+	out, err := runADBContext(ctx, "devices", "-l")
 	if err != nil {
 		return nil, err
 	}
@@ -257,11 +262,15 @@ func ParseDevicesOutput(out string) []ADBDevice {
 }
 
 func runADB(args ...string) (string, error) {
+	return runADBContext(context.Background(), args...)
+}
+
+func runADBContext(ctx context.Context, args ...string) (string, error) {
 	adbPath, err := utils.GetADBPath()
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.Command(adbPath, args...)
+	cmd := exec.CommandContext(ctx, adbPath, args...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("adb %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))

@@ -65,7 +65,7 @@ func DiscoverMDNS(ctx context.Context, service string, timeout time.Duration) ([
 		}
 		var zone string
 		if v6 {
-			index, err := ipv6InterfaceIndex(iface)
+			index, err := IPv6InterfaceIndex(iface)
 			if err != nil {
 				log.Printf("[mdns] cannot determine IPv6 interface for %s: %v", iface.Name, err)
 			} else {

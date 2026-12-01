@@ -4,6 +4,7 @@ package utils
 
 import "net"
 
-func ipv6InterfaceIndex(iface net.Interface) (int, error) {
+// IPv6InterfaceIndex returns the interface index used for IPv6 zone identifiers.
+func IPv6InterfaceIndex(iface net.Interface) (int, error) {
 	return iface.Index, nil
 }
