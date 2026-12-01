@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"net/netip"
 	"net/url"
 	"scrmux/consts"
 	"strconv"
@@ -81,6 +82,9 @@ func performRTSPHandshake(hs *httpSession, cfg *streamConfig) (*rtspResult, erro
 	if hostHeader == "" {
 		hostHeader = cfg.ip
 	}
+	if strings.Contains(hostHeader, ":") {
+		hostHeader = "[" + strings.ReplaceAll(hostHeader, "%", "%25") + "]"
+	}
 	port := u.Port()
 	if port == "" {
 		port = "48010"
@@ -117,7 +121,7 @@ func performRTSPHandshake(hs *httpSession, cfg *streamConfig) (*rtspResult, erro
 		if encrypted {
 			scheme = "rtspenc"
 		}
-		targetURL = fmt.Sprintf("%s://%s:%s", scheme, hostHeader, port)
+		targetURL = hostURL(scheme, cfg.ip, 48010, "", "")
 	}
 
 	rc := &rtspClient{
@@ -476,7 +480,11 @@ func statusOf(m *rtspMessage) int {
 
 func buildAnnounceSDP(hs *httpSession, cfg *streamConfig, res *rtspResult) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "v=0\r\no=android 0 %d IN IPv4 %s\r\ns=NVIDIA Streaming Client\r\n", 14, cfg.ip)
+	addressType, address := "IPv4", cfg.ip
+	if ip, err := netip.ParseAddr(cfg.ip); err == nil && ip.Is6() {
+		addressType, address = "IPv6", ip.WithZone("").String()
+	}
+	fmt.Fprintf(&sb, "v=0\r\no=android 0 %d IN %s %s\r\ns=NVIDIA Streaming Client\r\n", 14, addressType, address)
 
 	attr := func(k, v string) {
 		fmt.Fprintf(&sb, "a=%s:%s \r\n", k, v)

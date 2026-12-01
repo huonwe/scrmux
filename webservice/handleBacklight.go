@@ -167,7 +167,7 @@ func runDeviceShell(serial, script string) (string, error) {
 	// 并不是可用的 adb 串号，走 adb 分支会失败（真机实测报错
 	// "scrmux is running on the device itself (root mode), adb is neither
 	// available nor required"）。exec 直接传参，不经 shell 拼接，无需引号。
-	if strings.TrimSpace(serial) == "" || utils.IsLocalRootMode() {
+	if strings.TrimSpace(serial) == "" {
 		cmd := exec.CommandContext(ctx, "/system/bin/su", "-c", wrapped)
 		out, err := cmd.CombinedOutput()
 		return string(out), err

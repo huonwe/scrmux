@@ -86,7 +86,7 @@ Android 设备：手机端无需安装任何 App，只需开启“开发者选�
 
 PC / 云游戏主机：必须安装并运行 Sunshine 或 Wolf。
 
-配对 GameStream 主机时，在控制台点击 **GameStream 配对**，选择发现的主机，然后在主机端输入页面显示的四位 PIN 码，等待配对完成。
+配对 GameStream 主机时，在控制台点击 **GameStream 配对**，选择发现的主机，或展开手动输入区域并输入地址和端口（默认 47989），然后在主机端输入页面显示的四位 PIN 码，等待配对完成。
 
 HDMI 信号源（用于 RK3588）：任意标准 HDMI 输出设备（PC、游戏主机、相机等）连接至开发板的 HDMI-in 接口即可。
 
@@ -153,7 +153,13 @@ services:
 
 #### Android 设备配对
 
-你可能需要先通过[无线调试](https://developer.android.com/studio/debug/dev-options#enable)配对你的 Android 设备，支持“使用配对码配对设备”。配对完成后，在 Web 界面中点击 **Connect** 按钮即可。
+你可能需要先通过[无线调试](https://developer.android.com/studio/debug/dev-options#enable)配对你的 Android 设备，支持“使用配对码配对设备”。
+
+在 **Android** 分组中选择 **配对**，选择发现的配对服务并输入手机显示的六位配对码。配对成功后选择连接服务，或关闭窗口并点击 **连接已配对设备** 手动输入地址。请使用无线调试页面显示的连接端口，该端口可能与配对端口不同。发现失败时可以展开手动输入区域，输入配对地址。
+
+Android 和 GameStream 发现会在支持组播的网卡上分别使用 IPv4 和 IPv6。链路本地 IPv6 地址包含网卡作用域。
+
+
 *注意：开启串流后如果画面黑屏，只需触发一次界面变化（例如按一下手机物理音量键）即可强制刷新画面帧。*
 
 ---

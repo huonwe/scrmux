@@ -198,7 +198,8 @@ dialog[open] .dialog-panel {
 }
 
 /* GameStream Discovery & Pairing List */
-.gs-device-item {
+.gs-device-item,
+.android-device-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -210,11 +211,13 @@ dialog[open] .dialog-panel {
     transition: border-color 0.2s, background-color 0.2s;
 }
 
-.gs-device-item:hover {
+.gs-device-item:hover,
+.android-device-item:hover {
     background-color: #323335;
 }
 
-.gs-device-item:disabled {
+.gs-device-item:disabled,
+.android-device-item:disabled {
     cursor: wait;
     opacity: 0.6;
 }

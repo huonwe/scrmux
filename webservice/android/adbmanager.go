@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -524,11 +526,24 @@ func (m *Manager) AddWiFi(address string) error {
 	m.mu.Unlock()
 
 	out, err := runADB("connect", address)
+	if err == nil {
+		connected := false
+		for _, line := range strings.Split(out, "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "connected to ") || strings.HasPrefix(line, "already connected to ") {
+				connected = true
+				break
+			}
+		}
+		if !connected {
+			err = fmt.Errorf("unexpected adb connect response")
+		}
+	}
 	if err != nil {
 		m.mu.Lock()
 		m.addEventLocked("error", fmt.Sprintf("Wireless connection failed: %s（%s）", address, strings.TrimSpace(out)))
 		m.mu.Unlock()
-		return fmt.Errorf("adb connect %s 失败：%s", address, strings.TrimSpace(out))
+		return fmt.Errorf("adb connect %s 失败：%v: %s", address, err, strings.TrimSpace(out))
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -725,12 +740,13 @@ func (m *Manager) legacyDevices() []AndroidDevice {
 }
 
 func splitHostPort(address string) (string, int, bool) {
-	idx := strings.LastIndex(address, ":")
-	if idx <= 0 {
+	host, rawPort, err := net.SplitHostPort(address)
+	if err != nil {
 		return address, 0, false
 	}
-	host := address[:idx]
-	port := 0
-	fmt.Sscanf(address[idx+1:], "%d", &port)
-	return host, port, port > 0
+	port, err := strconv.Atoi(rawPort)
+	if err != nil || port < 1 || port > 65535 {
+		return address, 0, false
+	}
+	return host, port, true
 }

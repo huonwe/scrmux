@@ -2,11 +2,17 @@
 import {
     t,
     escapeHtml,
+    parsePort,
     showToast,
     createModalShell,
 } from './ui-dialogs.js';
 
 let activePairing = null;
+
+function formatAddress(device) {
+    const ip = device.device_ip;
+    return `${ip.includes(':') ? `[${ip}]` : ip}:${device.device_port || 47989}`;
+}
 
 /**
  * Dynamically mount, discover LAN GameStream/Sunshine hosts, pair via PIN challenge,
@@ -47,6 +53,30 @@ export function openGameStreamPairModal({ onPaired } = {}) {
                 </div>
                 <p id="gsPairStatus" class="text-sm text-gray-400"></p>
             </div>
+
+            <details id="gsManualPairDetails" class="pt-4 border-t border-[#333]">
+                <summary class="cursor-pointer text-sm font-medium">${escapeHtml(t('gamestream_manual_pair_hint', '手动输入 GameStream 主机地址'))}</summary>
+                <div class="space-y-4 pt-4">
+                    <div>
+                        <label for="gsManualIP" class="block text-xs font-medium text-[var(--md-sys-color-primary)] mb-1 ml-1">
+                            ${escapeHtml(t('ip_address', 'IP 地址'))}
+                        </label>
+                        <input type="text" id="gsManualIP"
+                            class="md-input w-full px-4 py-3 rounded-xl text-white placeholder-gray-500" placeholder="192.168.0.x">
+                    </div>
+                    <div>
+                        <label for="gsManualPort" class="block text-xs font-medium text-gray-400 mb-1 ml-1">
+                            ${escapeHtml(t('gamestream_port_default', '端口 (默认 47989)'))}
+                        </label>
+                        <input type="text" inputmode="numeric" id="gsManualPort"
+                            class="md-input w-full px-4 py-3 rounded-xl text-white placeholder-gray-500" placeholder="47989">
+                    </div>
+                    <button type="button" id="gsManualPairBtn"
+                        class="px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-medium text-sm shadow-sm hover:opacity-90 transition-opacity">
+                        ${escapeHtml(t('pair', '配对'))}
+                    </button>
+                </div>
+            </details>
         `,
     });
 
@@ -57,6 +87,15 @@ export function openGameStreamPairModal({ onPaired } = {}) {
     const pinEl = modal.query('#gsPairPin');
     const statusEl = modal.query('#gsPairStatus');
     const refreshBtn = modal.query('#gsRefreshDiscoverBtn');
+    const manualIP = modal.query('#gsManualIP');
+    const manualPort = modal.query('#gsManualPort');
+    const manualBtn = modal.query('#gsManualPairBtn');
+
+    const setManualDisabled = (disabled) => {
+        [manualIP, manualPort, manualBtn].forEach((el) => {
+            if (el) el.disabled = disabled;
+        });
+    };
 
     const renderList = () => {
         if (!listEl) return;
@@ -85,23 +124,29 @@ export function openGameStreamPairModal({ onPaired } = {}) {
             item.innerHTML = `
                 <div class="min-w-0 pr-3">
                     <div class="font-medium text-sm text-[#e3e3e3] truncate">${escapeHtml(dev.device_id || dev.device_ip)}</div>
-                    <div class="text-xs text-gray-400 font-mono">${escapeHtml(`${dev.device_ip}:${dev.device_port || 47989}`)}</div>
+                    <div class="text-xs text-gray-400 font-mono">${escapeHtml(formatAddress(dev))}</div>
                 </div>
                 <span class="px-2.5 py-0.5 rounded-full text-xs font-medium shrink-0 ${badgeClass}">${escapeHtml(badgeText)}</span>
             `;
-            item.addEventListener('click', () => selectDevice(index));
+            item.addEventListener('click', () => startPairing(discoveredDevices[index]));
             listEl.appendChild(item);
         });
     };
 
-    const showPairing = ({ device: dev, pin }) => {
+    const showPairing = ({ device: dev, pin, manual }) => {
         selectedDevice = dev;
         renderList();
+        if (manual) {
+            if (manualIP) manualIP.value = dev.device_ip;
+            if (manualPort) manualPort.value = String(dev.device_port);
+        }
+        setManualDisabled(true);
         if (selectedLabelEl) selectedLabelEl.textContent = dev.device_id || dev.device_ip;
-        if (selectedAddrEl) selectedAddrEl.textContent = `${dev.device_ip}:${dev.device_port || 47989}`;
+        if (selectedAddrEl) selectedAddrEl.textContent = formatAddress(dev);
         if (pinEl) pinEl.textContent = pin;
         if (statusEl) statusEl.textContent = t('gamestream_pair_waiting', '请前往 GameStream 服务端输入此 PIN 码完成配对，正在等待配对结果...');
         formEl?.classList.remove('hidden');
+        formEl?.scrollIntoView({ block: 'nearest' });
         if (refreshBtn) refreshBtn.disabled = true;
     };
 
@@ -109,14 +154,15 @@ export function openGameStreamPairModal({ onPaired } = {}) {
         showPairing(pairing);
         pairing.promise.then((error) => {
             if (closed) return;
-            if (refreshBtn) refreshBtn.disabled = false;
+            if (refreshBtn) refreshBtn.disabled = discovering;
+            setManualDisabled(false);
             if (!error) {
                 modal.close();
                 return;
             }
             if (statusEl) statusEl.textContent = `${t('pair_failed', 'GameStream 配对失败')}: ${error}`;
             renderList();
-            if (!discoveredDevices.length) discover();
+            if (!discoveredDevices.length && !pairing.manual) discover();
         });
     };
 
@@ -159,8 +205,7 @@ export function openGameStreamPairModal({ onPaired } = {}) {
         }
     };
 
-    const selectDevice = (index) => {
-        const device = discoveredDevices[index];
+    const startPairing = (device, manual = false) => {
         if (!device || activePairing) return;
 
         let pin;
@@ -173,7 +218,7 @@ export function openGameStreamPairModal({ onPaired } = {}) {
             return;
         }
 
-        const pairing = { device, pin };
+        const pairing = { device, pin, manual };
         activePairing = pairing;
         pairing.promise = (async () => {
             try {
@@ -207,7 +252,33 @@ export function openGameStreamPairModal({ onPaired } = {}) {
         watchPairing(pairing);
     };
 
+    const submitManual = () => {
+        if (activePairing) return;
+        const ip = (manualIP?.value || '').trim();
+        const port = parsePort((manualPort?.value || '').trim() || '47989');
+        if (!ip) {
+            showToast(t('enter_ip', '请输入 IP 地址'), 'error');
+            manualIP?.focus();
+            return;
+        }
+        if (port === null) {
+            showToast(t('android_invalid_port', '请输入 1 到 65535 之间的端口'), 'error');
+            manualPort?.focus();
+            return;
+        }
+        startPairing({ device_ip: ip, device_port: port }, true);
+    };
+
     refreshBtn?.addEventListener('click', discover);
+    manualBtn?.addEventListener('click', submitManual);
+    [manualIP, manualPort].forEach((el) => {
+        el?.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                submitManual();
+            }
+        });
+    });
     if (activePairing) {
         watchPairing(activePairing);
     } else {

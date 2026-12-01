@@ -109,7 +109,7 @@ Android Devices: No app installation required on the phone. Simply enable Develo
 
 PC / Cloud Gaming Host: Must have Sunshine or Wolf installed and running.
 
-To pair a GameStream host, select **GameStream Pair** in the console and click the discovered host. Enter the displayed four-digit PIN on the host while the console waits for pairing to complete.
+To pair a GameStream host, select **GameStream Pair** in the console and click the discovered host, or expand the manual entry section and enter its address and port (default 47989). Enter the displayed four-digit PIN on the host while the console waits for pairing to complete.
 
 HDMI Source (for RK3588): Any standard HDMI output device (PC, console, camera, etc.) connected to the board's HDMI-in port.
 
@@ -189,8 +189,9 @@ Arg value and enviroment value will overwrite the `config.yml` values.
 
 #### Android Pairing
 
-You might need to pair your Android device via [Wireless Debugging](https://developer.android.com/studio/debug/dev-options#enable) first. "Pair device with pairing code" is supported. Once paired, click the **Connect** button in the web UI.
-*Note: After starting the stream, if the screen is black, simply trigger a UI change (e.g., press the physical volume button) to force a frame update.*
+In the **Android** group, choose **Pair**, select a discovered pairing service and enter the six-digit code shown on the phone. After pairing, select a connection service or close the dialog and choose **Connect paired device** to enter the address manually. Use the connection port shown in Wireless Debugging, which may differ from the pairing port. If discovery fails, expand the manual entry section to enter pairing details.
+
+Android and GameStream discovery query multicast-capable network interfaces over IPv4 and IPv6. Link-local IPv6 addresses include an interface zone.
 
 ---
 

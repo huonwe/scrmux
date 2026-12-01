@@ -10,7 +10,6 @@ import (
 	rockchipDriver "scrmux/sdriver/rockchip-hdmirx"
 	"scrmux/sdriver/scrcpy"
 	"scrmux/webservice/android"
-	"strconv"
 	"uuid"
 
 	"github.com/gin-gonic/gin"
@@ -118,65 +117,65 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 
 // HandleConnectDevice 处理连接设备的请求
 // POST /api/device/connect
-func (wm *WebMaster) handleConnectDevice(c *gin.Context) {
-	var req struct {
-		DeviceType string `json:"device_type"`
-		IP         string `json:"device_ip"`
-		Port       string `json:"device_port"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": "Invalid request"})
-		return
-	}
-	addr := req.IP
-	if req.Port != "" {
-		addr = addr + ":" + req.Port
-	}
-	switch req.DeviceType {
-	case consts.DEVICE_TYPE_ANDROID:
-		if err := android.ConnectDevice(addr); err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-	default:
-		c.JSON(400, gin.H{"error": "Unsupported device type"})
-		return
-	}
+// func (wm *WebMaster) handleConnectDevice(c *gin.Context) {
+// 	var req struct {
+// 		DeviceType string `json:"device_type"`
+// 		IP         string `json:"device_ip"`
+// 		Port       string `json:"device_port"`
+// 	}
+// 	if err := c.ShouldBindJSON(&req); err != nil {
+// 		c.JSON(400, gin.H{"error": "Invalid request"})
+// 		return
+// 	}
+// 	addr := req.IP
+// 	if req.Port != "" {
+// 		addr = addr + ":" + req.Port
+// 	}
+// 	switch req.DeviceType {
+// 	case consts.DEVICE_TYPE_ANDROID:
+// 		if err := android.ConnectDevice(addr); err != nil {
+// 			c.JSON(500, gin.H{"error": err.Error()})
+// 			return
+// 		}
+// 	default:
+// 		c.JSON(400, gin.H{"error": "Unsupported device type"})
+// 		return
+// 	}
 
-	c.JSON(200, gin.H{"status": "connected"})
-}
+// 	c.JSON(200, gin.H{"status": "connected"})
+// }
 
-func (wm *WebMaster) handlePairDevice(c *gin.Context) {
-	var req struct {
-		DeviceType string `json:"device_type"`
-		IP         string `json:"device_ip"`
-		Port       string `json:"device_port"`
-		Code       string `json:"code"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": "Invalid request"})
-		return
-	}
-	addr := req.IP + ":" + req.Port
-	switch req.DeviceType {
-	case consts.DEVICE_TYPE_ANDROID:
-		if err := android.PairDevice(addr, req.Code); err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-	case consts.DEVICE_TYPE_GAMESTREAM:
-		port, _ := strconv.Atoi(req.Port)
-		if err := gamestream.PairDevice(req.IP, port, req.Code); err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-	default:
-		c.JSON(400, gin.H{"error": "Unsupported device type"})
-		return
-	}
+// func (wm *WebMaster) handlePairDevice(c *gin.Context) {
+// 	var req struct {
+// 		DeviceType string `json:"device_type"`
+// 		IP         string `json:"device_ip"`
+// 		Port       string `json:"device_port"`
+// 		Code       string `json:"code"`
+// 	}
+// 	if err := c.ShouldBindJSON(&req); err != nil {
+// 		c.JSON(400, gin.H{"error": "Invalid request"})
+// 		return
+// 	}
+// 	addr := req.IP + ":" + req.Port
+// 	switch req.DeviceType {
+// 	case consts.DEVICE_TYPE_ANDROID:
+// 		if err := android.PairDevice(addr, req.Code); err != nil {
+// 			c.JSON(500, gin.H{"error": err.Error()})
+// 			return
+// 		}
+// 	case consts.DEVICE_TYPE_GAMESTREAM:
+// 		port, _ := strconv.Atoi(req.Port)
+// 		if err := gamestream.PairDevice(req.IP, port, req.Code); err != nil {
+// 			c.JSON(500, gin.H{"error": err.Error()})
+// 			return
+// 		}
+// 	default:
+// 		c.JSON(400, gin.H{"error": "Unsupported device type"})
+// 		return
+// 	}
 
-	c.JSON(200, gin.H{"status": "paired"})
-}
+// 	c.JSON(200, gin.H{"status": "paired"})
+// }
 
 func (wm *WebMaster) handleGameStreamDiscover(c *gin.Context) {
 	devices, err := gamestream.DiscoverDevices()

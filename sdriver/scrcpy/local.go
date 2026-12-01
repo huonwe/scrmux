@@ -231,18 +231,18 @@ func (da *ScrcpyDriver) stopLocalServer() {
 
 // cleanupTunnel releases the transport resources of the current session.
 func (da *ScrcpyDriver) cleanupTunnel() {
-	if da.localMode {
-		da.stopLocalServer()
-		return
-	}
+	// if da.localMode {
+	// 	da.stopLocalServer()
+	// 	return
+	// }
 	da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
 }
 
 // supportOpusAudio reports whether the device can encode opus audio.
 func (da *ScrcpyDriver) supportOpusAudio() bool {
-	if da.localMode {
-		return LocalSupportsOpusAudio()
-	}
+	// if da.localMode {
+	// 	return LocalSupportsOpusAudio()
+	// }
 	return da.adbClient.SupportOpusAudio()
 }
 

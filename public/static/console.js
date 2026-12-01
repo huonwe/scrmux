@@ -343,7 +343,7 @@ function buildDeviceCard(device) {
     // console.log("build device card for", device);
     const displayName = device.display_name || device.device_id || uuid;
     const endpoint = device.device_ip && device.device_ip !== '0'
-        ? (device.device_port ? `${device.device_ip}:${device.device_port}` : device.device_ip)
+        ? (device.device_port ? `${device.device_ip.includes(':') ? `[${device.device_ip}]` : device.device_ip}:${device.device_port}` : device.device_ip)
         : '';
     const subParts = [device.device_id, endpoint].filter(Boolean);
     const subLine = subParts.join(' · ');
@@ -525,14 +525,14 @@ function renderDeviceGrid() {
             <div class="col-span-full flex flex-col items-center justify-center py-20 text-gray-500 bg-[#1e1f20]/50 rounded-3xl border border-dashed border-gray-700">
                 <span class="material-symbols-rounded text-5xl mb-4 opacity-50">phonelink_off</span>
                 <p class="text-lg">${escapeHtml(t('no_devices', '没有可显示的设备'))}</p>
-                <button type="button" id="emptyStateConnectBtn"
+                <button type="button" id="emptyStateAndroidPairBtn"
                     class="mt-4 text-[var(--md-sys-color-primary)] hover:underline font-medium text-sm">
-                    ${escapeHtml(t('connect_device', '连接设备'))}
+                    ${escapeHtml(t('android_pair', 'Android 配对'))}
                 </button>
             </div>
         `;
-        grid.querySelector('#emptyStateConnectBtn')?.addEventListener('click', () => {
-            openConnectDeviceModal({ onConnected: () => refreshDevices() });
+        grid.querySelector('#emptyStateAndroidPairBtn')?.addEventListener('click', () => {
+            openAndroidPairModal({ onPaired: () => refreshDevices() });
         });
         return;
     }
@@ -597,15 +597,15 @@ function bindToolbarEvents() {
         });
     });
 
-    document.getElementById('openGameStreamPairBtn')?.addEventListener('click', () => {
-        openGameStreamPairModal({
-            onPaired: () => refreshDevices(),
+    document.getElementById('openAndroidConnectBtn')?.addEventListener('click', () => {
+        openConnectDeviceModal({
+            onConnected: () => refreshDevices(),
         });
     });
 
-    document.getElementById('openConnectDeviceBtn')?.addEventListener('click', () => {
-        openConnectDeviceModal({
-            onConnected: () => refreshDevices(),
+    document.getElementById('openGameStreamPairBtn')?.addEventListener('click', () => {
+        openGameStreamPairModal({
+            onPaired: () => refreshDevices(),
         });
     });
 }

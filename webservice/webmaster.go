@@ -106,13 +106,13 @@ func (wm *WebMaster) setRouter() {
 		api.GET("/auth/status", wm.handleAuthStatus)
 		api.GET("/device/list", wm.handleListDevices)
 		api.GET("/device/streaming/status", wm.handleDeviceStreamingStatus)
-		api.POST("/device/connect", wm.handleConnectDevice)
 		api.POST("/device/updateDisplayName", wm.handleUpdateDeviceDisplayName)
-		api.POST("/device/pair", wm.handlePairDevice)
 		api.GET("/device/configDescription", wm.handleDeviceConfigDescription)
 		api.GET("/gamestream/discover", wm.handleGameStreamDiscover)
 		api.POST("/gamestream/pair", wm.handleGameStreamPair)
-
+		api.POST("/android/discover", wm.handleAndroidDiscover)
+		api.POST("/android/pair", wm.handleAndroidPair)
+		api.POST("/android/connect", wm.handleAndroidConnect)
 		// api.POST("/device/discovery", wm.handleListDevicesDiscoveried)
 
 		// 统一设备管理（USB / Wi-Fi）：设备列表、事件日志、命名与连接控制

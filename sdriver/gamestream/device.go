@@ -1,10 +1,12 @@
 package gamestream
 
 import (
+	"context"
+	"sort"
 	"strings"
 	"time"
 
-	"github.com/hashicorp/mdns"
+	"scrmux/utils"
 )
 
 type Device struct {
@@ -30,71 +32,51 @@ func (d Device) GetStatus() string   { return d.Status }
 
 // DiscoverDevices browses the LAN for all GameStream / Sunshine hosts advertising _nvstream._tcp.
 func DiscoverDevices() ([]DiscoveredDevice, error) {
+	return discoverDevices(context.Background(), utils.DiscoverMDNS, IsHostPaired)
+}
+
+func discoverDevices(ctx context.Context, query func(context.Context, string, time.Duration) ([]utils.MDNSEntry, error), paired func(string) bool) ([]DiscoveredDevice, error) {
 	const service = "_nvstream._tcp"
-	const domain = "local."
-
-	// 使用带缓冲的 channel，避免 mdns.Query 在高并发响应时阻塞
-	entriesCh := make(chan *mdns.ServiceEntry, 32)
-
+	entries, err := query(ctx, service, 1500*time.Millisecond)
+	if err != nil {
+		return nil, err
+	}
 	var devices []DiscoveredDevice
 	seen := make(map[string]bool)
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-		suffix := "." + service + "." + domain
-
-		for e := range entriesCh {
-			// hashicorp/mdns 的 AddrV4 是单个 net.IP，需判空及排除 0.0.0.0
-			if e.AddrV4 == nil || e.AddrV4.IsUnspecified() || e.AddrV4.To4() == nil {
-				continue
-			}
-			ip := e.AddrV4.String()
+	for _, entry := range entries {
+		fullName := strings.TrimSuffix(entry.Name, ".")
+		suffix := "." + service + ".local"
+		if !strings.HasSuffix(strings.ToLower(fullName), suffix) {
+			continue
+		}
+		name := fullName[:len(fullName)-len(suffix)]
+		port := entry.Port
+		if port <= 0 {
+			port = 47989
+		}
+		if port > 65535 {
+			continue
+		}
+		for _, ip := range entry.Addresses {
 			if seen[ip] {
 				continue
 			}
 			seen[ip] = true
-
-			// hashicorp/mdns 的 e.Name 为完整实例名（如 "MyPC._nvstream._tcp.local."）
-			// 剥离服务后缀以保持与原 zeroconf 的 e.Instance 一致
-			name := strings.TrimSuffix(e.Name, suffix)
-			name = strings.TrimSuffix(name, ".")
-			if name == "" {
-				name = ip
+			deviceID := name
+			if deviceID == "" {
+				deviceID = ip
 			}
-
-			port := e.Port
-			if port <= 0 {
-				port = 47989
-			}
-
 			devices = append(devices, DiscoveredDevice{
-				DeviceID: name,
-				IP:       ip,
-				Port:     port,
-				Status:   "active",
-				Paired:   IsHostPaired(ip),
+				DeviceID: deviceID, IP: ip, Port: port, Status: "active", Paired: paired(ip),
 			})
 		}
-	}()
-
-	params := mdns.DefaultParams(service)
-	params.Domain = domain
-	params.Entries = entriesCh
-	params.Timeout = 1500 * time.Millisecond
-	// Windows 下禁用 IPv6 组播可避免虚拟网卡接口绑定失败及响应延迟
-	params.DisableIPv6 = true
-	// Interface 为 nil 时，hashicorp/mdns 会自动遍历所有 FlagUp | FlagMulticast 的网卡
-	params.Interface = nil
-
-	err := mdns.Query(params)
-	// mdns.Query 阻塞直到超时结束，且不会主动关闭 Entries channel，必须手动关闭
-	close(entriesCh)
-	<-done
-
-	if err != nil {
-		return nil, err
 	}
+	sort.Slice(devices, func(i, j int) bool {
+		if devices[i].DeviceID != devices[j].DeviceID {
+			return devices[i].DeviceID < devices[j].DeviceID
+		}
+		return devices[i].IP < devices[j].IP
+	})
 	return devices, nil
 }
 

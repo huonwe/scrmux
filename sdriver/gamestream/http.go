@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -156,7 +157,7 @@ func newHTTPSession(cfg *streamConfig, store *authStore) (*httpSession, error) {
 }
 
 func fetchServerInfoHTTP(client *http.Client, ip string, port int) (*serverInfo, error) {
-	u := fmt.Sprintf("http://%s:%d/serverinfo?uniqueid=%s&uuid=%s", ip, port, defaultUniqueID, defaultUUID)
+	u := hostURL("http", ip, port, "/serverinfo", fmt.Sprintf("uniqueid=%s&uuid=%s", defaultUniqueID, defaultUUID))
 	resp, err := client.Get(u)
 	if err != nil {
 		return nil, err
@@ -174,7 +175,7 @@ func fetchServerInfoHTTP(client *http.Client, ip string, port int) (*serverInfo,
 }
 
 func (h *httpSession) getServerInfoHTTPS() (*serverInfo, error) {
-	u := fmt.Sprintf("https://%s:%d/serverinfo?uniqueid=%s&uuid=%s", h.ip, h.httpsPort, defaultUniqueID, defaultUUID)
+	u := hostURL("https", h.ip, h.httpsPort, "/serverinfo", fmt.Sprintf("uniqueid=%s&uuid=%s", defaultUniqueID, defaultUUID))
 	resp, err := h.client.Get(u)
 	if err != nil {
 		return nil, err
@@ -195,7 +196,7 @@ func (h *httpSession) resolveAppID(app string) (int, error) {
 	if id, err := strconv.Atoi(app); err == nil && id > 0 {
 		return id, nil
 	}
-	u := fmt.Sprintf("https://%s:%d/applist?uniqueid=%s&uuid=%s", h.ip, h.httpsPort, defaultUniqueID, defaultUUID)
+	u := hostURL("https", h.ip, h.httpsPort, "/applist", fmt.Sprintf("uniqueid=%s&uuid=%s", defaultUniqueID, defaultUUID))
 	resp, err := h.client.Get(u)
 	if err != nil {
 		return 0, fmt.Errorf("gamestream: applist failed: %w", err)
@@ -261,7 +262,7 @@ func (h *httpSession) launchOrResume(cfg *streamConfig, appID int, currentGame i
 	params.Set("gcmap", "0")
 	params.Set("gcpersist", "0")
 
-	u := fmt.Sprintf("https://%s:%d/%s?%s", h.ip, h.httpsPort, action, params.Encode())
+	u := hostURL("https", h.ip, h.httpsPort, "/"+action, params.Encode())
 	resp, err := h.client.Get(u)
 	if err != nil {
 		return fmt.Errorf("gamestream: %s failed: %w", action, err)
@@ -283,7 +284,7 @@ func (h *httpSession) launchOrResume(cfg *streamConfig, appID int, currentGame i
 	}
 	h.sessionURL = res.SessionURL0
 	if h.sessionURL == "" {
-		h.sessionURL = fmt.Sprintf("rtsp://%s:48010", h.ip)
+		h.sessionURL = hostURL("rtsp", h.ip, 48010, "", "")
 	}
 	return nil
 }
@@ -292,13 +293,19 @@ func (h *httpSession) cancel() error {
 	if h == nil || h.client == nil {
 		return nil
 	}
-	u := fmt.Sprintf("https://%s:%d/cancel?uniqueid=%s&uuid=%s", h.ip, h.httpsPort, defaultUniqueID, defaultUUID)
+	u := hostURL("https", h.ip, h.httpsPort, "/cancel", fmt.Sprintf("uniqueid=%s&uuid=%s", defaultUniqueID, defaultUUID))
 	resp, err := h.client.Get(u)
 	if err != nil {
 		return err
 	}
 	resp.Body.Close()
 	return nil
+}
+
+func hostURL(scheme, ip string, port int, path, query string) string {
+	return (&url.URL{
+		Scheme: scheme, Host: net.JoinHostPort(ip, strconv.Itoa(port)), Path: path, RawQuery: query,
+	}).String()
 }
 
 func parseAppVersion(s string) [4]int {

@@ -125,11 +125,11 @@ func (sd *ScrcpyDriver) Stop() {
 		sd.controlConn.Close()
 	}
 	// sd.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", sd.scid))
-	if sd.localMode {
-		sd.stopLocalServer()
-	} else {
-		sd.adbClient.Stop()
-	}
+	// if sd.localMode {
+	// 	sd.stopLocalServer()
+	// } else {
+	sd.adbClient.Stop()
+	// }
 	sd.cancel()
 	sd.markDead("会话已停止")
 	log.Println("ScrcpyDriver: Stop called, all connections closed and driver stopped")

@@ -50,7 +50,7 @@ type ScrcpyDriver struct {
 	// socketName string
 
 	// localMode is true when scrmux runs on the device itself (root, no adb)
-	localMode bool
+	// localMode bool
 	// handle of the locally started scrcpy server
 	localServerCmd *exec.Cmd
 	localServerCtx context.Context
@@ -87,7 +87,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		},
 	}
 	da.ctx, da.cancel = context.WithCancel(context.Background())
-	da.localMode = utils.IsLocalRootMode()
+	// da.localMode = utils.IsLocalRootMode()
 	da.adbClient = NewADBClient(config["device_id"], da.scid, da.ctx)
 
 	// scrcpy defaults video/audio/control to true. The web UI omits them
@@ -116,40 +116,40 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	localPort := SCRCPY_PROXY_PORT_DEFAULT
 	scrcpyServerPath := SCRCPY_SERVER_ANDROID_DST
 
-	if da.localMode {
-		// Running on the device itself: no adb, no reverse tunnel and no push.
-		// The scrcpy server is started locally and listens on an abstract
-		// socket that we connect to directly.
-		scrcpyServerPath, err = writeLocalScrcpyServer(data)
-		if err != nil {
-			log.Printf("[scrcpy] store scrcpy-server failed: %v", err)
-			return nil, err
-		}
-		log.Printf("[scrcpy] on-device mode (root, no adb), scrcpy-server stored at %s", scrcpyServerPath)
-	} else {
-		SCRCPY_SERVER_LOCAL_PATH := os.TempDir() + "/scrcpy-server"
-		err = os.WriteFile(SCRCPY_SERVER_LOCAL_PATH, data, 0755)
-		if err != nil {
-			log.Printf("[scrcpy] write scrcpy-server to local file failed: %v", err)
-			return nil, err
-		}
-
-		da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
-		err = da.adbClient.Reverse(fmt.Sprintf("localabstract:scrcpy_%s", da.scid), "tcp:"+localPort)
-		if err != nil {
-			log.Printf("[scrcpy] Set up reverse tunnel failed: %v", err)
-			// listener.Close()
-			return nil, err
-		}
-		log.Printf("[scrcpy] set up reverse tunnel success: localabstract:scrcpy_%s -> tcp:%s", da.scid, localPort)
-
-		err = da.adbClient.PushScrcpyServer(SCRCPY_SERVER_LOCAL_PATH, SCRCPY_SERVER_ANDROID_DST)
-		if err != nil {
-			log.Printf("[scrcpy] Push scrcpy-server failed: %v", err)
-			return nil, err
-		}
-		os.Remove(SCRCPY_SERVER_LOCAL_PATH)
+	// if da.localMode {
+	// 	// Running on the device itself: no adb, no reverse tunnel and no push.
+	// 	// The scrcpy server is started locally and listens on an abstract
+	// 	// socket that we connect to directly.
+	// 	scrcpyServerPath, err = writeLocalScrcpyServer(data)
+	// 	if err != nil {
+	// 		log.Printf("[scrcpy] store scrcpy-server failed: %v", err)
+	// 		return nil, err
+	// 	}
+	// 	log.Printf("[scrcpy] on-device mode (root, no adb), scrcpy-server stored at %s", scrcpyServerPath)
+	// } else {
+	SCRCPY_SERVER_LOCAL_PATH := os.TempDir() + "/scrcpy-server"
+	err = os.WriteFile(SCRCPY_SERVER_LOCAL_PATH, data, 0755)
+	if err != nil {
+		log.Printf("[scrcpy] write scrcpy-server to local file failed: %v", err)
+		return nil, err
 	}
+
+	da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
+	err = da.adbClient.Reverse(fmt.Sprintf("localabstract:scrcpy_%s", da.scid), "tcp:"+localPort)
+	if err != nil {
+		log.Printf("[scrcpy] Set up reverse tunnel failed: %v", err)
+		// listener.Close()
+		return nil, err
+	}
+	log.Printf("[scrcpy] set up reverse tunnel success: localabstract:scrcpy_%s -> tcp:%s", da.scid, localPort)
+
+	err = da.adbClient.PushScrcpyServer(SCRCPY_SERVER_LOCAL_PATH, SCRCPY_SERVER_ANDROID_DST)
+	if err != nil {
+		log.Printf("[scrcpy] Push scrcpy-server failed: %v", err)
+		return nil, err
+	}
+	os.Remove(SCRCPY_SERVER_LOCAL_PATH)
+	// }
 
 	if !da.supportOpusAudio() {
 		config["audio"] = "false"
@@ -158,24 +158,24 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	}
 
 	var listener net.Listener
-	if da.localMode {
-		// The scrcpy server accepts every stream socket before sending the
-		// device metadata, so tell the listener how many connections to open.
-		streams := 1 // video is always on for this driver
-		if config["audio"] == "true" {
-			streams++
-		}
-		if config["control"] == "true" {
-			streams++
-		}
-		listener = newAbstractListener(fmt.Sprintf("scrcpy_%s", da.scid), LOCAL_CONNECT_TIMEOUT, streams)
-	} else {
-		listener, err = net.Listen("tcp", ":"+localPort)
-		if err != nil {
-			log.Printf("[scrcpy] Listen port failed: %v", err)
-			return nil, err
-		}
+	// if da.localMode {
+	// 	// The scrcpy server accepts every stream socket before sending the
+	// 	// device metadata, so tell the listener how many connections to open.
+	// 	streams := 1 // video is always on for this driver
+	// 	if config["audio"] == "true" {
+	// 		streams++
+	// 	}
+	// 	if config["control"] == "true" {
+	// 		streams++
+	// 	}
+	// 	listener = newAbstractListener(fmt.Sprintf("scrcpy_%s", da.scid), LOCAL_CONNECT_TIMEOUT, streams)
+	// } else {
+	listener, err = net.Listen("tcp", ":"+localPort)
+	if err != nil {
+		log.Printf("[scrcpy] Listen port failed: %v", err)
+		return nil, err
 	}
+	// }
 	// 失败时必须收尾：listener 不关会让 tcp 端口 / 抽象 socket 一直被占，
 	// reverse 隧道与已建立的连接也会残留下来，下一次会话就会撞端口或连到残留的
 	// server，在读取设备元数据时再次拿到 EOF —— 这正是用户偶尔看到的

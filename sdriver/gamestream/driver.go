@@ -18,6 +18,8 @@ type Driver struct {
 	ctrl      *controlStream
 	videoConn *net.UDPConn
 	audioConn *net.UDPConn
+	videoAddr *net.UDPAddr
+	audioAddr *net.UDPAddr
 
 	videoChan   chan sdriver.AVBox
 	audioChan   chan sdriver.AVBox
@@ -62,13 +64,23 @@ func New(config map[string]string) (*Driver, error) {
 		return nil, fmt.Errorf("gamestream: rtsp handshake failed: %w", err)
 	}
 
-	videoConn, err := net.ListenUDP("udp", nil)
+	videoAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(cfg.ip, itoa(rtsp.videoPort)))
+	if err != nil {
+		_ = hs.cancel()
+		return nil, fmt.Errorf("gamestream: resolve video address: %w", err)
+	}
+	audioAddr := &net.UDPAddr{IP: videoAddr.IP, Port: rtsp.audioPort, Zone: videoAddr.Zone}
+	network := "udp4"
+	if videoAddr.IP.To4() == nil {
+		network = "udp6"
+	}
+	videoConn, err := net.ListenUDP(network, nil)
 	if err != nil {
 		_ = hs.cancel()
 		return nil, err
 	}
 	_ = videoConn.SetReadBuffer(4 * 1024 * 1024)
-	audioConn, err := net.ListenUDP("udp", nil)
+	audioConn, err := net.ListenUDP(network, nil)
 	if err != nil {
 		_ = videoConn.Close()
 		_ = hs.cancel()
@@ -93,6 +105,8 @@ func New(config map[string]string) (*Driver, error) {
 		ctrl:        ctrl,
 		videoConn:   videoConn,
 		audioConn:   audioConn,
+		videoAddr:   videoAddr,
+		audioAddr:   audioAddr,
 		videoChan:   make(chan sdriver.AVBox, 2),
 		audioChan:   make(chan sdriver.AVBox, 2),
 		msgChan:     make(chan sdriver.Event, 10),
@@ -115,10 +129,8 @@ func (d *Driver) GetReceivers() (<-chan sdriver.AVBox, <-chan sdriver.AVBox, cha
 func (d *Driver) Start() error {
 	d.startOnce.Do(func() {
 		d.startTime = time.Now()
-		videoAddr, _ := net.ResolveUDPAddr("udp", net.JoinHostPort(d.cfg.ip, itoa(d.rtsp.videoPort)))
-		audioAddr, _ := net.ResolveUDPAddr("udp", net.JoinHostPort(d.cfg.ip, itoa(d.rtsp.audioPort)))
-		go d.videoLoop(d.videoConn, videoAddr, d.rtsp, d.httpSess.rikey)
-		go d.audioLoop(d.audioConn, audioAddr, d.rtsp, d.httpSess.rikey, d.httpSess.rikeyID)
+		go d.videoLoop(d.videoConn, d.videoAddr, d.rtsp, d.httpSess.rikey)
+		go d.audioLoop(d.audioConn, d.audioAddr, d.rtsp, d.httpSess.rikey, d.httpSess.rikeyID)
 	})
 	return nil
 }

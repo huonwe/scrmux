@@ -29,6 +29,12 @@ export function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+export function parsePort(value) {
+    if (!/^\d+$/.test(value)) return null;
+    const port = Number(value);
+    return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
+}
+
 /**
  * Display a toast notification above any active <dialog> Top Layer.
  */

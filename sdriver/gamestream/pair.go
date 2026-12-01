@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
 	"encoding/xml"
@@ -130,6 +131,9 @@ func loadOrCreateAuth() (*authStore, error) {
 func serverCertPath(ip string) string {
 	dir := consts.DATA_DIR + "/gamestream_auth"
 	safeIP := strings.ReplaceAll(ip, ":", "_")
+	if strings.ContainsAny(ip, `%/\<>|"*?`) {
+		safeIP = "encoded_" + base64.RawURLEncoding.EncodeToString([]byte(ip))
+	}
 	return filepath.Join(dir, fmt.Sprintf("server_cert_%s.pem", safeIP))
 }
 
@@ -209,8 +213,8 @@ func pairDeviceWithDir(ip string, port int, pin string) error {
 func (s *authStore) pair(ip string, port int, pin string) error {
 	httpClient := &http.Client{Timeout: 120 * time.Second}
 	doPair := func(query string) (*pairXMLRoot, error) {
-		u := fmt.Sprintf("http://%s:%d/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&%s",
-			ip, port, defaultUniqueID, defaultUUID, defaultDeviceName, query)
+		u := hostURL("http", ip, port, "/pair", fmt.Sprintf("uniqueid=%s&uuid=%s&devicename=%s&updateState=1&%s",
+			defaultUniqueID, defaultUUID, defaultDeviceName, query))
 		resp, err := httpClient.Get(u)
 		if err != nil {
 			return nil, err
@@ -243,7 +247,7 @@ func (s *authStore) pair(ip string, port int, pin string) error {
 	resp1, err := doPair(getServerCertQuery)
 	if err != nil || resp1.Paired != 1 {
 		// Reset stale pairing state on host and retry once
-		unpairURL := fmt.Sprintf("http://%s:%d/unpair?uniqueid=%s&uuid=%s", ip, port, defaultUniqueID, defaultUUID)
+		unpairURL := hostURL("http", ip, port, "/unpair", fmt.Sprintf("uniqueid=%s&uuid=%s", defaultUniqueID, defaultUUID))
 		if uResp, uErr := httpClient.Get(unpairURL); uErr == nil {
 			uResp.Body.Close()
 		}
@@ -379,7 +383,7 @@ func (s *authStore) pair(ip string, port int, pin string) error {
 	// Verify via mTLS /serverinfo in case the host already finalized pairing on step 5
 	var errMTLS error
 	if tlsClient, err := s.httpsClient(serverCert); err == nil {
-		u := fmt.Sprintf("https://%s:%d/serverinfo?uniqueid=%s&uuid=%s", ip, httpsPort, defaultUniqueID, defaultUUID)
+		u := hostURL("https", ip, httpsPort, "/serverinfo", fmt.Sprintf("uniqueid=%s&uuid=%s", defaultUniqueID, defaultUUID))
 		if resp, err := tlsClient.Get(u); err == nil {
 			body, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
@@ -404,8 +408,8 @@ func (s *authStore) pairChallengeHTTPS(ip string, httpsPort int, serverCert *x50
 	if err != nil {
 		return err
 	}
-	u := fmt.Sprintf("https://%s:%d/pair?uniqueid=%s&uuid=%s&devicename=%s&updateState=1&phrase=pairchallenge",
-		ip, httpsPort, defaultUniqueID, defaultUUID, defaultDeviceName)
+	u := hostURL("https", ip, httpsPort, "/pair", fmt.Sprintf("uniqueid=%s&uuid=%s&devicename=%s&updateState=1&phrase=pairchallenge",
+		defaultUniqueID, defaultUUID, defaultDeviceName))
 	resp, err := client.Get(u)
 	if err != nil {
 		return err

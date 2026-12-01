@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"scrmux/sdriver/scrcpy"
 	"scrmux/utils"
 	"strings"
 )
@@ -23,16 +22,16 @@ func ExecADB(args ...string) error {
 // GetDevices returns a list of connected devices.
 // In on-device (root) mode the device itself is the only available device.
 func GetDevices() ([]AndroidDevice, error) {
-	if utils.IsLocalRootMode() {
-		return []AndroidDevice{
-			{
-				DeviceID: scrcpy.LocalDeviceName(),
-				IP:       "127.0.0.1",
-				Port:     0,
-				Status:   "connected",
-			},
-		}, nil
-	}
+	// if utils.IsLocalRootMode() {
+	// 	return []AndroidDevice{
+	// 		{
+	// 			DeviceID: scrcpy.LocalDeviceName(),
+	// 			IP:       "127.0.0.1",
+	// 			Port:     0,
+	// 			Status:   "connected",
+	// 		},
+	// 	}, nil
+	// }
 
 	adbPath, err := utils.GetADBPath()
 	if err != nil {
