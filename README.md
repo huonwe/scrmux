@@ -109,6 +109,8 @@ Android Devices: No app installation required on the phone. Simply enable Develo
 
 PC / Cloud Gaming Host: Must have Sunshine or Wolf installed and running.
 
+To pair a GameStream host, select **GameStream Pair** in the console and click the discovered host. Enter the displayed four-digit PIN on the host while the console waits for pairing to complete.
+
 HDMI Source (for RK3588): Any standard HDMI output device (PC, console, camera, etc.) connected to the board's HDMI-in port.
 
 ## 🚀 Usage

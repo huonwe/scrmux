@@ -214,6 +214,11 @@ dialog[open] .dialog-panel {
     background-color: #323335;
 }
 
+.gs-device-item:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
 .gs-device-item.selected {
     border-color: var(--md-sys-color-primary);
     background-color: rgba(168, 199, 250, 0.12);

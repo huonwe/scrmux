@@ -6,19 +6,24 @@ import {
     createModalShell,
 } from './ui-dialogs.js';
 
+let activePairing = null;
+
 /**
  * Dynamically mount, discover LAN GameStream/Sunshine hosts, pair via PIN challenge,
  * and remove the dialog DOM once finished or closed.
  */
 export function openGameStreamPairModal({ onPaired } = {}) {
-    let discoveredDevices = [];
+    let discoveredDevices = activePairing ? [activePairing.device] : [];
     let selectedDevice = null;
+    let closed = false;
+    let discovering = false;
 
     const modal = createModalShell({
         id: 'gamestreamPairModal',
         title: t('gamestream_pair_title', 'GameStream 设备配对'),
         icon: 'sports_esports',
         maxWidthClass: 'max-w-md',
+        onClose: () => { closed = true; },
         headerActionsHtml: `
             <button type="button" id="gsRefreshDiscoverBtn"
                 class="p-1.5 rounded-full hover:bg-white/10 transition-colors"
@@ -29,30 +34,18 @@ export function openGameStreamPairModal({ onPaired } = {}) {
         bodyHtml: `
             <div id="gsDiscoveredList" class="space-y-2.5 max-h-60 overflow-y-auto"></div>
 
-            <div id="gsPairChallengeForm" class="hidden space-y-4 pt-4 border-t border-[#333]">
+            <div id="gsPairChallengeForm" class="hidden space-y-4 pt-4 border-t border-[#333]" aria-live="polite">
                 <div class="flex items-center justify-between text-xs text-gray-400 px-1">
                     <span id="gsSelectedDeviceLabel" class="font-medium text-[#e3e3e3]"></span>
                     <span id="gsSelectedDeviceAddr" class="font-mono"></span>
                 </div>
                 <div>
-                    <label for="gsPairPinInput"
-                        class="block text-xs font-medium text-[var(--md-sys-color-primary)] mb-1 ml-1">
+                    <div class="block text-xs font-medium text-[var(--md-sys-color-primary)] mb-1 ml-1">
                         ${escapeHtml(t('gamestream_pin', '配对 PIN 码 (4位)'))}
-                    </label>
-                    <input type="text" id="gsPairPinInput" maxlength="8"
-                        class="md-input w-full px-4 py-3 rounded-xl text-white placeholder-gray-500"
-                        placeholder="1234">
+                    </div>
+                    <div id="gsPairPin" class="font-mono text-3xl tracking-widest text-white px-1"></div>
                 </div>
-                <div class="flex justify-end gap-3 pt-2">
-                    <button type="button" data-dialog-close
-                        class="px-5 py-2.5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-white/5 font-medium text-sm transition-colors">
-                        ${escapeHtml(t('cancel', '取消'))}
-                    </button>
-                    <button type="button" id="gsPairSubmitBtn"
-                        class="px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-medium text-sm shadow-sm hover:opacity-90 transition-opacity">
-                        ${escapeHtml(t('gamestream_challenge', '发起配对 Challenge'))}
-                    </button>
-                </div>
+                <p id="gsPairStatus" class="text-sm text-gray-400"></p>
             </div>
         `,
     });
@@ -61,8 +54,9 @@ export function openGameStreamPairModal({ onPaired } = {}) {
     const formEl = modal.query('#gsPairChallengeForm');
     const selectedLabelEl = modal.query('#gsSelectedDeviceLabel');
     const selectedAddrEl = modal.query('#gsSelectedDeviceAddr');
-    const pinInput = modal.query('#gsPairPinInput');
-    const submitBtn = modal.query('#gsPairSubmitBtn');
+    const pinEl = modal.query('#gsPairPin');
+    const statusEl = modal.query('#gsPairStatus');
+    const refreshBtn = modal.query('#gsRefreshDiscoverBtn');
 
     const renderList = () => {
         if (!listEl) return;
@@ -86,6 +80,7 @@ export function openGameStreamPairModal({ onPaired } = {}) {
 
             const item = document.createElement('button');
             item.type = 'button';
+            item.disabled = !!activePairing;
             item.className = `gs-device-item w-full text-left ${isSelected ? 'selected' : ''}`;
             item.innerHTML = `
                 <div class="min-w-0 pr-3">
@@ -99,22 +94,38 @@ export function openGameStreamPairModal({ onPaired } = {}) {
         });
     };
 
-    const selectDevice = (index) => {
-        const dev = discoveredDevices[index];
-        if (!dev) return;
+    const showPairing = ({ device: dev, pin }) => {
         selectedDevice = dev;
         renderList();
-
         if (selectedLabelEl) selectedLabelEl.textContent = dev.device_id || dev.device_ip;
         if (selectedAddrEl) selectedAddrEl.textContent = `${dev.device_ip}:${dev.device_port || 47989}`;
+        if (pinEl) pinEl.textContent = pin;
+        if (statusEl) statusEl.textContent = t('gamestream_pair_waiting', '请前往 GameStream 服务端输入此 PIN 码完成配对，正在等待配对结果...');
         formEl?.classList.remove('hidden');
-        pinInput?.focus();
+        if (refreshBtn) refreshBtn.disabled = true;
+    };
+
+    const watchPairing = (pairing) => {
+        showPairing(pairing);
+        pairing.promise.then((error) => {
+            if (closed) return;
+            if (refreshBtn) refreshBtn.disabled = false;
+            if (!error) {
+                modal.close();
+                return;
+            }
+            if (statusEl) statusEl.textContent = `${t('pair_failed', 'GameStream 配对失败')}: ${error}`;
+            renderList();
+            if (!discoveredDevices.length) discover();
+        });
     };
 
     const discover = async () => {
+        if (activePairing || discovering) return;
+        discovering = true;
+        if (refreshBtn) refreshBtn.disabled = true;
         selectedDevice = null;
         formEl?.classList.add('hidden');
-        if (pinInput) pinInput.value = '';
 
         if (listEl) {
             listEl.innerHTML = `
@@ -142,54 +153,64 @@ export function openGameStreamPairModal({ onPaired } = {}) {
                     </div>
                 `;
             }
+        } finally {
+            discovering = false;
+            if (refreshBtn && !activePairing) refreshBtn.disabled = false;
         }
     };
 
-    const submitPair = async () => {
-        if (!selectedDevice) return;
-        const pin = (pinInput?.value || '').trim();
-        if (!pin) {
-            showToast(t('fill_all_fields', '请输入配对 PIN 码'), 'error');
-            pinInput?.focus();
+    const selectDevice = (index) => {
+        const device = discoveredDevices[index];
+        if (!device || activePairing) return;
+
+        let pin;
+        try {
+            const random = new Uint32Array(1);
+            crypto.getRandomValues(random);
+            pin = String(random[0] % 10000).padStart(4, '0');
+        } catch (err) {
+            showToast(err.message || t('pair_failed', 'GameStream 配对失败'), 'error');
             return;
         }
 
-        if (submitBtn) submitBtn.disabled = true;
-        try {
-            const resp = await fetch('/api/gamestream/pair', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    device_id: selectedDevice.device_id,
-                    device_ip: selectedDevice.device_ip,
-                    device_port: selectedDevice.device_port || 47989,
-                    pin,
-                }),
-            });
-            const data = await resp.json().catch(() => ({}));
-            if (!resp.ok) {
-                throw new Error(data.error || t('pair_failed', 'GameStream 配对失败'));
+        const pairing = { device, pin };
+        activePairing = pairing;
+        pairing.promise = (async () => {
+            try {
+                const resp = await fetch('/api/gamestream/pair', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        device_id: device.device_id,
+                        device_ip: device.device_ip,
+                        device_port: device.device_port || 47989,
+                        pin,
+                    }),
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    throw new Error(data.error || t('pair_failed', 'GameStream 配对失败'));
+                }
+            } catch (err) {
+                const message = err.message || t('pair_failed', 'GameStream 配对失败');
+                activePairing = null;
+                showToast(message, 'error');
+                return message;
             }
-
+            activePairing = null;
             showToast(t('pair_success', 'GameStream 配对成功'));
-            modal.close();
             if (typeof onPaired === 'function') {
                 onPaired();
             }
-        } catch (err) {
-            showToast(err.message || t('pair_failed', 'GameStream 配对失败'), 'error');
-            if (submitBtn) submitBtn.disabled = false;
-        }
+            return null;
+        })();
+        watchPairing(pairing);
     };
 
-    modal.query('#gsRefreshDiscoverBtn')?.addEventListener('click', discover);
-    submitBtn?.addEventListener('click', submitPair);
-    pinInput?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            submitPair();
-        }
-    });
-
-    discover();
+    refreshBtn?.addEventListener('click', discover);
+    if (activePairing) {
+        watchPairing(activePairing);
+    } else {
+        discover();
+    }
 }
