@@ -22,19 +22,24 @@ let settingsCache = null;
 
 function initSettings() {
     if (settingsCache) return settingsCache;
+    let needsSave = false;
     try {
         const stored = localStorage.getItem(GLOBAL_SETTINGS_KEY);
         // 使用浅拷贝合并默认值，防止旧版缓存缺少新增字段
         settingsCache = stored
             ? { ...DEFAULT_SETTINGS, ...JSON.parse(stored) }
             : { ...DEFAULT_SETTINGS };
-        if (!stored) {
-            console.log('Initializing settings with default values');
-            localStorage.setItem(GLOBAL_SETTINGS_KEY, JSON.stringify(settingsCache));
-        }
+        needsSave = immigrateSettings(settingsCache) || !stored;
     } catch (e) {
         console.error('Failed to load settings:', e);
         settingsCache = { ...DEFAULT_SETTINGS };
+    }
+    if (needsSave) {
+        try {
+            localStorage.setItem(GLOBAL_SETTINGS_KEY, JSON.stringify(settingsCache));
+        } catch (e) {
+            console.error('Failed to save migrated settings:', e);
+        }
     }
     return settingsCache;
 }
@@ -56,16 +61,31 @@ export function updateSetting(key, value) {
     }
 }
 
-function immigrateSettings() {
-    const stored = localStorage.getItem(GLOBAL_SETTINGS_KEY);
-    if (stored) {
-        let settings = JSON.parse(stored)
-
-        delete settings.translate_llm_system_prompt_galgame
-        delete settings.language_to_translate
-
-        localStorage.setItem(GLOBAL_SETTINGS_KEY, JSON.stringify(settings));
+function immigrateSettings(settings) {
+    let changed = false;
+    for (const key of ['translate_llm_system_prompt_galgame', 'language_to_translate']) {
+        if (Object.hasOwn(settings, key)) {
+            delete settings[key];
+            changed = true;
+        }
     }
-}
 
-immigrateSettings();
+    const devices = settings._device_config;
+    if (devices && typeof devices === 'object' && !Array.isArray(devices)) {
+        for (const entry of Object.values(devices)) {
+            const config = entry?.driver_config;
+            if (!config || typeof config !== 'object' || typeof config.video_bit_rate !== 'string') continue;
+            const match = config.video_bit_rate.trim().match(/^(\d+(?:\.\d+)?)\s*([kmg])$/i);
+            if (!match) continue;
+            const factor = { K: 0.001, M: 1, G: 1000 }[match[2].toUpperCase()];
+            const mbps = Math.round(Number(match[1]) * factor);
+            if (!Number.isSafeInteger(mbps)) {
+                console.warn('Cannot migrate video bit rate:', config.video_bit_rate);
+                continue;
+            }
+            config.video_bit_rate = mbps;
+            changed = true;
+        }
+    }
+    return changed;
+}

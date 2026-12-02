@@ -2,8 +2,23 @@ package utils
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 )
+
+// ParseMbps converts Mbps to the nearest whole unit at the requested scale.
+func ParseMbps(value string, unitsPerMbps int) (int, error) {
+	mbps, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsNaN(mbps) || math.IsInf(mbps, 0) {
+		return 0, fmt.Errorf("invalid Mbps value: %q", value)
+	}
+	scaled := math.Round(mbps * float64(unitsPerMbps))
+	maxInt := float64(int(^uint(0) >> 1))
+	if scaled >= maxInt || scaled <= -maxInt {
+		return 0, fmt.Errorf("Mbps value out of range: %q", value)
+	}
+	return int(scaled), nil
+}
 
 func ParseBitrate(bitrateStr string) (int, error) {
 	var bitrate int

@@ -5,6 +5,7 @@ import (
 	"log"
 	"scrmux/consts"
 	"scrmux/sdriver"
+	"scrmux/utils"
 	"strconv"
 	"strings"
 )
@@ -12,8 +13,8 @@ import (
 func ConfigDescription() []sdriver.ConfigParamDescription {
 	return []sdriver.ConfigParamDescription{
 		{Name: "app", Type: "string", Required: false, Default: "Desktop", Badge: true, Description: "application name or id to launch on the host"},
-		{Name: "video_bit_rate", Type: "string", Required: true, Default: "10M", Badge: true, Description: "video bit rate, e.g. 10M"},
-		{Name: "frame_rate", Type: "integer", Required: false, Default: 60, Options: []string{"30", "60", "90", "120"}, Description: "stream frame rate"},
+		{Name: "video_bit_rate", Type: "slider", Required: true, Default: 10, Min: 1, Max: 100, Step: 1, Unit: "Mbps", Badge: true, Description: "video bit rate"},
+		{Name: "frame_rate", Type: "integer", Required: true, Default: 60, Options: []string{"30", "60", "90", "120"}, Description: "stream frame rate"},
 		{Name: "resolution", Type: "string", Required: true, Default: "1920x1080", Options: []string{"3840x2160", "2560x1600", "2560x1440", "1920x1080", "1280x720"}, Badge: true, Description: "stream resolution"},
 		{Name: "sops", Type: "boolean", Required: false, Default: false, Description: "let the host optimize game settings (changes host resolution)"},
 		{Name: "host_audio", Type: "boolean", Required: false, Default: false, Description: "also play audio on the host"},
@@ -100,11 +101,18 @@ func positiveInt(s string, def int, name string) (int, error) {
 	return v, nil
 }
 
-// parseBitrateKbps accepts "10M", "8000K", or a bare number of kbps.
+// parseBitrateKbps accepts Mbps numbers and legacy values such as "10M" or "8000K".
 func parseBitrateKbps(s string) (int, error) {
 	s = strings.TrimSpace(strings.ToUpper(s))
 	if s == "" {
 		return 10000, nil
+	}
+	if !strings.HasSuffix(s, "M") && !strings.HasSuffix(s, "K") {
+		kbps, err := utils.ParseMbps(s, 1000)
+		if err != nil || kbps <= 0 {
+			return 0, fmt.Errorf("gamestream: invalid video_bit_rate")
+		}
+		return kbps, nil
 	}
 	mult := 1.0
 	switch {

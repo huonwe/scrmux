@@ -14,6 +14,7 @@ import (
 	"scrmux/sdriver/comm"
 	"scrmux/utils"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -84,6 +85,15 @@ func (da *ScrcpyDriver) UpdateBitrate(bitrate int) error {
 		size:   size,
 	})
 	return nil
+}
+
+func parseVideoBitrate(value string) (int, error) {
+	if strings.HasSuffix(strings.ToUpper(value), "K") ||
+		strings.HasSuffix(strings.ToUpper(value), "M") ||
+		strings.HasSuffix(strings.ToUpper(value), "G") {
+		return utils.ParseBitrate(value)
+	}
+	return utils.ParseMbps(value, 1_000_000)
 }
 
 // 一个ScrcpyDriver对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
@@ -214,7 +224,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		video_bit_rate_str = "4M"
 		config["video_bit_rate"] = "4M" // 默认 4 Mbps
 	}
-	video_bit_rate, err := utils.ParseBitrate(video_bit_rate_str)
+	video_bit_rate, err := parseVideoBitrate(video_bit_rate_str)
 	if err != nil {
 		return nil, fmt.Errorf("invalid video bit rate: %v", err)
 	}

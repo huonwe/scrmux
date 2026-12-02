@@ -248,6 +248,9 @@ export async function openGlobalSettingsModal({ onSaved } = {}) {
     renderGeneralSettingsFields(generalSectionEl, generalEntries);
 
     modal.query('#gsSaveBtn')?.addEventListener('click', () => {
+        for (const input of universalSectionEl.querySelectorAll('input[data-slider-value]')) {
+            if (!input.reportValidity()) return;
+        }
         // 1. Persist dynamic universal settings
         const updatedUniversal = collectSchemaValues(universalSectionEl, universalSchema, {
             prefix: 'gs_uni_',

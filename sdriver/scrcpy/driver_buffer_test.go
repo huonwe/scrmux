@@ -10,6 +10,31 @@ import (
 	"testing"
 )
 
+func TestParseVideoBitrate(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  int
+	}{
+		{"1", 1_000_000},
+		{"8", 8_000_000},
+		{"58.2", 58_200_000},
+		{"1.0000006", 1_000_001},
+		{"100", 100_000_000},
+		{"8M", 8_000_000},
+		{"1500K", 1_500_000},
+	} {
+		got, err := parseVideoBitrate(tc.input)
+		if err != nil || got != tc.want {
+			t.Errorf("parseVideoBitrate(%q) = %d, %v; want %d", tc.input, got, err, tc.want)
+		}
+	}
+	for _, input := range []string{"NaN", "Inf", "invalid", "9223372036854775807"} {
+		if _, err := parseVideoBitrate(input); err == nil {
+			t.Errorf("parseVideoBitrate(%q) should fail", input)
+		}
+	}
+}
+
 func TestUpdateBitrate(t *testing.T) {
 	var d ScrcpyDriver
 	for _, tt := range []struct {

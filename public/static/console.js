@@ -315,10 +315,13 @@ function buildConfigBadgesHtml(device) {
                         ? `<span class="px-2 py-0.5 rounded-md bg-[#333] text-xs text-gray-300 font-mono">${escapeHtml(label)}</span>`
                         : `<span class="px-2 py-0.5 rounded-md bg-[#333] text-xs text-gray-400 font-mono line-through opacity-65">${escapeHtml(label)}</span>`
                 );
-            } else {
+            }
+            else {
                 let displayVal = String(val);
-                if (key === 'video_bit_rate') displayVal = formatBitrate(displayVal);
-                else if (key === 'max_fps' || key === 'frameRate') displayVal += 'FPS';
+                if (key === 'video_bit_rate') {
+                    displayVal = param.type === 'slider' && param.unit
+                        ? `${val} ${param.unit}` : formatBitrate(displayVal);
+                } else if (key === 'max_fps' || key === 'frameRate') displayVal += 'FPS';
                 else if (key.includes('codec') || key.includes('protocol')) displayVal = displayVal.toUpperCase();
 
                 badges.push(

@@ -25,3 +25,5 @@ Android：发送记录里的 device_ip；但 scrcpy 实际使用的是 device_id
 GameStream：依次取 device_connection_ip → device_ip → device_ipv6。其中 device_connection_ip 由后端优先选择原有且有凭据的地址，再选其他有凭据的地址。
 
 设备配置中的同名参数会覆盖前端上述默认值。GameStream 串流时不会因选中地址不可达而自动切换：即使另一个地址的状态探测成功，所选地址仍可能连接失败。若加入已有串流，则复用现有连接。
+
+Android 和 GameStream 的视频码率以 Mbps 设置（1–100），滑条按步长调整，数字框可输入小数，例如 `8.5` 表示 8.5 Mbps。实际码率分别四舍五入到 bps 和 kbps。带单位后缀的旧设备配置会迁移为 Mbps 数字，非整数值四舍五入；迁移后不在范围内的值需要手动调整。

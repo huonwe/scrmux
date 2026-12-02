@@ -444,6 +444,53 @@ export function renderSchemaFields(
                 fieldDiv.appendChild(row);
                 appendDescription();
             }
+        } else if (param.type === 'slider') {
+            fieldDiv.appendChild(buildLabel());
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-3';
+
+            const range = document.createElement('input');
+            range.type = 'range';
+            range.min = String(param.min ?? 0);
+            range.max = String(param.max ?? 100);
+            range.step = String(param.step ?? 1);
+            range.className = 'flex-1 min-w-0 accent-[var(--md-sys-color-primary)]';
+            range.setAttribute('aria-label', localizedLabel);
+            range.disabled = readOnly;
+
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.id = `${prefix}${key}`;
+            input.dataset.sliderValue = '';
+            input.min = range.min;
+            input.max = range.max;
+            input.step = 'any';
+            input.required = !allowEmptyInherit;
+            input.disabled = readOnly;
+            input.className = `md-input w-24 px-3 py-2 rounded-xl text-white text-sm ${readOnly ? 'opacity-80 cursor-not-allowed' : ''}`;
+            input.value = effectiveVal !== '' ? String(effectiveVal) : '';
+            if (allowEmptyInherit && !readOnly) {
+                input.placeholder = globalVal !== undefined && globalVal !== ''
+                    ? `${t('inherit_global', '继承全局')}: ${globalVal}`
+                    : t('inherit_global', '继承全局');
+            }
+            if (input.value !== '') range.value = input.value;
+            else if (globalVal !== undefined && globalVal !== '') range.value = String(globalVal);
+
+            range.addEventListener('input', () => { input.value = range.value; });
+            input.addEventListener('input', () => {
+                if (input.value !== '' && input.validity.valid) range.value = input.value;
+            });
+            row.appendChild(range);
+            row.appendChild(input);
+            if (param.unit) {
+                const unit = document.createElement('span');
+                unit.className = 'text-sm text-gray-400 whitespace-nowrap';
+                unit.textContent = param.unit;
+                row.appendChild(unit);
+            }
+            fieldDiv.appendChild(row);
+            appendDescription();
         } else if (Array.isArray(param.options) && param.options.length > 0) {
             fieldDiv.appendChild(buildLabel());
             const select = document.createElement('select');
@@ -545,7 +592,7 @@ export function collectSchemaValues(
             if (val === '' && omitEmpty) {
                 continue;
             }
-            if (val !== '' && (param.type === 'integer' || param.type === 'number')) {
+            if (val !== '' && (param.type === 'integer' || param.type === 'number' || param.type === 'slider')) {
                 const num = Number(val);
                 result[key] = Number.isNaN(num) ? val : num;
             } else {

@@ -13,6 +13,28 @@ import { ensureUniversalSettingsInitialized } from './global-settings-ui.js';
 
 const driverSchemaCache = new Map();
 
+function driverDisplayValues(deviceType, schema, values, legacyBare = false) {
+    const result = { ...values };
+    const bitrate = normalizeSchema(schema).find((param) => param.name === 'video_bit_rate');
+    const value = result.video_bit_rate;
+    if (!bitrate) return result;
+    if (bitrate.type !== 'slider' && typeof value === 'number') {
+        result.video_bit_rate = `${value}M`;
+        return result;
+    }
+    if (bitrate.type !== 'slider' || (deviceType !== 'android' && deviceType !== 'gamestream')
+        || typeof value !== 'string' || value.trim() === '') return result;
+
+    const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*([kmg])?$/i);
+    if (!match || (!match[2] && !legacyBare)) return result;
+    const unit = (match[2] || '').toUpperCase();
+    const factor = unit === 'G' ? 1000 : unit === 'M' ? 1 : unit === 'K' ? 0.001
+        : deviceType === 'gamestream' ? 0.001 : 0.000001;
+    const mbps = Number(match[1]) * factor;
+    result.video_bit_rate = legacyBare ? Math.round(mbps) : mbps;
+    return result;
+}
+
 function readDeviceConfigMap() {
     const raw = getSetting('_device_config');
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
@@ -105,6 +127,7 @@ export function getMergedDeviceStreamConfig(device, universalSchema = [], driver
     const entry = getDeviceConfigEntry(device?.device_uuid);
     const effectiveUniversal = {};
     const effectiveDriver = {};
+    const driverValues = driverDisplayValues(device?.device_type, driverSchema, entry.driver_config || {}, true);
 
     // 1. Universal config (device override -> global_settings fallback)
     const universalKeys = new Set([
@@ -127,7 +150,7 @@ export function getMergedDeviceStreamConfig(device, universalSchema = [], driver
     // 2. Driver config (device override -> schema default)
     for (const param of normalizeSchema(driverSchema)) {
         const key = param.name;
-        const deviceVal = entry.driver_config?.[key];
+        const deviceVal = driverValues[key];
         if (deviceVal !== undefined && deviceVal !== null && deviceVal !== '') {
             effectiveDriver[key] = deviceVal;
         } else if (param.default !== undefined && param.default !== null && param.default !== '') {
@@ -135,7 +158,7 @@ export function getMergedDeviceStreamConfig(device, universalSchema = [], driver
         }
     }
 
-    Object.entries(entry.driver_config || {}).forEach(([key, val]) => {
+    Object.entries(driverValues).forEach(([key, val]) => {
         if (!(key in effectiveDriver) && val !== undefined && val !== null && val !== '') {
             effectiveDriver[key] = val;
         }
@@ -144,10 +167,7 @@ export function getMergedDeviceStreamConfig(device, universalSchema = [], driver
     return {
         universal: effectiveUniversal,
         driver: effectiveDriver,
-        combined: {
-            ...effectiveUniversal,
-            ...effectiveDriver,
-        },
+        combined: { ...effectiveUniversal, ...effectiveDriver },
     };
 }
 
@@ -217,12 +237,15 @@ export async function openDeviceConfigModal(device, { universalSchema = null, on
         globalFallbackValues,
     });
 
-    renderSchemaFields(driverContainer, driverSchema, entry.driver_config || {}, {
+    renderSchemaFields(driverContainer, driverSchema, driverDisplayValues(device.device_type, driverSchema, entry.driver_config || {}, true), {
         prefix: 'dev_drv_',
         allowEmptyInherit: false,
     });
 
     modal.query('#devConfigSaveBtn')?.addEventListener('click', () => {
+        for (const input of modal.queryAll('input[data-slider-value]')) {
+            if (!input.reportValidity()) return;
+        }
         const nextUniversal = collectSchemaValues(universalContainer, resolvedUniversalSchema, {
             prefix: 'dev_uni_',
             omitEmpty: true,
@@ -314,7 +337,7 @@ export async function openRemoteConfigModal(device, remoteConfig = {}, { univers
         readOnly: true,
     });
 
-    renderSchemaFields(modal.query('#remoteDriverContainer'), driverSchema, configMap, {
+    renderSchemaFields(modal.query('#remoteDriverContainer'), driverSchema, driverDisplayValues(device.device_type, driverSchema, configMap), {
         prefix: 'rem_drv_',
         readOnly: true,
     });

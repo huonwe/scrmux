@@ -146,15 +146,40 @@ func TestParseConfig(t *testing.T) {
 	cfg, err := parseConfig(map[string]string{
 		"device_ip":      "192.168.1.10",
 		"video_codec":    consts.CODEC_TYPE_H265,
-		"video_bit_rate": "15M",
+		"video_bit_rate": "58.2",
 		"resolution":     "2560x1440",
 		"frame_rate":     "120",
 	})
 	if err != nil {
 		t.Fatalf("parseConfig failed: %v", err)
 	}
-	if cfg.bitrate != 15000 || cfg.width != 2560 || cfg.height != 1440 || cfg.fps != 120 || cfg.codec != consts.CODEC_TYPE_H265 {
+	if cfg.bitrate != 58200 || cfg.width != 2560 || cfg.height != 1440 || cfg.fps != 120 || cfg.codec != consts.CODEC_TYPE_H265 {
 		t.Fatalf("unexpected parsed config: %+v", cfg)
+	}
+}
+
+func TestParseBitrateKbps(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  int
+	}{
+		{"1M", 1000},
+		{"100M", 100000},
+		{"8", 8000},
+		{"58.2", 58200},
+		{"1.0006", 1001},
+		{"100", 100000},
+		{"1500K", 1500},
+	} {
+		got, err := parseBitrateKbps(tc.input)
+		if err != nil || got != tc.want {
+			t.Errorf("parseBitrateKbps(%q) = %d, %v; want %d", tc.input, got, err, tc.want)
+		}
+	}
+	for _, input := range []string{"0", "-1", "NaN", "Inf", "invalid", "9223372036854775807"} {
+		if _, err := parseBitrateKbps(input); err == nil {
+			t.Errorf("parseBitrateKbps(%q) should fail", input)
+		}
 	}
 }
 

@@ -26,11 +26,15 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 
 		{
 			Name:        "video_bit_rate",
-			Type:        "string",
+			Type:        "slider",
 			Required:    true,
-			Default:     "8M",
+			Default:     8,
+			Unit:        "Mbps",
+			Min:         1,
+			Max:         100,
+			Step:        1,
 			Badge:       true,
-			Description: "video bit rate in bits per second, e.g. 20M for 20,000,000 bps",
+			Description: "video bit rate in Mbps, e.g. 20 for 20 Mbps",
 		},
 
 		{
@@ -38,6 +42,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Type:        "integer",
 			Required:    false,
 			Default:     60,
+			Options:     []string{"30", "60", "90", "120"},
 			Description: "maximum video frames per second, e.g. 60",
 		},
 

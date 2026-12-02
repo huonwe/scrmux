@@ -7,6 +7,10 @@ type ConfigParamDescription struct {
 	Required bool     `json:"required"`
 	Default  any      `json:"default,omitempty"`
 	Options  []string `json:"options,omitempty"`
+	Max      int      `json:"max,omitempty"`
+	Min      int      `json:"min,omitempty"`
+	Step     int      `json:"step,omitempty"`
+	Unit     string   `json:"unit,omitempty"`
 	// if true, the frontend can show this config param more prominently, like in a badge or highlight it in the UI, to indicate it's important or commonly used.
 	Badge bool `json:"badge,omitempty"`
 
