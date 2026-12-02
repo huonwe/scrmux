@@ -77,7 +77,11 @@ func main() {
 	}
 
 	if config.JWTSecret == "" || config.JWTSecret == "change_before_use" {
-		log.Fatalln(consts.ColorRed + "JWT secret is not set or is the default value! Please set a proper JWT secret in the config.yml" + consts.ColorReset)
+		message := "JWT secret is not set or is the default value! Please set a proper JWT secret in the config.yml"
+		if err := showErrorDialog("Invalid JWT secret", message); err != nil {
+			log.Printf("Failed to show error dialog: %v", err)
+		}
+		log.Fatalln(consts.ColorRed + message + consts.ColorReset)
 	}
 
 	webMaster := webservice.New(config, pub)
