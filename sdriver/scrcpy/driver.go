@@ -9,7 +9,6 @@ import (
 	"log"
 	"net"
 	"os"
-	"os/exec"
 	"scrmux/consts"
 	"scrmux/sdriver"
 	"scrmux/sdriver/comm"
@@ -47,17 +46,6 @@ type ScrcpyDriver struct {
 	cancel    context.CancelFunc
 	adbClient *ADBClient
 	scid      string
-	// socketName string
-
-	// localMode is true when scrmux runs on the device itself (root, no adb)
-	// localMode bool
-	// handle of the locally started scrcpy server
-	localServerCmd *exec.Cmd
-	localServerCtx context.Context
-
-	// dead becomes true as soon as the scrcpy session is gone, so that a new
-	// session rebuilds the pipeline instead of reusing a dead one.
-	dead atomic.Bool
 
 	cacheMutex         sync.RWMutex
 	LastVPS            []byte
@@ -187,30 +175,13 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	}
 
 	var listener net.Listener
-	// if da.localMode {
-	// 	// The scrcpy server accepts every stream socket before sending the
-	// 	// device metadata, so tell the listener how many connections to open.
-	// 	streams := 1 // video is always on for this driver
-	// 	if config["audio"] == "true" {
-	// 		streams++
-	// 	}
-	// 	if config["control"] == "true" {
-	// 		streams++
-	// 	}
-	// 	listener = newAbstractListener(fmt.Sprintf("scrcpy_%s", da.scid), LOCAL_CONNECT_TIMEOUT, streams)
-	// } else {
+
 	listener, err = net.Listen("tcp", ":"+localPort)
 	if err != nil {
 		log.Printf("[scrcpy] Listen port failed: %v", err)
 		return nil, err
 	}
-	// }
-	// 失败时必须收尾：listener 不关会让 tcp 端口 / 抽象 socket 一直被占，
-	// reverse 隧道与已建立的连接也会残留下来，下一次会话就会撞端口或连到残留的
-	// server，在读取设备元数据时再次拿到 EOF —— 这正是用户偶尔看到的
-	// "服务器错误: failed to ensure agent: EOF" 的来源。
-	// 注意 New() 原有的失败分支只处理了 Accept 失败；readDeviceMeta 失败那条
-	// 路径此前是直接 return 的，漏掉了全部清理。
+
 	setupOK := false
 	defer func() {
 		if setupOK {
@@ -387,26 +358,6 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 
 	setupOK = true
 	return da, nil
-}
-
-// Alive reports whether the scrcpy session is still usable. A driver becomes
-// dead when the scrcpy server exits or one of the stream connections breaks
-// (e.g. the UHID controller error that kills the server), and must not be
-// reused for a new session in that case.
-func (da *ScrcpyDriver) Alive() bool {
-	return !da.dead.Load()
-}
-
-// markDead flags the session as broken exactly once.
-func (da *ScrcpyDriver) markDead(reason string) {
-	if da.dead.CompareAndSwap(false, true) {
-		log.Printf("[scrcpy] session is dead: %s", reason)
-		// Non blocking: tell the connected browsers why the stream stopped.
-		select {
-		case da.MsgChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] " + reason + "，请重新连接"}:
-		default:
-		}
-	}
 }
 
 func (da *ScrcpyDriver) ShowDeviceInfo() {
