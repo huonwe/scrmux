@@ -1,6 +1,6 @@
 const translations = {
     // App & Navigation
-    app_title: { en: "scrmux Console", cn: "scrmux 控制台", jp: "scrmux コンソール" },
+    app_title: { en: "Scrmux", cn: "Scrmux", jp: "Scrmux" },
     refresh: { en: "Refresh", cn: "刷新", jp: "更新" },
     close: { en: "Close", cn: "关闭", jp: "閉じる" },
     cancel: { en: "Cancel", cn: "取消", jp: "キャンセル" },
@@ -68,7 +68,8 @@ const translations = {
     android_scanning: { en: "Discovering Android wireless debugging services...", cn: "正在发现 Android 无线调试服务...", jp: "Android ワイヤレスデバッグサービスを検索中..." },
     android_no_services: { en: "No Android wireless debugging services found. Refresh or enter the address manually.", cn: "未发现 Android 无线调试服务，可刷新或手动输入地址。", jp: "Android ワイヤレスデバッグサービスが見つかりません。更新するか、アドレスを手動で入力してください。" },
     android_no_pair_services: { en: "No pairing service found. Open the pairing-code screen on your phone and refresh, or enter the pairing address manually.", cn: "未发现配对服务。请在手机打开配对码页面并刷新，或手动输入配对地址。", jp: "ペアリングサービスが見つかりません。端末でペアリングコード画面を開いて更新するか、アドレスを手動で入力してください。" },
-    android_qr_hint: { en: "No pairing service found. In Wireless debugging on your phone, select “Pair device with QR code” and scan this code. Alternatively, open the pairing-code screen and refresh.", cn: "未发现配对服务。请在手机无线调试中选择“使用二维码配对设备”，扫描下方二维码。也可打开配对码页面并刷新。", jp: "ペアリングサービスが見つかりません。端末のワイヤレスデバッグで「QRコードによるデバイスのペア設定」を選び、このコードをスキャンしてください。またはペア設定コード画面を開いて更新してください。" },
+    android_qr_pair_hint: { en: "Pair with QR code", cn: "使用二维码配对", jp: "QRコードでペアリング" },
+    android_qr_hint: { en: "In Wireless debugging on your phone, select “Pair device with QR code” and scan this code.", cn: "请在手机无线调试中选择“使用二维码配对设备”，扫描下方二维码", jp: "端末のワイヤレスデバッグで「QRコードによるデバイスのペア設定」を選び、このコードをスキャンしてください。" },
     android_qr_alt: { en: "Android pairing QR code", cn: "Android 配对二维码", jp: "Android ペアリング QR コード" },
     android_qr_waiting: { en: "Waiting for the phone to scan...", cn: "等待手机扫码配对...", jp: "端末のスキャンを待っています..." },
     android_qr_expired: { en: "The QR code has expired.", cn: "二维码已过期。", jp: "QR コードの有効期限が切れました。" },
