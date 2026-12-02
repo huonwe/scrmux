@@ -34,30 +34,6 @@ func GenerateSCID() string {
 // 将ScrcpyParams转为 key=value 格式的参数列表
 func scrcpyParamsToArgs(params map[string]string) []string {
 	var args []string
-	// keys := []string{
-	// 	"scid",
-	// 	"max_fps",
-	// 	"video",
-	// 	"video_codec",
-	// 	"video_bit_rate",
-	// 	"video_codec_options",
-	// 	"video_encoder",
-	// 	"audio",
-	// 	"audio_bit_rate",
-	// 	"audio_codec_options",
-	// 	"control",
-	// 	"new_display",
-	// 	"start_app",
-	// 	"max_size",
-	// 	"log_level",
-	// 	"cleanup",
-	// }
-
-	// for _, key := range keys {
-	// 	if v, ok := params[key]; ok && v != "" {
-	// 		args = append(args, fmt.Sprintf("%s=%s", key, v))
-	// 	}
-	// }
 
 	for k := range params {
 		//如果首字母大写，则跳过
@@ -79,32 +55,4 @@ func toScrcpyCommand(options map[string]string) string {
 		classpath, version)
 	args := scrcpyParamsToArgs(options)
 	return strings.Join(append([]string{base}, args...), " ")
-}
-
-// Global ADB Helper Functions
-
-// GetConnectedDevices returns a list of connected device serials/IPs
-func GetConnectedDevices() ([]string, error) {
-	adbPath, err := utils.GetADBPath()
-	if err != nil {
-		return nil, err
-	}
-	cmd := exec.Command(adbPath, "devices")
-	output, err := cmd.Output()
-	if err != nil {
-		return nil, err
-	}
-
-	var devices []string
-	lines := strings.Split(string(output), "\n")
-	for _, line := range lines {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "List of devices attached") {
-			continue
-		}
-		parts := strings.Fields(line)
-		if len(parts) >= 2 && parts[1] == "device" {
-			devices = append(devices, parts[0])
-		}
-	}
-	return devices, nil
 }

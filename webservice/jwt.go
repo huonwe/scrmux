@@ -5,6 +5,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,7 +82,7 @@ func (wm *WebMaster) HybridAuthMiddleware() gin.HandlerFunc {
 			}
 			return
 		}
-		c.Set("userid", claims.RegisteredClaims.ID)
+		c.Set("userid", strconv.Itoa(claims.ID))
 		c.Set("username", claims.Username)
 		c.Set("role", claims.Role)
 		c.Set("login_method", claims.LoginMethod)

@@ -132,3 +132,44 @@ func unzipADB(src string) error {
 	}
 	return nil
 }
+
+// 直接接收 io.Reader 和已知字节大小，内存占用恒定在几十 KB
+func InstallAPKStream(reader io.Reader, size int64) error {
+	adbPath, err := GetADBPath()
+	if err != nil {
+		return err
+	}
+
+	cmd := exec.Command(adbPath, "shell", "pm", "install", "-r", "-t", "-S", fmt.Sprintf("%d", size))
+	cmd.Stdin = reader // 直接绑定网络流，不经 []byte 中转
+
+	out, err := cmd.CombinedOutput()
+	outputStr := string(out)
+	if err != nil {
+		return fmt.Errorf("adb 执行失败: %w, 输出: %s", err, outputStr)
+	}
+	if !strings.Contains(outputStr, "Success") {
+		return fmt.Errorf("APK 安装失败: %s", strings.TrimSpace(outputStr))
+	}
+
+	return nil
+}
+
+func PushFileStream(reader io.Reader, size int64, remotePath string) error {
+	adbPath, err := GetADBPath()
+	if err != nil {
+		return err
+	}
+
+	// 对路径做单引号转义，防止路径中包含空格或特殊字符
+	escapedPath := "'" + strings.ReplaceAll(remotePath, "'", `'\''`) + "'"
+	cmd := exec.Command(adbPath, "shell", fmt.Sprintf("cat > %s", escapedPath))
+
+	cmd.Stdin = reader
+	out, err := cmd.CombinedOutput()
+	outputStr := string(out)
+	if err != nil {
+		return fmt.Errorf("adb 执行失败: %w, 输出: %s", err, outputStr)
+	}
+	return nil
+}

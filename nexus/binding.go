@@ -21,6 +21,13 @@ type remoteBinding struct {
 	once            sync.Once
 }
 
+func (b *remoteBinding) GetMasterSession() *ViewSession {
+	if b.masterSessionID == "" {
+		return nil
+	}
+	return b.viewers[b.masterSessionID]
+}
+
 func (b *remoteBinding) Close() {
 	// _, _, msgChan, _ := b.sdriver.GetReceivers()
 	// msgChan <- sdriver.TextMsgEvent{

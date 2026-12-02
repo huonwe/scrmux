@@ -42,6 +42,10 @@ const (
 	EVENT_TYPE_TEXT_MSG EventType = 0x64
 	// When resolution changes
 	EVENT_TYPE_UPDATE_VIDEO_META EventType = 0x65
+	// This event will be handled by the nexus. Wouldn't be forwarded to the sdriver.
+	EVENT_TYPE_WEBSOCKET_PING EventType = 0x66
+
+	// EVENT_TYPE_ANDROID_FILE_PUSH EventType = 0x67
 )
 
 // 鼠标动作枚举
@@ -184,6 +188,15 @@ func (e GamepadEvent) Type() EventType {
 type GetClipboardEvent struct {
 	CopyKey uint8 // 是否模拟复制按键
 }
+
+// type AndroidFilePushEvent struct {
+// 	FileName string
+// 	Content  []byte
+// }
+
+// func (e AndroidFilePushEvent) Type() EventType {
+// 	return EVENT_TYPE_ANDROID_FILE_PUSH
+// }
 
 func (e GetClipboardEvent) Type() EventType {
 	return EVENT_TYPE_GET_CLIPBOARD

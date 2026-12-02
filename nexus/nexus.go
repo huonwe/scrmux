@@ -55,6 +55,17 @@ func (n *Nexus) GetViewSession(sessionID string) (*ViewSession, bool) {
 	return v, exists
 }
 
+func (n *Nexus) GetRemoteBindingBySessionID(sessionID string) (*remoteBinding, bool) {
+	n.RLock()
+	defer n.RUnlock()
+	remoteUUID, ok := n.sessionToRemote[sessionID]
+	if !ok {
+		return nil, false
+	}
+	b, exists := n.bindings[remoteUUID]
+	return b, exists
+}
+
 // 只有在 Nexus 关闭时，才会调用该方法关闭所有
 // 运行中单个用户关闭使用 CloseViewSession 方法
 func (n *Nexus) Close() error {
@@ -407,7 +418,19 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 				case websocket.TextMessage:
 					log.Printf("Text message received: %s", string(message))
 				case websocket.BinaryMessage:
-					err := v.handleWebSocketControlMessage(message)
+					if sdriver.EventType(message[0]) == WebsocketPingType {
+						if len(message) != 5 {
+							log.Printf("Invalid WebSocket ping length: %d", len(message))
+						}
+						select {
+						case v.cacheMsgCh <- websocketPongEvent(message):
+							return
+						default:
+							log.Printf("WebSocket pong queue is full")
+							return
+						}
+					}
+					err := v.controlEventHandler(message)
 					if err != nil {
 						log.Printf("Error handling binary WebSocket message: %v", err)
 					}

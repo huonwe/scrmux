@@ -70,6 +70,8 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 	case *sdriver.IDRReqEvent:
 		// sd.sendCachedKeyFrame()
 		sd.RequestIDR(false)
+	// case *sdriver.AndroidFilePushEvent:
+	// 	sd.SendAndroidFilePushEvent(e)
 	default:
 		log.Printf("ScrcpyDriver: Unhandled event type: %T", event)
 	}

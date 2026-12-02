@@ -121,6 +121,7 @@ func (wm *WebMaster) setRouter() {
 		api.POST("/android/qr", wm.handleAndroidQR)
 		api.POST("/android/qr/pair", wm.handleAndroidQRPair)
 		api.POST("/android/connect", wm.handleAndroidConnect)
+		api.POST("/android/pushfile", wm.handleAndroidPushFile)
 		// api.POST("/device/discovery", wm.handleListDevicesDiscoveried)
 
 		// 受控端背光（隐私保护：屏幕黑，但不锁屏，串流照常）

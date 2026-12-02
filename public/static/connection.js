@@ -17,6 +17,11 @@ let wsConnection;
 
 let currentVideoResolution;
 let remoteCapabilities;
+let currentSessionID;
+
+export function GetSessionID() {
+    return currentSessionID;
+}
 
 export function GetStreamWorker() {
     return streamWorker;
@@ -137,6 +142,7 @@ function handleNexusHandshake(event) {
             ShowToast(data.message, 3000);
         }
         if (data.status == "incomplete") {
+            if (data.session_id) currentSessionID = data.session_id;
             if (data.session_id && currentProtocol == "websocket") {
                 SetupWebSocketTransport(data.session_id);
             }
@@ -195,6 +201,7 @@ async function updateUIBasedOnCapabilities(caps) {
                 await loadScript('/static/capabilities/scroll.js');
                 await loadScript('/static/capabilities/buttons_android.js');
                 await loadScript('/static/capabilities/backlight.js');
+                await loadScript('/static/capabilities/file.js');
                 // Handle UHID
                 if (caps.can_uhid) {
                     try {

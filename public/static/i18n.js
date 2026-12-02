@@ -130,6 +130,12 @@ const translations = {
     config_saved: { en: "Configuration saved", cn: "配置已保存", jp: "設定を保存しました" },
     default_config: { en: "Default Config", cn: "默认配置", jp: "デフォルト設定" },
     error_no_device_config: { en: "No device configuration found. Please set up the device configuration in the console.", cn: "未找到设备配置，请在控制台设置设备配置。", jp: "デバイス設定が見つかりません。コンソールでデバイス設定を行ってください。" },
+    file_drop_title: { en: "Release to send to device", cn: "松开鼠标，发送到设备", jp: "離すとデバイスに送信します" },
+    file_drop_hint: { en: "APKs will be installed automatically; other files will be pushed to the device", cn: "APK 将自动安装，其他文件将推送到设备", jp: "APK は自動でインストールされ、その他のファイルはデバイスに転送されます" },
+    file_session_not_ready: { en: "Session not ready, cannot send file", cn: "会话未就绪，无法发送文件", jp: "セッションの準備ができていないため、ファイルを送信できません" },
+    file_sending: { en: "Sending {name}…", cn: "正在发送 {name}…", jp: "{name} を送信中…" },
+    file_done: { en: "Done", cn: "完成", jp: "完了" },
+    file_send_failed: { en: "Failed to send {name}: {msg}", cn: "发送 {name} 失败：{msg}", jp: "{name} の送信に失敗しました：{msg}" },
     // Global Setting Keys
     transport_protocol: { en: "Transport Protocol", cn: "传输协议", jp: "転送プロトコル" },
     protocol_transport: { en: "Transport Protocol", cn: "传输协议", jp: "転送プロトコル" },

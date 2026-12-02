@@ -95,7 +95,7 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 			conn.WriteJSON(map[string]any{"status": "error", "message": "Failed to create view session: Final SDP is empty"})
 			return
 		}
-		conn.WriteJSON(map[string]any{"status": "incomplete", "sdp": finalSDP})
+		conn.WriteJSON(map[string]any{"status": "incomplete", "sdp": finalSDP, "session_id": viewSession.SessionID})
 	}
 
 	remoteConfig := nexus.RemoteConfig{}
