@@ -117,7 +117,6 @@ function ensureWorker() {
     ocrWorker.postMessage({
         type: 'UPDATE_SETTINGS',
         settings: {
-            language_to_translate: getSetting('language_to_translate'),
             user_language: getSetting('user_language'),
             translate_llm_endpoint: getSetting('translate_llm_endpoint'),
             translate_llm_secret: getSetting('translate_llm_secret'),
