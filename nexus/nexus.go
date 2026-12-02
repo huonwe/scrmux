@@ -454,7 +454,7 @@ func (n *Nexus) setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDr
 		}
 	case consts.DEVICE_TYPE_GAMESTREAM:
 		if config["device_ip"] == "" {
-			config["device_ip"] = deviceInfo.DeviceIP
+			config["device_ip"] = gamestream.PreferredAddress(deviceInfo.DevicePreferredIP, deviceInfo.DeviceIP, deviceInfo.DeviceIPv6)
 		}
 		if config["device_port"] == "" && deviceInfo.DevicePort > 0 {
 			config["device_port"] = strconv.Itoa(deviceInfo.DevicePort)

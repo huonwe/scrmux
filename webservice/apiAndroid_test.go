@@ -106,6 +106,68 @@ esac
 	}
 }
 
+func TestAndroidDualStackFallback(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake adb uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	script := `#!/bin/sh
+printf '%s %s\n' "$1" "$2" >> "$ADB_TEST_LOG"
+case "$1:$2:$3" in
+  pair:192.0.2.1:37123:111111) echo "incorrect pairing code"; exit 1 ;;
+  pair:192.0.2.1:37123:*) echo "connection refused"; exit 1 ;;
+  pair:\[2001:db8::1\]:37123:*) echo "Successfully paired to $2" ;;
+  connect:192.0.2.1:5555:*) echo "failed to connect to $2" ;;
+  connect:192.0.2.4:5555:*) echo "connected to $2" ;;
+  connect:\[2001:db8::1\]:5555:*) echo "connected to $2" ;;
+  *) echo "unexpected request"; exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "adb"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(dir, "adb.log")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("ADB_TEST_LOG", logPath)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	wm := &WebMaster{}
+	router.POST("/pair", wm.handleAndroidPair)
+	router.POST("/qr", wm.handleAndroidQRPair)
+	router.POST("/connect", wm.handleAndroidConnect)
+
+	for _, tt := range []struct {
+		name, path, body string
+		status           int
+		want             string
+	}{
+		{"pair fallback", "/pair", `{"device_ip":"2001:db8::1","device_addresses":["2001:db8::1","192.0.2.1"],"device_port":37123,"code":"000123"}`, 200, "pair 192.0.2.1:37123\npair [2001:db8::1]:37123\n"},
+		{"qr fallback", "/qr", `{"device_ip":"192.0.2.1","device_addresses":["192.0.2.1","2001:db8::1"],"device_port":37123,"password":"0123456789abcdef0123456789abcdef"}`, 200, "pair 192.0.2.1:37123\npair [2001:db8::1]:37123\n"},
+		{"connect fallback", "/connect", `{"device_ip":"2001:db8::1","device_addresses":["2001:db8::1","192.0.2.1"],"device_port":5555}`, 200, "connect 192.0.2.1:5555\nconnect [2001:db8::1]:5555\n"},
+		{"ipv4 success stops", "/connect", `{"device_ip":"2001:db8::1","device_addresses":["2001:db8::1","192.0.2.4"],"device_port":5555}`, 200, "connect 192.0.2.4:5555\n"},
+		{"both connections fail", "/connect", `{"device_ip":"192.0.2.1","device_addresses":["192.0.2.1","2001:db8::2"],"device_port":5555}`, 502, "connect 192.0.2.1:5555\nconnect [2001:db8::2]:5555\n"},
+		{"wrong code is not retried", "/pair", `{"device_ip":"192.0.2.1","device_addresses":["192.0.2.1","2001:db8::1"],"device_port":37123,"code":"111111"}`, 502, "pair 192.0.2.1:37123\n"},
+		{"reject invalid alternate", "/connect", `{"device_ip":"192.0.2.1","device_addresses":["fe80::1"],"device_port":5555}`, 400, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := os.WriteFile(logPath, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			request := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
+			request.Header.Set("Content-Type", "application/json")
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, request)
+			if recorder.Code != tt.status {
+				t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+			}
+			got, err := os.ReadFile(logPath)
+			if err != nil || string(got) != tt.want {
+				t.Fatalf("attempts = %q, want %q; error %v", got, tt.want, err)
+			}
+		})
+	}
+}
+
 func TestRegisterAndroidDevicesBySerial(t *testing.T) {
 	database, err := db.InitDB(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

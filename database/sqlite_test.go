@@ -55,6 +55,57 @@ func TestMigrateDevicesPreservesIdentity(t *testing.T) {
 	}
 }
 
+func TestIPv6MigrationAndNewDatabase(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		t.Run(map[bool]string{false: "new", true: "existing"}[legacy], func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "devices.db")
+			if legacy {
+				old, err := sql.Open("sqlite", path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = old.Exec(`CREATE TABLE devices (
+						device_row_id INTEGER PRIMARY KEY, device_uuid TEXT UNIQUE NOT NULL, device_type TEXT NOT NULL,
+						device_id TEXT NOT NULL, device_display_name TEXT NOT NULL, device_ip TEXT, device_port INTEGER,
+						device_created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+					);
+					INSERT INTO devices VALUES (1, 'v6', 'gamestream', 'host', 'Host', 'fe80::1%4', 47989, '2020-01-02')`)
+				if err != nil {
+					t.Fatal(err)
+				}
+				old.Close()
+			}
+			for range 2 {
+				database, err := InitDB(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if legacy {
+					device, err := QueryDeviceTypeByUUID(database, "v6")
+					if err != nil || device.DeviceIP != "" || device.DeviceIPv6 != "fe80::1%4" || device.DevicePreferredIP != "fe80::1%4" {
+						t.Fatalf("migrated device = %+v, error %v", device, err)
+					}
+				} else {
+					device := DeviceInfo{DeviceUUID: "new", DeviceType: "gamestream", DeviceID: "host", DeviceDisplayName: "Host", DeviceIP: "192.0.2.1", DeviceIPv6: "2001:db8::1"}
+					exists, err := DeviceExists(database, device)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !exists {
+						if err := InsertDevice(database, device); err != nil {
+							t.Fatal(err)
+						}
+					}
+					got, err := QueryDeviceTypeByUUID(database, "new")
+					if err != nil || got.DeviceIP != device.DeviceIP || got.DeviceIPv6 != device.DeviceIPv6 {
+						t.Fatalf("new device = %+v, error %v", got, err)
+					}
+				}
+				database.Close()
+			}
+		})
+	}
+}
 func TestDeviceMigrationFailureRollsBack(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	database, err := sql.Open("sqlite", path)

@@ -10,8 +10,8 @@ import {
 let activePairing = null;
 
 function formatAddress(device) {
-    const ip = device.device_ip;
-    return `${ip.includes(':') ? `[${ip}]` : ip}:${device.device_port || 47989}`;
+    const addresses = device.device_addresses?.length ? device.device_addresses : [device.device_ip];
+    return addresses.map((ip) => `${ip.includes(':') ? `[${ip}]` : ip}:${device.device_port || 47989}`).join(' · ');
 }
 
 /**
@@ -142,7 +142,7 @@ export function openGameStreamPairModal({ onPaired } = {}) {
         }
         setManualDisabled(true);
         if (selectedLabelEl) selectedLabelEl.textContent = dev.device_id || dev.device_ip;
-        if (selectedAddrEl) selectedAddrEl.textContent = formatAddress(dev);
+        if (selectedAddrEl) selectedAddrEl.textContent = formatAddress({ ...dev, device_addresses: undefined });
         if (pinEl) pinEl.textContent = pin;
         if (statusEl) statusEl.textContent = t('gamestream_pair_waiting', '请前往 GameStream 服务端输入此 PIN 码完成配对，正在等待配对结果...');
         formEl?.classList.remove('hidden');

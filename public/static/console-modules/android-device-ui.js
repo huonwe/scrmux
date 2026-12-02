@@ -34,6 +34,8 @@ async function discoverAndroidServices(kind, signal) {
     const data = await postAndroid('discover', null, t('call_api_failed', '发现设备失败'), signal);
     if (!Array.isArray(data.devices) || data.devices.some((device) =>
         !device || typeof device.device_ip !== 'string' || !device.device_ip ||
+        (device.device_addresses !== undefined && (!Array.isArray(device.device_addresses) ||
+            !device.device_addresses.length || device.device_addresses.some((address) => typeof address !== 'string' || !address))) ||
         !Number.isInteger(device.device_port) || device.device_port < 1 || device.device_port > 65535 ||
         (device.device_connected !== undefined && typeof device.device_connected !== 'boolean') ||
         !['pairing', 'connect'].includes(device.device_service))) {
@@ -47,9 +49,10 @@ function discoveryLoadingHtml() {
 }
 
 function createServiceItem(device, label, badgeClass, onClick) {
-    const address = device.device_ip.includes(':')
-        ? `[${device.device_ip}]:${device.device_port}`
-        : `${device.device_ip}:${device.device_port}`;
+    const addresses = device.device_addresses?.length ? device.device_addresses : [device.device_ip];
+    const address = addresses.map((ip) => ip.includes(':')
+        ? `[${ip}]:${device.device_port}`
+        : `${ip}:${device.device_port}`).join(' · ');
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'android-device-item w-full text-left';
@@ -136,12 +139,12 @@ export function openConnectDeviceModal({ initialIp = '', onConnected } = {}) {
         listEl?.querySelectorAll('button').forEach((button) => { button.disabled = value || button.dataset.connected === 'true'; });
     };
 
-    const connect = async (device_ip, device_port) => {
+    const connect = async (device_ip, device_port, device_addresses) => {
         if (busy) return;
         setBusy(true);
         if (statusEl) statusEl.textContent = t('connecting', '正在连接...');
         try {
-            await postAndroid('connect', { device_ip, device_port }, t('connection_failed', '连接设备失败'));
+            await postAndroid('connect', { device_ip, device_port, ...(device_addresses?.length > 1 ? { device_addresses } : {}) }, t('connection_failed', '连接设备失败'));
         } catch (err) {
             const message = err.message || t('connection_failed', '连接设备失败');
             if (!closed && statusEl) statusEl.textContent = message;
@@ -171,7 +174,7 @@ export function openConnectDeviceModal({ initialIp = '', onConnected } = {}) {
                     const item = createServiceItem(device,
                         connected ? t('android_already_connected', '已连接') : t('android_connect_service', '连接服务'),
                         connected ? 'bg-green-900/50 text-green-300' : 'bg-[#333] text-gray-300',
-                        () => connect(device.device_ip, device.device_port));
+                        () => connect(device.device_ip, device.device_port, device.device_addresses));
                     item.dataset.connected = String(connected);
                     item.disabled = busy || connected;
                     listEl.appendChild(item);
@@ -220,6 +223,7 @@ export function openConnectDeviceModal({ initialIp = '', onConnected } = {}) {
 
 export function openAndroidPairModal({ onPaired } = {}) {
     let devices = [];
+    let selectedDevice = null;
     let busy = false;
     let discovering = false;
     let closed = false;
@@ -343,6 +347,7 @@ export function openAndroidPairModal({ onPaired } = {}) {
                     if (statusEl) statusEl.textContent = t('android_pairing', '正在配对...');
                     await postAndroid('qr/pair', {
                         device_ip: device.device_ip, device_port: device.device_port, password: qr.password,
+                        ...(device.device_addresses?.length > 1 ? { device_addresses: device.device_addresses } : {}),
                     }, t('pair_failed', '无线配对失败'), controller.signal);
                     if (!active()) return;
                     stopQR();
@@ -381,6 +386,7 @@ export function openAndroidPairModal({ onPaired } = {}) {
         devices.forEach((device) => {
             const item = createServiceItem(device, t('android_pair_service', '配对服务'), 'gs-badge-unpaired', () => {
                 if (busy) return;
+                selectedDevice = device;
                 if (manualDetails) manualDetails.open = true;
                 if (ipInput) ipInput.value = device.device_ip;
                 if (portInput) portInput.value = String(device.device_port);
@@ -398,6 +404,7 @@ export function openAndroidPairModal({ onPaired } = {}) {
     const discover = async () => {
         if (busy) return;
         stopQR();
+        selectedDevice = null;
         if (qrContentEl) qrContentEl.innerHTML = '';
         discovering = true;
         setBusy(true);
@@ -444,7 +451,9 @@ export function openAndroidPairModal({ onPaired } = {}) {
         setBusy(true);
         if (statusEl) statusEl.textContent = t('android_pairing', '正在配对...');
         try {
-            await postAndroid('pair', { device_ip, device_port, code }, t('pair_failed', '无线配对失败'));
+            const addresses = selectedDevice?.device_ip === device_ip && selectedDevice?.device_port === device_port
+                ? selectedDevice.device_addresses : null;
+            await postAndroid('pair', { device_ip, device_port, code, ...(addresses?.length > 1 ? { device_addresses: addresses } : {}) }, t('pair_failed', '无线配对失败'));
             showToast(t('pair_success', '无线配对成功'));
             if (!closed) {
                 if (codeInput) codeInput.value = '';

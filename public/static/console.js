@@ -250,7 +250,7 @@ function launchStream(device) {
         device_uuid: device_uuid || '',
         device_type: device.device_type || '',
         device_id: device.device_id || '',
-        device_ip: device.device_ip || '',
+        device_ip: device.device_type === 'gamestream' ? (device.device_connection_ip || device.device_ip || device.device_ipv6 || '') : (device.device_ip || ''),
         device_port: device.device_port !== undefined && device.device_port !== null ? String(device.device_port) : '',
         ...combined,
     };
@@ -343,10 +343,10 @@ function buildDeviceCard(device) {
     const isStreaming = streamStatus.streaming;
     // console.log("build device card for", device);
     const displayName = device.device_display_name || device.device_id || uuid;
-    const endpoint = device.device_ip && device.device_ip !== '0'
-        ? (device.device_port ? `${device.device_ip.includes(':') ? `[${device.device_ip}]` : device.device_ip}:${device.device_port}` : device.device_ip)
-        : '';
-    const subParts = [device.device_id, endpoint].filter(Boolean);
+    const endpoints = [device.device_ip, device.device_ipv6]
+        .filter((ip) => ip && ip !== '0')
+        .map((ip) => device.device_port ? `${ip.includes(':') ? `[${ip}]` : ip}:${device.device_port}` : ip);
+    const subParts = [device.device_id, ...endpoints].filter(Boolean);
     const subLine = subParts.join(' · ');
 
     const card = document.createElement('div');

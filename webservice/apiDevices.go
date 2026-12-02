@@ -3,6 +3,9 @@ package webservice
 import (
 	"fmt"
 	"log"
+	"net"
+	"net/netip"
+	"strconv"
 
 	"scrmux/consts"
 	db "scrmux/database"
@@ -28,6 +31,7 @@ type deviceView struct {
 	DeviceADBState     string `json:"device_adb_state,omitempty"`
 	DevicePairing      string `json:"device_pairing"`
 	DeviceStreaming    bool   `json:"device_streaming"`
+	DeviceConnectionIP string `json:"device_connection_ip,omitempty"`
 }
 
 func (wm *WebMaster) handleListDevices(c *gin.Context) {
@@ -48,7 +52,14 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	adbStates := make(map[string]string)
 	for _, d := range androidDevices {
 		adbStates[d.DeviceID] = d.DeviceADBState
-		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID()})
+		device := db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID()}
+		if host, port, err := net.SplitHostPort(d.DeviceID); err == nil {
+			if _, err := netip.ParseAddr(host); err == nil {
+				device.DeviceIP = host
+				device.DevicePort, _ = strconv.Atoi(port)
+			}
+		}
+		discovered = append(discovered, device)
 	}
 	for _, d := range linuxDevices {
 		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
@@ -57,10 +68,11 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
 	}
 	for _, d := range gamestreamDevices {
-		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
+		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DeviceIPv6: d.IPv6, DevicePreferredIP: d.PreferredIP, DevicePort: d.GetPort()})
 	}
-	for _, device := range discovered {
-		if err := wm.registerDevice(device); err != nil {
+	for i := range discovered {
+		normalizeDeviceAddress(&discovered[i])
+		if err := wm.registerDevice(discovered[i]); err != nil {
 			log.Printf("[device-list] Failed to register device: %v", err)
 			c.JSON(500, gin.H{"error": "Internal server error"})
 			return
@@ -113,16 +125,19 @@ func buildDeviceViews(records, discovered []db.DeviceInfo, adbStates map[string]
 			if scanErr == nil {
 				view.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
 				for _, d := range discovered {
-					if d.DeviceType == record.DeviceType && d.DeviceIP == record.DeviceIP && d.DevicePort == record.DevicePort {
+					if d.DeviceType == record.DeviceType && d.DevicePort == record.DevicePort &&
+						(record.DeviceIP != "" && d.DeviceIP == record.DeviceIP ||
+							record.DeviceIPv6 != "" && d.DeviceIPv6 == record.DeviceIPv6) {
 						view.DeviceAvailability = DEVICE_AVAILABILITY_ONLINE
 						break
 					}
 				}
 			}
 		case consts.DEVICE_TYPE_GAMESTREAM:
-			if gamestream.IsHostPaired(record.DeviceIP) {
+			if gamestream.IsHostPaired(record.DeviceIP) || gamestream.IsHostPaired(record.DeviceIPv6) {
 				view.DevicePairing = "credentials_present"
 			}
+			view.DeviceConnectionIP = gamestream.PreferredAddress(record.DevicePreferredIP, record.DeviceIP, record.DeviceIPv6)
 		}
 		views = append(views, view)
 	}
@@ -155,7 +170,60 @@ func (wm *WebMaster) handleDeviceConfigDescription(c *gin.Context) {
 
 }
 
+func normalizeDeviceAddress(device *db.DeviceInfo) {
+	if ip, err := netip.ParseAddr(device.DeviceIP); err == nil && ip.Is6() && !ip.Is4In6() {
+		device.DeviceIPv6, device.DeviceIP = device.DeviceIP, ""
+	}
+}
+
 func (wm *WebMaster) registerDevice(device db.DeviceInfo) error {
+	if device.DeviceType == consts.DEVICE_TYPE_GAMESTREAM && device.DevicePreferredIP == "" {
+		device.DevicePreferredIP = device.DeviceIP
+		if device.DevicePreferredIP == "" {
+			device.DevicePreferredIP = device.DeviceIPv6
+		}
+	}
+	normalizeDeviceAddress(&device)
+	if device.DeviceType == consts.DEVICE_TYPE_GAMESTREAM || device.DeviceType == consts.DEVICE_TYPE_ANDROID {
+		records, err := db.QueryAllDevices(consts.DB)
+		if err != nil {
+			return fmt.Errorf("query devices: %w", err)
+		}
+		var matches []db.DeviceInfo
+		for _, record := range records {
+			if record.DeviceType != device.DeviceType {
+				continue
+			}
+			if device.DeviceType == consts.DEVICE_TYPE_ANDROID {
+				if record.DeviceID == device.DeviceID {
+					matches = append(matches, record)
+				}
+			} else if record.DevicePort == device.DevicePort &&
+				(device.DeviceIP != "" && record.DeviceIP == device.DeviceIP ||
+					device.DeviceIPv6 != "" && record.DeviceIPv6 == device.DeviceIPv6) {
+				matches = append(matches, record)
+			}
+		}
+		if len(matches) > 1 {
+			return nil
+		}
+		if len(matches) == 1 {
+			record := matches[0]
+			if record.DeviceIP == "" {
+				record.DeviceIP = device.DeviceIP
+			}
+			if record.DeviceIPv6 == "" {
+				record.DeviceIPv6 = device.DeviceIPv6
+			}
+			if record.DevicePort == 0 {
+				record.DevicePort = device.DevicePort
+			}
+			if record.DevicePreferredIP == "" {
+				record.DevicePreferredIP = device.DevicePreferredIP
+			}
+			return db.UpdateDeviceAddresses(consts.DB, record)
+		}
+	}
 	exists, err := db.DeviceExists(consts.DB, device)
 	if err != nil {
 		return fmt.Errorf("check device existence: %w", err)

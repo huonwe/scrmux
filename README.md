@@ -111,6 +111,8 @@ The console reads Android devices directly from ADB without distinguishing trans
 
 Device identities, display names and connection addresses are stored in SQLite; existing UUIDs are preserved when upgrading. Availability and ADB state are checked at device-list refresh, not stored. Saved GameStream hosts (including manually paired hosts) are checked via HTTP `/serverinfo`; probe failures that do not establish offline status are shown as unknown. Local pairing credentials do not guarantee that the host still accepts them.
 
+Devices can store IPv4 and IPv6 addresses. GameStream associates a pair only when advertised by the same mDNS service; existing separate records and UUIDs are not merged. Streaming prefers the original paired address, with credentials stored per address; availability checks both addresses. Android devices remain identified by ADB serial, not by name.
+
 PC / Cloud Gaming Host: Must have Sunshine or Wolf installed and running.
 
 To pair a GameStream host, select **GameStream Pair** in the console and click the discovered host, or expand the manual entry section and enter its address and port (default 47989). Enter the displayed four-digit PIN on the host while the console waits for pairing to complete.
@@ -200,6 +202,8 @@ Connection services matching online `adb devices` entries are marked **Connected
 If no pairing service is found, scan the displayed QR code using **Wireless debugging → Pair device with QR code** on the phone. The server discovers the phone and pairs automatically; refresh if the QR code expires after two minutes. QR pairing requires mDNS discovery to work on the network.
 
 Android and GameStream discovery query multicast-capable network interfaces over IPv4 and IPv6. Link-local IPv6 addresses include an interface zone.
+
+Addresses advertised by the same Android mDNS service are shown together. Pairing and connection try IPv4 first, then IPv6; pairing falls back only on transport errors, not errors such as an incorrect code. Manual entry uses only the supplied address. The main device list still identifies devices by ADB serial and does not merge existing records.
 
 ---
 

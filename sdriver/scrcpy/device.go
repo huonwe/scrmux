@@ -2,6 +2,7 @@ package scrcpy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -85,14 +86,21 @@ func GetDevices() ([]AndroidDevice, error) {
 
 // ConnectDevice connects to a device via TCP/IP
 func ConnectDevice(address string) error {
+	return connectDeviceContext(context.Background(), address)
+}
+
+func connectDeviceContext(ctx context.Context, address string) error {
 	adbPath, err := utils.GetADBPath()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(adbPath, "connect", address)
+	cmd := exec.CommandContext(ctx, adbPath, "connect", address)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("adb connect failed: %v, output: %s", err, string(output))
+		if ctx.Err() != nil {
+			return fmt.Errorf("adb connect: %w", ctx.Err())
+		}
+		return fmt.Errorf("adb connect failed: %w, output: %s", err, string(output))
 	}
 	for _, line := range strings.Split(string(output), "\n") {
 		line = strings.TrimSpace(line)
@@ -116,7 +124,10 @@ func PairDeviceContext(ctx context.Context, address, code string) error {
 	cmd := exec.CommandContext(ctx, adbPath, "pair", address, code)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("adb pair failed: %v, output: %s", err, string(output))
+		if ctx.Err() != nil {
+			return fmt.Errorf("adb pair: %w", ctx.Err())
+		}
+		return fmt.Errorf("adb pair failed: %w, output: %s", err, string(output))
 	}
 	if !strings.Contains(string(output), "Successfully paired") {
 		return fmt.Errorf("adb pair failed: %s", string(output))
@@ -124,12 +135,74 @@ func PairDeviceContext(ctx context.Context, address, code string) error {
 	return nil
 }
 
+func ConnectDevicesContext(ctx context.Context, addresses []string) error {
+	return tryAndroidAddresses(ctx, addresses, connectDeviceContext, nil)
+}
+
+func PairDevicesContext(ctx context.Context, addresses []string, code string) error {
+	return tryAndroidAddresses(ctx, addresses, func(ctx context.Context, address string) error {
+		return PairDeviceContext(ctx, address, code)
+	}, isADBTransportFailure)
+}
+
+func tryAndroidAddresses(ctx context.Context, addresses []string, run func(context.Context, string) error, retry func(error) bool) error {
+	var failures []error
+	for i, address := range addresses {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		attempt := ctx
+		cancel := func() {}
+		if len(addresses) > 1 {
+			timeout := 10 * time.Second
+			if deadline, ok := ctx.Deadline(); ok {
+				if budget := time.Until(deadline) / time.Duration(len(addresses)-i); budget < timeout {
+					timeout = budget
+				}
+			}
+			attempt, cancel = context.WithTimeout(ctx, timeout)
+		}
+		err := run(attempt, address)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		failures = append(failures, fmt.Errorf("%s: %w", address, err))
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if retry != nil && !retry(err) {
+			break
+		}
+	}
+	if len(failures) == 0 {
+		return errors.New("no Android addresses provided")
+	}
+	return errors.Join(failures...)
+}
+
+func isADBTransportFailure(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	message := strings.ToLower(err.Error())
+	for _, phrase := range []string{"connection refused", "connection timed out", "no route to host", "network is unreachable", "host is unreachable", "network unreachable", "cannot connect", "could not connect", "unable to connect", "failed to connect"} {
+		if strings.Contains(message, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
 type DiscoveredService struct {
-	DeviceID  string `json:"device_id"`
-	IP        string `json:"device_ip"`
-	Port      int    `json:"device_port"`
-	Service   string `json:"device_service"`
-	Connected bool   `json:"device_connected"`
+	DeviceID  string   `json:"device_id"`
+	IP        string   `json:"device_ip"`
+	IPv6      string   `json:"device_ipv6,omitempty"`
+	Addresses []string `json:"device_addresses"`
+	Port      int      `json:"device_port"`
+	Service   string   `json:"device_service"`
+	Connected bool     `json:"device_connected"`
+	tls       bool
 }
 
 // FindAndroidDevices discovers Android wireless pairing and connection services.
@@ -153,7 +226,6 @@ func findAndroidDevices(ctx context.Context, query func(context.Context, string,
 	}
 	type result struct {
 		devices []DiscoveredService
-		service string
 		err     error
 	}
 	results := make(chan result, len(services))
@@ -166,14 +238,15 @@ func findAndroidDevices(ctx context.Context, query func(context.Context, string,
 			}
 			var devices []DiscoveredService
 			for _, entry := range entries {
-				devices = append(devices, discoveredServices(entry, name, kind)...)
+				for _, device := range discoveredServices(entry, name, kind) {
+					device.tls = name == "_adb-tls-connect._tcp"
+					devices = append(devices, device)
+				}
 			}
-			results <- result{devices: devices, service: name}
+			results <- result{devices: devices}
 		}(service.name, service.kind)
 	}
 	devices := make([]DiscoveredService, 0)
-	seen := make(map[DiscoveredService]bool)
-	tlsServices := make(map[DiscoveredService]bool)
 	for range services {
 		select {
 		case <-ctx.Done():
@@ -183,13 +256,21 @@ func findAndroidDevices(ctx context.Context, query func(context.Context, string,
 				return nil, result.err
 			}
 			for _, device := range result.devices {
-				if result.service == "_adb-tls-connect._tcp" {
-					tlsServices[device] = true
+				for i := 0; i < len(devices); {
+					existing := devices[i]
+					if existing.DeviceID == device.DeviceID && existing.Service == device.Service &&
+						existing.Port == device.Port &&
+						(addressesContain(existing.Addresses, device.Addresses) || addressesContain(device.Addresses, existing.Addresses)) {
+						device.Addresses = append(device.Addresses, existing.Addresses...)
+						device.tls = device.tls || existing.tls
+						devices = append(devices[:i], devices[i+1:]...)
+						i = 0
+					} else {
+						i++
+					}
 				}
-				if !seen[device] {
-					seen[device] = true
-					devices = append(devices, device)
-				}
+				device.setAddresses()
+				devices = append(devices, device)
 			}
 		}
 	}
@@ -221,10 +302,13 @@ func findAndroidDevices(ctx context.Context, query func(context.Context, string,
 			continue
 		}
 		service := strings.ToLower(device.DeviceID + "._adb-tls-connect._tcp")
-		device.Connected = tlsServices[*device] && (serviceNames[service] || serviceNames[service+".local"])
-		if ip, err := netip.ParseAddr(device.IP); err == nil {
-			device.Connected = device.Connected || addresses[netip.AddrPortFrom(normalizeDiscoveryIP(ip), uint16(device.Port))]
+		device.Connected = device.tls && (serviceNames[service] || serviceNames[service+".local"])
+		for _, address := range device.Addresses {
+			if ip, err := netip.ParseAddr(address); err == nil {
+				device.Connected = device.Connected || addresses[netip.AddrPortFrom(normalizeDiscoveryIP(ip), uint16(device.Port))]
+			}
 		}
+		device.tls = false
 	}
 	sort.Slice(devices, func(i, j int) bool {
 		if devices[i].Service != devices[j].Service {
@@ -259,6 +343,66 @@ func normalizeDiscoveryIP(ip netip.Addr) netip.Addr {
 	return ip
 }
 
+func addressesContain(container, subset []string) bool {
+	for _, address := range subset {
+		ip, err := netip.ParseAddr(address)
+		if err != nil {
+			return false
+		}
+		found := false
+		for _, candidate := range container {
+			other, err := netip.ParseAddr(candidate)
+			if err == nil && normalizeDiscoveryIP(ip) == normalizeDiscoveryIP(other) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return len(subset) > 0
+}
+
+func (d *DiscoveredService) setAddresses() {
+	seen := make(map[netip.Addr]bool)
+	addresses := make([]string, 0, len(d.Addresses))
+	for _, address := range d.Addresses {
+		ip, err := netip.ParseAddr(address)
+		if err != nil || (ip.Is6() && ip.IsLinkLocalUnicast() && ip.Zone() == "") {
+			continue
+		}
+		key := normalizeDiscoveryIP(ip)
+		if !seen[key] {
+			seen[key] = true
+			addresses = append(addresses, address)
+		}
+	}
+	sort.Slice(addresses, func(i, j int) bool {
+		a, _ := netip.ParseAddr(addresses[i])
+		b, _ := netip.ParseAddr(addresses[j])
+		if a.Unmap().Is4() != b.Unmap().Is4() {
+			return a.Unmap().Is4()
+		}
+		if a.IsLinkLocalUnicast() != b.IsLinkLocalUnicast() {
+			return !a.IsLinkLocalUnicast()
+		}
+		return addresses[i] < addresses[j]
+	})
+	d.Addresses = addresses
+	d.IP = ""
+	d.IPv6 = ""
+	if len(addresses) > 0 {
+		d.IP = addresses[0]
+	}
+	for _, address := range addresses {
+		if ip, _ := netip.ParseAddr(address); ip.Is6() && !ip.Is4In6() {
+			d.IPv6 = address
+			break
+		}
+	}
+}
+
 func discoveredServices(entry utils.MDNSEntry, service, kind string) []DiscoveredService {
 	if entry.Port < 1 || entry.Port > 65535 {
 		return nil
@@ -272,9 +416,10 @@ func discoveredServices(entry utils.MDNSEntry, service, kind string) []Discovere
 	if name == "" {
 		return nil
 	}
-	devices := make([]DiscoveredService, 0, len(entry.Addresses))
-	for _, ip := range entry.Addresses {
-		devices = append(devices, DiscoveredService{DeviceID: name, IP: ip, Port: entry.Port, Service: kind})
+	device := DiscoveredService{DeviceID: name, Addresses: entry.Addresses, Port: entry.Port, Service: kind}
+	device.setAddresses()
+	if len(device.Addresses) == 0 {
+		return nil
 	}
-	return devices
+	return []DiscoveredService{device}
 }

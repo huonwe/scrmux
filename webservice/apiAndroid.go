@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -20,24 +21,44 @@ import (
 )
 
 type androidAddressRequest struct {
-	IP   string `json:"device_ip"`
-	Port int    `json:"device_port"`
+	IP        string   `json:"device_ip"`
+	Addresses []string `json:"device_addresses"`
+	Port      int      `json:"device_port"`
 }
 
-func (req androidAddressRequest) address(defaultPort int) (string, error) {
-	ip := strings.TrimSpace(req.IP)
-	parsed, err := netip.ParseAddr(ip)
-	if err != nil || (parsed.Is6() && parsed.IsLinkLocalUnicast() && parsed.Zone() == "") {
-		return "", fmt.Errorf("device_ip must be a valid IP address")
-	}
+func (req androidAddressRequest) addresses(defaultPort int) ([]string, error) {
 	port := req.Port
 	if port == 0 {
 		port = defaultPort
 	}
 	if port < 1 || port > 65535 {
-		return "", fmt.Errorf("device_port must be between 1 and 65535")
+		return nil, fmt.Errorf("device_port must be between 1 and 65535")
 	}
-	return net.JoinHostPort(ip, strconv.Itoa(port)), nil
+	if strings.TrimSpace(req.IP) == "" {
+		return nil, fmt.Errorf("device_ip must be a valid IP address")
+	}
+	ips := append([]string{req.IP}, req.Addresses...)
+	unique := make(map[netip.Addr]bool)
+	var parsedIPs []netip.Addr
+	for _, raw := range ips {
+		ip, err := netip.ParseAddr(strings.TrimSpace(raw))
+		if err != nil || (ip.Is6() && ip.IsLinkLocalUnicast() && ip.Zone() == "") {
+			return nil, fmt.Errorf("device address %q must be a valid IP address", raw)
+		}
+		ip = ip.Unmap()
+		if !unique[ip] {
+			unique[ip] = true
+			parsedIPs = append(parsedIPs, ip)
+		}
+	}
+	sort.SliceStable(parsedIPs, func(i, j int) bool {
+		return parsedIPs[i].Is4() && !parsedIPs[j].Is4()
+	})
+	addresses := make([]string, 0, len(parsedIPs))
+	for _, ip := range parsedIPs {
+		addresses = append(addresses, net.JoinHostPort(ip.String(), strconv.Itoa(port)))
+	}
+	return addresses, nil
 }
 
 // POST /api/android/discover
@@ -60,7 +81,7 @@ func (wm *WebMaster) handleAndroidPair(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
 		return
 	}
-	address, err := req.address(0)
+	addresses, err := req.addresses(0)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -69,7 +90,7 @@ func (wm *WebMaster) handleAndroidPair(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "code must be six digits"})
 		return
 	}
-	if err := scrcpy.PairDevice(address, req.Code); err != nil {
+	if err := scrcpy.PairDevicesContext(c.Request.Context(), addresses, req.Code); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
@@ -108,7 +129,7 @@ func (wm *WebMaster) handleAndroidQRPair(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
 		return
 	}
-	address, err := req.address(0)
+	addresses, err := req.addresses(0)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -119,7 +140,7 @@ func (wm *WebMaster) handleAndroidQRPair(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 	defer cancel()
-	if err := scrcpy.PairDeviceContext(ctx, address, req.Password); err != nil {
+	if err := scrcpy.PairDevicesContext(ctx, addresses, req.Password); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": strings.ReplaceAll(err.Error(), req.Password, "[redacted]")})
 		return
 	}
@@ -133,12 +154,12 @@ func (wm *WebMaster) handleAndroidConnect(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
 		return
 	}
-	address, err := req.address(5555)
+	addresses, err := req.addresses(5555)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := scrcpy.ConnectDevice(address); err != nil {
+	if err := scrcpy.ConnectDevicesContext(c.Request.Context(), addresses); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}

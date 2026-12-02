@@ -44,10 +44,8 @@ func TestFindAndroidDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []DiscoveredService{
-		{DeviceID: "phone", IP: "192.0.2.2", Port: 44123, Service: "connect"},
-		{DeviceID: "phone", IP: "fe80::1%4", Port: 44123, Service: "connect"},
-		{DeviceID: "phone", IP: "192.0.2.2", Port: 37123, Service: "pairing"},
-		{DeviceID: "phone", IP: "fe80::1%4", Port: 37123, Service: "pairing"},
+		{DeviceID: "phone", IP: "192.0.2.2", IPv6: "fe80::1%4", Addresses: []string{"192.0.2.2", "fe80::1%4"}, Port: 44123, Service: "connect"},
+		{DeviceID: "phone", IP: "192.0.2.2", IPv6: "fe80::1%4", Addresses: []string{"192.0.2.2", "fe80::1%4"}, Port: 37123, Service: "pairing"},
 	}
 	if !reflect.DeepEqual(devices, want) {
 		t.Fatalf("devices = %+v, want %+v", devices, want)
@@ -56,6 +54,73 @@ func TestFindAndroidDevices(t *testing.T) {
 	expected := []string{"_adb-tls-connect._tcp", "_adb-tls-pairing._tcp", "_adb._tcp"}
 	if !reflect.DeepEqual(services, expected) {
 		t.Fatalf("services = %v, want %v", services, expected)
+	}
+}
+
+func TestDiscoveryMergesOnlyRelatedAddresses(t *testing.T) {
+	query := func(_ context.Context, service string, _ time.Duration) ([]utils.MDNSEntry, error) {
+		if service != "_adb-tls-connect._tcp" {
+			return nil, nil
+		}
+		name := "phone." + service + ".local."
+		return []utils.MDNSEntry{
+			{Name: name, Port: 5555, Addresses: []string{"192.0.2.1"}},
+			{Name: name, Port: 5555, Addresses: []string{"192.0.2.1", "fe80::1%4", "2001:db8::1"}},
+			{Name: name, Port: 5555, Addresses: []string{"2001:db8::2"}},
+			{Name: name, Port: 5556, Addresses: []string{"192.0.2.1", "fe80::2%4"}},
+		}, nil
+	}
+	list := func(context.Context) ([]adbDevice, error) {
+		return []adbDevice{{serial: "[fe80::1%4]:5555", state: "device"}}, nil
+	}
+	devices, err := findAndroidDevices(context.Background(), query, list, time.Millisecond)
+	if err != nil || len(devices) != 3 {
+		t.Fatalf("devices = %+v, error %v", devices, err)
+	}
+	var grouped *DiscoveredService
+	for i := range devices {
+		if devices[i].Port == 5555 && devices[i].IP == "192.0.2.1" {
+			grouped = &devices[i]
+		}
+	}
+	if grouped == nil || !grouped.Connected || !reflect.DeepEqual(grouped.Addresses, []string{"192.0.2.1", "2001:db8::1", "fe80::1%4"}) {
+		t.Fatalf("grouped service = %+v", grouped)
+	}
+}
+
+func TestDiscoveryKeepsConflictingAddressSetsSeparate(t *testing.T) {
+	query := func(_ context.Context, service string, _ time.Duration) ([]utils.MDNSEntry, error) {
+		if service != "_adb-tls-pairing._tcp" {
+			return nil, nil
+		}
+		name := "phone." + service + ".local."
+		return []utils.MDNSEntry{
+			{Name: name, Port: 5555, Addresses: []string{"192.0.2.1", "fe80::1%4"}},
+			{Name: name, Port: 5555, Addresses: []string{"192.0.2.1", "fe80::2%4"}},
+		}, nil
+	}
+	devices, err := findAndroidDevices(context.Background(), query, noADBDevices, time.Millisecond)
+	if err != nil || len(devices) != 2 || len(devices[0].Addresses) != 2 || len(devices[1].Addresses) != 2 {
+		t.Fatalf("conflicting discovery = %+v, error %v", devices, err)
+	}
+}
+
+func TestAddressRetriesRespectDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	var attempts int
+	err := tryAndroidAddresses(ctx, []string{"one", "two", "three", "four"}, func(ctx context.Context, address string) error {
+		attempts++
+		if address == "one" {
+			deadline, ok := ctx.Deadline()
+			if !ok || time.Until(deadline) > 1100*time.Millisecond {
+				t.Fatalf("first attempt did not reserve time for fallbacks")
+			}
+		}
+		return errors.New("connection refused")
+	}, isADBTransportFailure)
+	if err == nil || attempts != 4 {
+		t.Fatalf("attempts = %d, error = %v", attempts, err)
 	}
 }
 
@@ -94,8 +159,7 @@ func TestDiscoveredService(t *testing.T) {
 	}
 	got := discoveredServices(entry, service, "pairing")
 	want := []DiscoveredService{
-		{DeviceID: "My.Phone", IP: "192.0.2.2", Port: 37123, Service: "pairing"},
-		{DeviceID: "My.Phone", IP: "2001:db8::1", Port: 37123, Service: "pairing"},
+		{DeviceID: "My.Phone", IP: "192.0.2.2", IPv6: "2001:db8::1", Addresses: []string{"192.0.2.2", "2001:db8::1"}, Port: 37123, Service: "pairing"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected pairing services: %+v", got)
@@ -178,15 +242,14 @@ delta._adb-tls-connect._tcp.local. device
 		t.Fatal(err)
 	}
 	want := []DiscoveredService{
-		{DeviceID: "beta", IP: "192.0.2.1", Port: 5556, Service: "connect"},
-		{DeviceID: "delta", IP: "192.0.2.6", Port: 5555, Service: "connect"},
-		{DeviceID: "offline", IP: "192.0.2.3", Port: 5555, Service: "connect"},
-		{DeviceID: "unauthorized", IP: "192.0.2.5", Port: 5555, Service: "connect"},
-		{DeviceID: "alpha", IP: "192.0.2.1", Port: 5555, Service: "connect", Connected: true},
-		{DeviceID: "delta", IP: "192.0.2.4", Port: 3210, Service: "connect", Connected: true},
-		{DeviceID: "delta", IP: "fe80::1%4", Port: 3210, Service: "connect", Connected: true},
-		{DeviceID: "gamma", IP: "2001:db8::1", Port: 5555, Service: "connect", Connected: true},
-		{DeviceID: "alpha", IP: "192.0.2.1", Port: 5555, Service: "pairing"},
+		{DeviceID: "beta", IP: "192.0.2.1", Addresses: []string{"192.0.2.1"}, Port: 5556, Service: "connect"},
+		{DeviceID: "delta", IP: "192.0.2.6", Addresses: []string{"192.0.2.6"}, Port: 5555, Service: "connect"},
+		{DeviceID: "offline", IP: "192.0.2.3", Addresses: []string{"192.0.2.3"}, Port: 5555, Service: "connect"},
+		{DeviceID: "unauthorized", IP: "192.0.2.5", Addresses: []string{"192.0.2.5"}, Port: 5555, Service: "connect"},
+		{DeviceID: "alpha", IP: "192.0.2.1", Addresses: []string{"192.0.2.1"}, Port: 5555, Service: "connect", Connected: true},
+		{DeviceID: "delta", IP: "192.0.2.4", IPv6: "fe80::1%4", Addresses: []string{"192.0.2.4", "fe80::1%4"}, Port: 3210, Service: "connect", Connected: true},
+		{DeviceID: "gamma", IP: "2001:db8::1", IPv6: "2001:db8::1", Addresses: []string{"2001:db8::1"}, Port: 5555, Service: "connect", Connected: true},
+		{DeviceID: "alpha", IP: "192.0.2.1", Addresses: []string{"192.0.2.1"}, Port: 5555, Service: "pairing"},
 	}
 	if !reflect.DeepEqual(devices, want) {
 		t.Fatalf("devices = %+v, want %+v", devices, want)

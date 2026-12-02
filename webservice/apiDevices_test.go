@@ -115,6 +115,79 @@ func TestGameStreamStatusCancellation(t *testing.T) {
 	}
 }
 
+func TestRegisterDualStackGameStreamPreservesIdentity(t *testing.T) {
+	database, err := db.InitDB(filepath.Join(t.TempDir(), "devices.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	previous := consts.DB
+	consts.DB = database
+	defer func() { consts.DB = previous }()
+	wm := &WebMaster{}
+	v6 := db.DeviceInfo{DeviceUUID: "v6", DeviceType: consts.DEVICE_TYPE_GAMESTREAM, DeviceID: "host", DeviceDisplayName: "custom", DeviceIP: "fe80::1%4", DevicePort: 47989}
+	if err := wm.registerDevice(v6); err != nil {
+		t.Fatal(err)
+	}
+	both := db.DeviceInfo{DeviceType: consts.DEVICE_TYPE_GAMESTREAM, DeviceID: "host", DeviceIP: "192.0.2.1", DeviceIPv6: "fe80::1%4", DevicePort: 47989}
+	if err := wm.registerDevice(both); err != nil {
+		t.Fatal(err)
+	}
+	records, err := db.QueryAllDevices(database)
+	if err != nil || len(records) != 1 || records[0].DeviceUUID != "v6" || records[0].DeviceDisplayName != "custom" ||
+		records[0].DeviceIP != both.DeviceIP || records[0].DeviceIPv6 != both.DeviceIPv6 || records[0].DevicePreferredIP != both.DeviceIPv6 {
+		t.Fatalf("merged record = %+v, error %v", records, err)
+	}
+}
+
+func TestRegisterDualStackKeepsExistingDuplicates(t *testing.T) {
+	database, err := db.InitDB(filepath.Join(t.TempDir(), "devices.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	previous := consts.DB
+	consts.DB = database
+	defer func() { consts.DB = previous }()
+	for _, record := range []db.DeviceInfo{
+		{DeviceUUID: "v4", DeviceType: consts.DEVICE_TYPE_GAMESTREAM, DeviceID: "host", DeviceDisplayName: "four", DeviceIP: "192.0.2.1", DevicePort: 47989},
+		{DeviceUUID: "v6", DeviceType: consts.DEVICE_TYPE_GAMESTREAM, DeviceID: "host", DeviceDisplayName: "six", DeviceIPv6: "2001:db8::1", DevicePort: 47989},
+	} {
+		if err := db.InsertDevice(database, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	both := db.DeviceInfo{DeviceType: consts.DEVICE_TYPE_GAMESTREAM, DeviceID: "host", DeviceIP: "192.0.2.1", DeviceIPv6: "2001:db8::1", DevicePort: 47989}
+	if err := (&WebMaster{}).registerDevice(both); err != nil {
+		t.Fatal(err)
+	}
+	records, err := db.QueryAllDevices(database)
+	if err != nil || len(records) != 2 || records[0].DeviceUUID != "v4" || records[0].DeviceIPv6 != "" ||
+		records[1].DeviceUUID != "v6" || records[1].DeviceIP != "" {
+		t.Fatalf("existing records = %+v, error %v", records, err)
+	}
+}
+
+func TestGameStreamStatusTriesBothAddresses(t *testing.T) {
+	listener, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		t.Skipf("IPv6 unavailable: %v", err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`<root status_code="200"/>`))
+	}))
+	server.Listener.Close()
+	server.Listener = listener
+	server.Start()
+	defer server.Close()
+	devices := []deviceView{{DeviceInfo: db.DeviceInfo{
+		DeviceType: consts.DEVICE_TYPE_GAMESTREAM, DeviceIP: "127.0.0.1",
+		DeviceIPv6: "::1", DevicePort: listener.Addr().(*net.TCPAddr).Port,
+	}}}
+	if err := updateGameStreamStatuses(context.Background(), devices); err != nil || devices[0].DeviceAvailability != "online" {
+		t.Fatalf("dual-stack status = %+v, error %v", devices, err)
+	}
+}
 func TestDeviceViewsKeepRuntimeStatesSeparate(t *testing.T) {
 	records := []db.DeviceInfo{
 		{DeviceType: consts.DEVICE_TYPE_ANDROID, DeviceID: "authorized"},

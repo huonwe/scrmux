@@ -30,16 +30,24 @@ func updateGameStreamStatuses(ctx context.Context, devices []deviceView) error {
 		go func(device *deviceView) {
 			defer wg.Done()
 			defer func() { <-limit }()
-			if err := gamestream.CheckHostOnline(ctx, device.DeviceIP, device.DevicePort); err != nil {
-				log.Printf("[device-list] GameStream host %s:%d status check failed: %v", device.DeviceIP, device.DevicePort, err)
+			device.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
+			if device.DeviceIP == "" && device.DeviceIPv6 == "" {
+				device.DeviceAvailability = DEVICE_AVAILABILITY_UNKNOWN
+			}
+			for _, ip := range []string{device.DeviceIP, device.DeviceIPv6} {
+				if ip == "" {
+					continue
+				}
+				err := gamestream.CheckHostOnline(ctx, ip, device.DevicePort)
+				if err == nil {
+					device.DeviceAvailability = DEVICE_AVAILABILITY_ONLINE
+					return
+				}
+				log.Printf("[device-list] GameStream host %s:%d status check failed: %v", ip, device.DevicePort, err)
 				var networkError *net.OpError
-				if errors.As(err, &networkError) || errors.Is(err, context.DeadlineExceeded) {
-					device.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
-				} else {
+				if !errors.As(err, &networkError) && !errors.Is(err, context.DeadlineExceeded) {
 					device.DeviceAvailability = DEVICE_AVAILABILITY_UNKNOWN
 				}
-			} else {
-				device.DeviceAvailability = DEVICE_AVAILABILITY_ONLINE
 			}
 		}(&devices[i])
 	}
@@ -53,7 +61,7 @@ func (wm *WebMaster) handleGameStreamDiscover(c *gin.Context) {
 		c.JSON(500, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(200, gin.H{"devices": devices})
+	c.JSON(200, gin.H{"devices": gamestream.GroupDiscoveredDevices(devices)})
 }
 
 func (wm *WebMaster) handleGameStreamPair(c *gin.Context) {

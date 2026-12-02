@@ -166,6 +166,60 @@ test('pairing dialog shows only pairing services and connects from the separate 
     assert.equal(connectModal.closed, true);
 });
 
+test('dual-stack discovery passes both addresses to connect and selected pairing only', async () => {
+    const addresses = ['192.0.2.1', 'fe80::1%4'];
+    const found = services.map((device) => ({ ...device, device_addresses: addresses }));
+    const ctx = await setup((url) => Promise.resolve(response(url.endsWith('/discover') ? { devices: found }
+        : { status: url.endsWith('/connect') ? 'connected' : 'paired' })));
+    ctx.openAndroidPairModal();
+    await ctx.flush();
+    const pairModal = ctx.dialogs[0];
+    const pairList = pairModal.query('#androidDiscoveredList');
+    assert.equal(pairList.children.length, 1);
+    assert.match(pairList.children[0].html, /\[fe80::1%4\]:37123/);
+    pairList.children[0].click();
+    pairModal.query('#dynamicPairCode').value = '000123';
+    pairModal.query('#dynamicPairSubmitBtn').click();
+    await ctx.flush();
+    assert.deepEqual(JSON.parse(ctx.requests[1].options.body), {
+        device_ip: '192.0.2.1', device_port: 37123, code: '000123', device_addresses: addresses,
+    });
+    pairList.children[0].click();
+    pairModal.query('#dynamicPairIP').value = '192.0.2.9';
+    pairModal.query('#dynamicPairCode').value = '000123';
+    pairModal.query('#dynamicPairSubmitBtn').click();
+    await ctx.flush();
+    assert.deepEqual(JSON.parse(ctx.requests[2].options.body), {
+        device_ip: '192.0.2.9', device_port: 37123, code: '000123',
+    });
+    pairModal.close();
+    ctx.openConnectDeviceModal();
+    await ctx.flush();
+    const connectList = ctx.dialogs[1].query('#androidConnectDiscoveredList');
+    assert.equal(connectList.children.length, 1);
+    connectList.children[0].click();
+    await ctx.flush();
+    assert.deepEqual(JSON.parse(ctx.requests[4].options.body), {
+        device_ip: '192.0.2.1', device_port: 44123, device_addresses: addresses,
+    });
+});
+
+test('dual-stack QR pairing passes both addresses', async () => {
+    const addresses = ['192.0.2.1', '2001:db8::1'];
+    const found = [{ device_id: qr.service, device_ip: addresses[0], device_addresses: addresses, device_port: 37123, device_service: 'pairing' }];
+    const ctx = await setup((url) => Promise.resolve(response(url.endsWith('/qr') ? qr
+        : url.endsWith('/qr/pair') ? { status: 'paired' } : { devices: found })));
+    ctx.openAndroidPairModal();
+    await ctx.flush();
+    ctx.dialogs[0].query('#androidQrPairDetails').toggle();
+    await ctx.flush();
+    const request = ctx.requests.find((item) => item.url.endsWith('/qr/pair'));
+    assert.deepEqual(JSON.parse(request.options.body), {
+        device_ip: addresses[0], device_port: 37123, password: qr.password, device_addresses: addresses,
+    });
+    ctx.dialogs[0].close();
+});
+
 test('connection-only discovery instructs pairing instead of presenting it as paired', async () => {
     let devices = [services[1]];
     const ctx = await setup((url) => Promise.resolve(response(url.endsWith('/qr') ? qr : { devices })));

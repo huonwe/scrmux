@@ -93,6 +93,24 @@ async function setup(device = { device_id: 'Host', device_ip: '192.0.2.1', devic
     return { openGameStreamPairModal, dialogs, toasts, requests, resolvePair, flush };
 }
 
+test('shows both discovered addresses and pairs the selected address', async () => {
+    const ctx = await setup({
+        device_id: 'Host', device_ip: 'fe80::1%4', device_port: 47989,
+        device_addresses: ['192.0.2.1', 'fe80::1%4'], device_has_pairing_credentials: true,
+    });
+    ctx.openGameStreamPairModal();
+    await ctx.flush();
+    const modal = ctx.dialogs[0];
+    const item = modal.query('#gsDiscoveredList').children[0];
+    assert.match(item.html, /192\.0\.2\.1:47989/);
+    assert.match(item.html, /\[fe80::1%4\]:47989/);
+    item.click();
+    assert.equal(JSON.parse(ctx.requests[1].options.body).device_ip, 'fe80::1%4');
+    assert.equal(modal.query('#gsSelectedDeviceAddr').textContent, '[fe80::1%4]:47989');
+    ctx.resolvePair({ ok: true, json: async () => ({ status: 'paired' }) });
+    await ctx.flush();
+});
+
 test('manually pairs a scoped IPv6 address after discovery fails and restores the pending request', async () => {
     const ctx = await setup(undefined, { ok: false, json: async () => ({ error: 'discovery unavailable' }) });
     let paired = 0;
