@@ -59,10 +59,11 @@ async function renderLoop(initialFrame) {
             const frameGeneration = resetGeneration;
             try {
                 await websr.render(currentFrame);
-                if (frameGeneration === resetGeneration) renderedFrames++;
+                const rendered = frameGeneration === resetGeneration;
+                if (rendered) renderedFrames++;
 
                 // 首次渲染、从关闭状态恢复后首帧、或分辨率变化时通知主线程
-                if (frameGeneration === resetGeneration &&
+                if (rendered &&
                     (forceNotifyDone || outputCanvas.width !== lastOutWidth || outputCanvas.height !== lastOutHeight)) {
                     forceNotifyDone = false;
                     lastOutWidth = outputCanvas.width;
