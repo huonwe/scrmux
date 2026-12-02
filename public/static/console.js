@@ -28,6 +28,7 @@ import {
 import {
     openGameStreamPairModal,
 } from './console-modules/gamestream-pair-ui.js';
+import { openAccountSettings } from './console-modules/account-ui.js';
 
 const STREAMING_POLL_INTERVAL_MS = 3000;
 
@@ -591,6 +592,7 @@ function renderDeviceGrid() {
 // --- Toolbar & Global Event Bindings ---
 
 function bindToolbarEvents() {
+    document.getElementById('accountSettingsBtn')?.addEventListener('click', openAccountSettings);
     document.querySelectorAll('.lang-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
             const lang = btn.dataset.lang;

@@ -70,7 +70,7 @@ func (wm *WebMaster) handleUnlock(c *gin.Context) {
 		return
 	}
 
-	token, err := wm.GenerateToken()
+	token, err := wm.GenerateTokenForPIN()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Token Generation Failed"})
 		return

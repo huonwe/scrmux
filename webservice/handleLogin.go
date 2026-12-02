@@ -1,9 +1,11 @@
 package webservice
 
 import (
-	"log"
+	"errors"
 	"net/http"
 	"strings"
+
+	"scrmux/auth"
 
 	"github.com/gin-gonic/gin"
 )
@@ -18,8 +20,8 @@ func (wm *WebMaster) handleLoginUI(c *gin.Context) {
 		c.Redirect(http.StatusFound, "/setup")
 		return
 	}
-	log.Println("PIN: ", wm.pin, "ClientIP: ", c.ClientIP())
-	if wm.pin != "" && wm.isTrustedIP(c.ClientIP()) {
+	// log.Println("PIN: ", wm.pin, "ClientIP: ", c.ClientIP())
+	if wm.pin != "" && wm.isTrustedIP(c.ClientIP()) && c.Query("account") != "1" {
 		c.Redirect(http.StatusFound, "/unlock")
 		return
 	}
@@ -47,9 +49,15 @@ func (wm *WebMaster) handleLogin(c *gin.Context) {
 		return
 	}
 
+	wm.authMu.Lock()
 	token, err := wm.authService.Login(req.Username, req.Password)
+	wm.authMu.Unlock()
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "用户名或密码错误"})
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "用户名或密码错误"})
+		} else {
+			accountError(c, err)
+		}
 		return
 	}
 

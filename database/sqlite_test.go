@@ -6,6 +6,48 @@ import (
 	"testing"
 )
 
+func TestExistingUsersReceiveStableSecuritySettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	legacy, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacy.Exec(`CREATE TABLE users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
+		password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'viewer',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	); INSERT INTO users (username, password_hash, role) VALUES ('admin', 'existing-hash', 'admin')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var original []byte
+	for range 2 {
+		database, err := InitDB(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var handle []byte
+		var enabled bool
+		var hash string
+		if err := database.QueryRow(`SELECT s.user_handle, s.password_enabled, u.password_hash
+			FROM user_security s JOIN users u ON u.id = s.user_id WHERE u.username = 'admin'`).Scan(&handle, &enabled, &hash); err != nil {
+			t.Fatal(err)
+		}
+		if !enabled || hash != "existing-hash" || len(handle) != 32 {
+			t.Fatalf("unexpected migrated settings: enabled=%v hash=%q handle length=%d", enabled, hash, len(handle))
+		}
+		if original != nil && string(handle) != string(original) {
+			t.Fatal("user handle changed on reinitialization")
+		}
+		original = handle
+		if err := database.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestMigrateDevicesPreservesIdentity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	legacy, err := sql.Open("sqlite", path)

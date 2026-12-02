@@ -17,7 +17,6 @@ func InitDB(dbPath string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1) // SQLite 写操作单连接最稳妥
 
-	// 自动建表（以后要加 WebAuthn，直接在这里追加一张表即可）
 	schema := `
 	CREATE TABLE IF NOT EXISTS users (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -32,6 +31,33 @@ func InitDB(dbPath string) (*sql.DB, error) {
 		expires_at DATETIME NOT NULL,
 		is_revoked BOOLEAN DEFAULT 0,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE TABLE IF NOT EXISTS user_security (
+		user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		user_handle BLOB NOT NULL UNIQUE,
+		password_enabled BOOLEAN NOT NULL DEFAULT 1
+	);
+	INSERT OR IGNORE INTO user_security (user_id, user_handle)
+		SELECT id, randomblob(32) FROM users;
+	CREATE TABLE IF NOT EXISTS auth_token_versions (
+		user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		version INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE IF NOT EXISTS passkeys (
+		id BLOB PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		rp_id TEXT NOT NULL,
+		name TEXT NOT NULL,
+		credential BLOB NOT NULL,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE TABLE IF NOT EXISTS webauthn_sessions (
+		id TEXT PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		kind TEXT NOT NULL,
+		origin TEXT NOT NULL,
+		data BLOB NOT NULL,
+		expires_at INTEGER NOT NULL
 	);`
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()

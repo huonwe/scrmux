@@ -1,58 +1,41 @@
 package webservice
 
 import (
-	"fmt"
+	"errors"
+	"log"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
+	"scrmux/auth"
+	"scrmux/consts"
+
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type CustomClaims struct {
-	Role        string `json:"role"`
-	LoginMethod string `json:"login_method,omitempty"`
-	Username    string `json:"username,omitempty"`
-	jwt.RegisteredClaims
-}
+type CustomClaims = auth.Claims
 
-func (wm *WebMaster) GenerateToken() (string, error) {
+func (wm *WebMaster) GenerateTokenForPIN() (string, error) {
 	// 设置 Token 有效期
-	expirationTime := time.Now().Add(2 * time.Hour)
+	expirationTime := time.Now().Add(8 * time.Hour)
 
 	claims := &CustomClaims{
 		Role:        "admin",
 		Username:    "PIN",
 		LoginMethod: "pin",
-		RegisteredClaims: jwt.RegisteredClaims{
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			ExpiresAt: jwt.NewNumericDate(expirationTime),
-			Issuer:    "scrmux",
-		},
+		// RegisteredClaims: jwt.RegisteredClaims{
+		IssuedAt:  jwt.NewNumericDate(time.Now()),
+		ExpiresAt: jwt.NewNumericDate(expirationTime),
+		Issuer:    "scrmux",
+		// },
 	}
 
 	// 使用 HS256 算法进行签名
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	tokenString, err := token.SignedString(wm.jwtSecret)
 	return tokenString, err
-}
-
-func (wm *WebMaster) parseToken(tokenString string) (*CustomClaims, error) {
-	claims := &CustomClaims{}
-	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-		if token.Method != jwt.SigningMethodHS256 {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-		}
-		return wm.jwtSecret, nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer("scrmux"))
-
-	if err != nil || !token.Valid {
-		return nil, fmt.Errorf("invalid token: %v", err)
-	}
-
-	return claims, nil
 }
 
 // ---------------------------------------------------------
@@ -79,7 +62,13 @@ func (wm *WebMaster) HybridAuthMiddleware() gin.HandlerFunc {
 		}
 
 		// 3. 都没有，或者验证失败
-		if tokenString == "" || !wm.validateToken(tokenString) {
+		claims, err := auth.ParseToken(consts.DB, wm.jwtSecret, tokenString)
+		if err != nil && !errors.Is(err, auth.ErrInvalidToken) {
+			log.Printf("token validation failed: %v", err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication check failed"})
+			return
+		}
+		if err != nil || claims.Role != "admin" {
 			accept := c.GetHeader("Accept")
 			if strings.Contains(accept, "text/html") {
 				if wm.pin != "" && wm.isTrustedIP(c.ClientIP()) {
@@ -92,13 +81,7 @@ func (wm *WebMaster) HybridAuthMiddleware() gin.HandlerFunc {
 			}
 			return
 		}
-		claims, err := wm.parseToken(tokenString)
-		if err != nil {
-			// 未授权处理
-			return
-		}
-
-		c.Set("userid", claims.ID)
+		c.Set("userid", claims.RegisteredClaims.ID)
 		c.Set("username", claims.Username)
 		c.Set("role", claims.Role)
 		c.Set("login_method", claims.LoginMethod)
@@ -106,22 +89,6 @@ func (wm *WebMaster) HybridAuthMiddleware() gin.HandlerFunc {
 		c.Next()
 	}
 }
-func (wm *WebMaster) validateToken(tokenString string) bool {
-	claims := &CustomClaims{}
-	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-		if token.Method != jwt.SigningMethodHS256 {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-		}
-		return wm.jwtSecret, nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer("scrmux"))
-
-	if err != nil || !token.Valid {
-		return false
-	}
-
-	return claims.Role == "admin"
-}
-
 func (wm *WebMaster) isPublicAuthPath(path string) bool {
 	switch path {
 	case "/unlock", "/api/unlock", "/login", "/api/login", "/setup", "/api/setup":

@@ -2,17 +2,23 @@ package auth
 
 import (
 	"errors"
+	"log"
+	"net/http"
+
+	"scrmux/consts"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
-
-var errUnauthorized = errors.New("Unauthorized")
 
 // RequireAdmin 保护鼠标键盘控制、生成分享链接等高危接口
 func (s *Service) RequireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, err := s.parseRoleFromCookie(c)
+		if err != nil && !errors.Is(err, ErrInvalidToken) {
+			log.Printf("token validation failed: %v", err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication check failed"})
+			return
+		}
 		if err != nil || role != "admin" {
 			c.AbortWithStatusJSON(403, gin.H{"error": "Need admin privileges"})
 			return
@@ -27,6 +33,11 @@ func (s *Service) RequireAdmin() gin.HandlerFunc {
 func (s *Service) RequireViewer() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, err := s.parseRoleFromCookie(c)
+		if err != nil && !errors.Is(err, ErrInvalidToken) {
+			log.Printf("token validation failed: %v", err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication check failed"})
+			return
+		}
 		if err != nil || (role != "admin" && role != "viewer") {
 			c.AbortWithStatusJSON(401, gin.H{"error": "Unauthorized to access the stream"})
 			return
@@ -40,29 +51,14 @@ func (s *Service) RequireViewer() gin.HandlerFunc {
 func (s *Service) parseRoleFromCookie(c *gin.Context) (string, error) {
 	// 管理员使用 auth_token Cookie 中的 JWT
 	if tokenString, err := c.Cookie("auth_token"); err == nil && tokenString != "" {
-		claims := &jwtClaims{}
-
-		token, err := jwt.ParseWithClaims(
-			tokenString,
-			claims,
-			func(token *jwt.Token) (any, error) {
-				if token.Method != jwt.SigningMethodHS256 {
-					return nil, errUnauthorized
-				}
-				return s.jwtSecret, nil
-			},
-			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
-			jwt.WithIssuer("scrmux"),
-		)
-		if err == nil && token.Valid {
-			if claims.Role == "admin" || claims.Role == "viewer" {
-				return claims.Role, nil
-			}
-			return "", errUnauthorized
+		claims, err := ParseToken(consts.DB, s.jwtSecret, tokenString)
+		if err != nil {
+			return "", err
 		}
+		return claims.Role, nil
 	}
 
-	return "", errUnauthorized
+	return "", ErrInvalidToken
 	// 目前暂未实现分享连接，所以这里直接返回未授权
 
 	// 分享链接使用 share_token Cookie；viewer 需经过数据库校验

@@ -2,17 +2,23 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"embed"
+	"encoding/base64"
 	"flag"
+	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"scrmux/auth"
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/webservice"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/gin-gonic/gin"
@@ -28,14 +34,29 @@ func main() {
 	var TLS bool
 	var DOMAIN string
 	var LISTEN string
+	var resetUsername string
 	// var PORT int
 	flag.StringVar(&DATA_DIR, "D", getEnvString("DATA_DIR", "./data"), "directory to store data")
 	envTLS, envTLSSet := getEnvBool("TLS")
 	flag.BoolVar(&TLS, "tls", envTLS, "enable TLS")
 	flag.StringVar(&DOMAIN, "domain", getEnvString("DOMAIN", ""), "Domain name for the server")
 	flag.StringVar(&LISTEN, "listen", getEnvString("LISTEN", ""), "IP address to bind the server to")
+	flag.StringVar(&resetUsername, "reset-password", "", "reset a user's password and exit")
 	// flag.IntVar(&PORT, "port", getEnvInt("PORT", 0), "server port")
 	flag.Parse()
+
+	resetRequested := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "reset-password" {
+			resetRequested = true
+		}
+	})
+	if resetRequested {
+		if err := resetPassword(DATA_DIR, resetUsername, os.Stdout); err != nil {
+			log.Fatalf("Password reset failed: %v", err)
+		}
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -96,6 +117,38 @@ func main() {
 	webMaster.Close()
 	_ = consts.DB.Close()
 
+}
+
+func resetPassword(dataDir, username string, output io.Writer) error {
+	if strings.TrimSpace(username) == "" {
+		return fmt.Errorf("username must not be empty")
+	}
+	dbPath := filepath.Join(dataDir, "scrmux.db")
+	info, err := os.Stat(dbPath)
+	if err != nil {
+		return fmt.Errorf("access database: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("database path is not a regular file")
+	}
+	database, err := db.InitDB(dbPath)
+	if err != nil {
+		return fmt.Errorf("initialize database: %w", err)
+	}
+	defer database.Close()
+
+	random := make([]byte, 24)
+	if _, err := rand.Read(random); err != nil {
+		return fmt.Errorf("generate password: %w", err)
+	}
+	password := base64.RawURLEncoding.EncodeToString(random)
+	if err := auth.ResetPassword(database, username, password); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(output, "New password for %q: %s\n", username, password); err != nil {
+		return fmt.Errorf("write new password: %w", err)
+	}
+	return nil
 }
 
 func getEnvBool(key string) (val bool, ok bool) {

@@ -1,3 +1,5 @@
+import { loginWithPasskey, passkeysAvailable } from './passkeys.js';
+
 document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('login-form');
   const usernameInput = document.getElementById('username');
@@ -7,6 +9,34 @@ document.addEventListener('DOMContentLoaded', () => {
   const submitBtn = document.getElementById('submit-btn');
   const btnText = submitBtn.querySelector('.btn-text');
   const spinner = submitBtn.querySelector('.spinner');
+  const passkeyBtn = document.getElementById('passkey-btn');
+  if (!passkeysAvailable()) {
+    passkeyBtn.disabled = true;
+    document.getElementById('passkey-unavailable').classList.remove('hidden');
+  }
+
+  function redirectAfterLogin() {
+    const redirect = new URLSearchParams(window.location.search).get('redirect');
+    window.location.href = (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) ? redirect : '/';
+  }
+
+  passkeyBtn.addEventListener('click', async () => {
+    hideAlert();
+    const username = usernameInput.value.trim();
+    if (!username) {
+      showAlert('Please enter username');
+      usernameInput.focus();
+      return;
+    }
+    passkeyBtn.disabled = true;
+    try {
+      await loginWithPasskey(username);
+      redirectAfterLogin();
+    } catch (err) {
+      showAlert(err.message);
+      passkeyBtn.disabled = false;
+    }
+  });
 
   function showAlert(message, type = 'error') {
     alertBox.textContent = message;
@@ -75,13 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showAlert('Login successful, redirecting to the console...', 'success');
 
       // 支持登录后跳回原访问路径（仅限同源相对路径，防止开放重定向漏洞）
-      const params = new URLSearchParams(window.location.search);
-      const redirect = params.get('redirect');
-      const targetUrl = (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) ? redirect : '/';
-
-      setTimeout(() => {
-        window.location.href = targetUrl;
-      }, 400);
+      setTimeout(redirectAfterLogin, 400);
     } catch (err) {
       showAlert(err.message);
       passwordInput.value = '';

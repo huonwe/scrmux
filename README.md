@@ -119,6 +119,14 @@ To pair a GameStream host, select **GameStream Pair** in the console and click t
 
 HDMI Source (for RK3588): Any standard HDMI output device (PC, console, camera, etc.) connected to the board's HDMI-in port.
 
+### Account and passkeys
+
+Use the account icon in the console to add or delete passkeys, change the password, and enable or disable password login. Passkeys require a browser-trusted HTTPS domain and a WebAuthn-compatible browser, and are bound to the domain where they were created. Enter the administrator username before selecting passkey login.
+
+Register a passkey for the current domain before disabling password login. The last passkey cannot be deleted while password login is disabled. Changing or disabling the password does not revoke existing sessions or disable trusted-IP PIN login. Preserve the SQLite database and your usable passkeys; before changing domains, enable password login so you can sign in and add a passkey on the new domain.
+
+If you forget the password, run `./scrmux -D ./data --reset-password <username>`. This resets the specified user's password, enables password login, revokes their existing account tokens, prints a random password once, and exits without starting the service. Protect the terminal output. PIN tokens are not associated with individual users and are not revoked; existing streaming connections are not immediately disconnected.
+
 ## 🚀 Usage
 
 ### Option 1: Use Pre-built Binary

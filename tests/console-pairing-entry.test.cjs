@@ -47,6 +47,7 @@ test('Android group and empty state open the correct dialogs', async () => {
         './console-modules/device-config-ui.js': 'export const openDeviceConfigModal = () => {}, openRemoteConfigModal = () => {}, getDeviceConfigEntry = () => ({}), setDeviceIgnored = () => {}, getMergedDeviceStreamConfig = () => {}, fetchDriverSchema = () => {};',
         './console-modules/android-device-ui.js': 'export const openAndroidPairModal = globalThis.__consoleEntryTest.android, openConnectDeviceModal = globalThis.__consoleEntryTest.connect;',
         './console-modules/gamestream-pair-ui.js': 'export const openGameStreamPairModal = globalThis.__consoleEntryTest.gamestream;',
+        './console-modules/account-ui.js': 'export const openAccountSettings = () => {};',
     };
     let source = fs.readFileSync(path.join(root, 'static/console.js'), 'utf8');
     for (const [modulePath, contents] of Object.entries(modules)) {
@@ -108,6 +109,7 @@ test('device removal confirms, posts the UUID, and preserves the card on failure
         './console-modules/device-config-ui.js': 'export const openDeviceConfigModal = () => {}, openRemoteConfigModal = () => {}, getDeviceConfigEntry = () => ({}), setDeviceIgnored = () => {}, getMergedDeviceStreamConfig = () => ({ universal: {}, driver: {} }), fetchDriverSchema = () => {};',
         './console-modules/android-device-ui.js': 'export const openAndroidPairModal = () => {}, openConnectDeviceModal = () => {};',
         './console-modules/gamestream-pair-ui.js': 'export const openGameStreamPairModal = () => {};',
+        './console-modules/account-ui.js': 'export const openAccountSettings = () => {};',
     };
     let source = fs.readFileSync(path.join(__dirname, '../public/static/console.js'), 'utf8');
     for (const [modulePath, contents] of Object.entries(modules)) {
