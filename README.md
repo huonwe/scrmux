@@ -210,24 +210,6 @@ Addresses advertised by the same Android mDNS service are shown together. Pairin
 
 ---
 
-## 📖 Documentation
-
-* [For Developers](doc/dev)
-
----
-
-## ❓ FAQ
-
-**Q: Crash: `MediaCodec 0x80001001 Exception` on custom Android devices?**
-
-* This is usually due to the H.264 High Profile (`profile=8`).
-* **Fix**: Set `profile=1` in `video_codec_options`.
-
-## Known Issues
-- Server runs on Windows system can't discover Game Stream devices correctly.
-
----
-
 ## 🤝 Acknowledgements
 
 This project builds upon and integrates several open-source projects, models, and runtimes:
