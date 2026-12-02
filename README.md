@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/AI-Real--time%20Super%20Resolution%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
 </p>
 
-Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **Super Resolution (Anime4K models)** and **LLM Translation**.
+Stream **Android**, **Sunshine / Wolf**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **Super Resolution (Anime4K models)** and **LLM Translation**, and more.
 
 > [!NOTE]
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
