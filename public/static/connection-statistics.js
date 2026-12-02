@@ -1,7 +1,7 @@
 import { addControlButton, getCanvasContainer } from './screen.js';
 import { CurrentVideoResolution, GetControlWebSocket, GetCurrentProtocol, GetSessionConfigValue, GetStreamWorker } from './connection.js';
 import { GetPeerConnection } from './connection-webrtc.js';
-import { CurrentSROutputResolution } from './connection-superresolution.js';
+import { CurrentSRFps, CurrentSROutputResolution, RequestSRStatistics, SetSRStatisticsEnabled } from './connection-superresolution.js';
 import { getSetting } from './global-settings.js';
 
 const protocol = GetCurrentProtocol();
@@ -90,6 +90,7 @@ function renderWebSocket(stats) {
         `Configured codec: ${codec}`,
         `Video payload: ${format(bitrate, ' Mbps')}`,
         `Decoded FPS: ${format(fps, '')}`,
+        `SR FPS: ${format(CurrentSRFps(), '')}`,
         `Control RTT: ${format(controlRtt, ' ms')}`,
         `Decode queue: ${format(stats.decodeQueueSize, '', 0)}`,
         `Skipped (queue / keyframe wait): ${stats.queueDrops} / ${stats.waitingDrops}`,
@@ -116,6 +117,7 @@ function renderWebRTC(report) {
         `Codec: ${codec?.mimeType || '—'}`,
         `Video payload: ${format(bitrate, ' Mbps')}`,
         `Decoded FPS: ${format(fps, '')}`,
+        `SR FPS: ${format(CurrentSRFps(), '')}`,
         `RTT: ${format(Number.isFinite(pair?.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null, ' ms')}`,
         `RTP loss: ${format(loss, '%')}`,
         `RTP jitter: ${format(Number.isFinite(video?.jitter) ? video.jitter * 1000 : null, ' ms')}`,
@@ -123,6 +125,7 @@ function renderWebRTC(report) {
 }
 
 async function sampleWebRTC(sampleGeneration) {
+    RequestSRStatistics();
     try {
         const pc = GetPeerConnection();
         if (!pc) throw new Error('WebRTC connection is not available');
@@ -165,6 +168,7 @@ button.addEventListener('click', () => {
     previous = null;
     pendingPing = null;
     controlRtt = null;
+    SetSRStatisticsEnabled(enabled);
     clearTimeout(timer);
     clearInterval(timer);
     panel.hidden = !enabled;
@@ -176,6 +180,7 @@ button.addEventListener('click', () => {
             panel.textContent = 'WebSocket statistics: collecting…';
             const request = () => {
                 pingControlSocket();
+                RequestSRStatistics();
                 worker.postMessage({ type: 'get-statistics', generation });
             };
             request();

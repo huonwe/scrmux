@@ -19,6 +19,8 @@ async function setup(protocol, getStats) {
     };
     let now = 0;
     let srResolution = null;
+    let srFps = null;
+    const srRequests = [];
     const worker = {
         addEventListener: (type, callback) => { listeners[type] = callback; },
         postMessage: message => messages.push(message),
@@ -38,6 +40,9 @@ async function setup(protocol, getStats) {
         getCanvasContainer: () => ({ appendChild: () => {} }),
         CurrentVideoResolution: () => ({ width: 1920, height: 1080 }),
         CurrentSROutputResolution: () => srResolution,
+        CurrentSRFps: () => srFps,
+        RequestSRStatistics: () => srRequests.push('request'),
+        SetSRStatisticsEnabled: enabled => srRequests.push(enabled),
         GetControlWebSocket: () => socket,
         GetCurrentProtocol: () => protocol,
         GetSessionConfigValue: () => 'h264',
@@ -52,13 +57,14 @@ async function setup(protocol, getStats) {
         WebSocket: { OPEN: 1 },
     };
     const code = source('connection-statistics.js').replace(/^import .*;\n/gm, '');
-    const globals = `const { addControlButton, getCanvasContainer, CurrentVideoResolution, CurrentSROutputResolution, GetControlWebSocket,
+    const globals = `const { addControlButton, getCanvasContainer, CurrentVideoResolution, CurrentSROutputResolution, CurrentSRFps, RequestSRStatistics, SetSRStatisticsEnabled, GetControlWebSocket,
         GetCurrentProtocol, GetSessionConfigValue, GetStreamWorker, GetPeerConnection, getSetting,
         setTimeout, setInterval, clearTimeout, clearInterval, performance, WebSocket } = globalThis.__statisticsTest;\n`;
     await import(`data:text/javascript;base64,${Buffer.from(globals + code + `\n// ${Math.random()}`).toString('base64')}`);
     return {
-        button, panel, messages, timers, socket,
+        button, panel, messages, timers, socket, srRequests,
         setSROutput(value) { srResolution = value; },
+        setSRFps(value) { srFps = value; },
         setNow(value) { now = value; },
         pong(data) { socketListeners.message({ data }); },
         fireTimer() {
@@ -80,18 +86,22 @@ test('WebSocket overlay samples rates and ignores stale responses after toggling
     const generation = ctx.messages[1].generation;
     ctx.message({ type: 'statistics', generation, timestamp: 1000, videoBytes: 1000, frames: 10, queueDrops: 0, waitingDrops: 0, decodeQueueSize: 1 });
     assert.match(ctx.panel.textContent, /Decoded FPS: —/);
+    assert.match(ctx.panel.textContent, /SR FPS: —/);
     assert.match(ctx.panel.textContent, /Source: 1920 × 1080\nSR output: —/);
     ctx.setSROutput({ width: 3840, height: 2160 });
+    ctx.setSRFps(24);
     ctx.fireTimer();
     ctx.message({ type: 'statistics', generation, timestamp: 3000, videoBytes: 501000, frames: 70, queueDrops: 2, waitingDrops: 1, decodeQueueSize: 4 });
     assert.match(ctx.panel.textContent, /Video payload: 2\.0 Mbps/);
     assert.match(ctx.panel.textContent, /Decoded FPS: 30\.0/);
+    assert.match(ctx.panel.textContent, /SR FPS: 24\.0/);
     assert.match(ctx.panel.textContent, /Source: 1920 × 1080\nSR output: 3840 × 2160/);
     assert.match(ctx.panel.textContent, /Skipped \(queue \/ keyframe wait\): 2 \/ 1/);
     ctx.button.click();
     assert.equal(ctx.panel.hidden, true);
     assert.equal(ctx.timers.size, 0);
     assert.equal(ctx.messages.at(-1).enabled, false);
+    assert.deepEqual(ctx.srRequests, [true, 'request', 'request', false]);
     ctx.button.click();
     const text = ctx.panel.textContent;
     ctx.message({ type: 'statistics', generation, timestamp: 4000 });
@@ -148,9 +158,11 @@ test('WebRTC overlay uses selected candidate and counter deltas, with unavailabl
     ]);
     current = report(1000, 1000, 10, 2, 100);
     ctx.setSROutput({ width: 2560, height: 1440 });
+    ctx.setSRFps(22);
     ctx.button.click();
     await tick();
     assert.match(ctx.panel.textContent, /RTT: 25\.0 ms/);
+    assert.match(ctx.panel.textContent, /SR FPS: 22\.0/);
     assert.match(ctx.panel.textContent, /Source: 1920 × 1080\nSR output: 2560 × 1440/);
     assert.match(ctx.panel.textContent, /RTP loss: —/);
     current = report(3000, 501000, 70, 4, 198);
@@ -162,11 +174,13 @@ test('WebRTC overlay uses selected candidate and counter deltas, with unavailabl
     assert.match(ctx.panel.textContent, /RTP jitter: 3\.0 ms/);
     current = new Map();
     ctx.setSROutput(null);
+    ctx.setSRFps(null);
     ctx.fireTimer();
     await tick();
     assert.match(ctx.panel.textContent, /RTT: —/);
     assert.match(ctx.panel.textContent, /Decoded FPS: —/);
     assert.match(ctx.panel.textContent, /SR output: —/);
+    assert.match(ctx.panel.textContent, /SR FPS: —/);
     ctx.button.click();
 });
 

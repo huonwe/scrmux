@@ -11,6 +11,8 @@ let pendingFrame = null;
 let lastOutWidth = 0;
 let lastOutHeight = 0;
 let forceNotifyDone = true; // 首次启动及每次重置后，首帧渲染完成必定通知主线程
+let renderedFrames = 0;
+let resetGeneration = 0;
 
 function bindSourcePort(port) {
     if (sourcePort) {
@@ -54,11 +56,14 @@ async function renderLoop(initialFrame) {
 
     try {
         while (currentFrame) {
+            const frameGeneration = resetGeneration;
             try {
                 await websr.render(currentFrame);
+                if (frameGeneration === resetGeneration) renderedFrames++;
 
                 // 首次渲染、从关闭状态恢复后首帧、或分辨率变化时通知主线程
-                if (forceNotifyDone || outputCanvas.width !== lastOutWidth || outputCanvas.height !== lastOutHeight) {
+                if (frameGeneration === resetGeneration &&
+                    (forceNotifyDone || outputCanvas.width !== lastOutWidth || outputCanvas.height !== lastOutHeight)) {
                     forceNotifyDone = false;
                     lastOutWidth = outputCanvas.width;
                     lastOutHeight = outputCanvas.height;
@@ -103,8 +108,19 @@ self.onmessage = async (event) => {
 
     // 主线程关闭超分时调用：清理残留帧，并重置首帧通知标志
     if (type === 'reset') {
+        resetGeneration++;
         clearPendingFrame();
         forceNotifyDone = true;
+        return;
+    }
+
+    if (type === 'get-statistics') {
+        self.postMessage({
+            type: 'statistics',
+            generation: event.data.generation,
+            frames: renderedFrames,
+            timestamp: performance.now()
+        });
         return;
     }
 

@@ -9,9 +9,34 @@ let isEnabled = false;
 let isShowingOutput = false;
 let fadeTimer = null;
 let outputResolution = null;
+let statisticsEnabled = false;
+let statisticsGeneration = 0;
+let previousStatistics = null;
+let outputFps = null;
 
 export function CurrentSROutputResolution() {
     return outputResolution;
+}
+
+export function CurrentSRFps() {
+    return outputResolution ? outputFps : null;
+}
+
+function resetStatistics() {
+    statisticsGeneration++;
+    previousStatistics = null;
+    outputFps = null;
+}
+
+export function SetSRStatisticsEnabled(enabled) {
+    statisticsEnabled = enabled;
+    resetStatistics();
+}
+
+export function RequestSRStatistics() {
+    if (statisticsEnabled && isEnabled && isShowingOutput && websrWorker) {
+        websrWorker.postMessage({ type: 'get-statistics', generation: statisticsGeneration });
+    }
 }
 
 function getActiveStreamWorker() {
@@ -105,6 +130,7 @@ function showSrLayer() {
 function show2dLayer() {
     isShowingOutput = false;
     outputResolution = null;
+    resetStatistics();
     clearTimeout(fadeTimer);
 
     const canvas2d = getRemoteCanvas();
@@ -185,6 +211,12 @@ async function enableUpscaling(button) {
                 outputResolution = { width, height };
                 // 真正拿到超分首帧后才切换画布，杜绝黑屏
                 showSrLayer();
+            } else if (type === 'statistics' && statisticsEnabled && event.data.generation === statisticsGeneration && isShowingOutput) {
+                const { frames, timestamp } = event.data;
+                if (previousStatistics && timestamp > previousStatistics.timestamp && frames >= previousStatistics.frames) {
+                    outputFps = (frames - previousStatistics.frames) * 1000 / (timestamp - previousStatistics.timestamp);
+                }
+                previousStatistics = { frames, timestamp };
             } else if (type === 'error') {
                 const err = new Error(message || 'Unknown WebSR worker error');
                 if (!isReady) onReadyReject?.(err);
@@ -259,6 +291,7 @@ export function SyncWebSRWithStreamWorker(newStreamWorker) {
     if (isEnabled) {
         isShowingOutput = false;
         outputResolution = null;
+        resetStatistics();
         websrWorker.postMessage({ type: 'reset' });
         newStreamWorker.postMessage({ type: 'toggle-sr', enabled: true });
     }
