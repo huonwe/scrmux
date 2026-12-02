@@ -8,6 +8,11 @@ let isReady = false;
 let isEnabled = false;
 let isShowingOutput = false;
 let fadeTimer = null;
+let outputResolution = null;
+
+export function CurrentSROutputResolution() {
+    return outputResolution;
+}
 
 function getActiveStreamWorker() {
     return (typeof GetStreamWorker === 'function' ? GetStreamWorker() : null);
@@ -99,6 +104,7 @@ function showSrLayer() {
 
 function show2dLayer() {
     isShowingOutput = false;
+    outputResolution = null;
     clearTimeout(fadeTimer);
 
     const canvas2d = getRemoteCanvas();
@@ -176,6 +182,7 @@ async function enableUpscaling(button) {
                     handleFatalError(new Error('WebSR 输出画布为空'));
                     return;
                 }
+                outputResolution = { width, height };
                 // 真正拿到超分首帧后才切换画布，杜绝黑屏
                 showSrLayer();
             } else if (type === 'error') {
@@ -251,6 +258,7 @@ export function SyncWebSRWithStreamWorker(newStreamWorker) {
     bindChannelToStreamWorker(newStreamWorker, false);
     if (isEnabled) {
         isShowingOutput = false;
+        outputResolution = null;
         websrWorker.postMessage({ type: 'reset' });
         newStreamWorker.postMessage({ type: 'toggle-sr', enabled: true });
     }

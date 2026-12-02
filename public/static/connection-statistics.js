@@ -1,6 +1,7 @@
 import { addControlButton, getCanvasContainer } from './screen.js';
 import { CurrentVideoResolution, GetControlWebSocket, GetCurrentProtocol, GetSessionConfigValue, GetStreamWorker } from './connection.js';
 import { GetPeerConnection } from './connection-webrtc.js';
+import { CurrentSROutputResolution } from './connection-superresolution.js';
 import { getSetting } from './global-settings.js';
 
 const protocol = GetCurrentProtocol();
@@ -63,8 +64,7 @@ function format(value, unit, digits = 1) {
     return Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : '—';
 }
 
-function resolution() {
-    const size = CurrentVideoResolution();
+function resolution(size) {
     return size?.width && size?.height ? `${size.width} × ${size.height}` : '—';
 }
 
@@ -85,7 +85,8 @@ function renderWebSocket(stats) {
     const codec = GetSessionConfigValue('video_codec') || getSetting('video_codec') || '—';
     panel.textContent = [
         'WebSocket / WebCodecs',
-        `Resolution: ${resolution()}`,
+        `Source: ${resolution(CurrentVideoResolution())}`,
+        `SR output: ${resolution(CurrentSROutputResolution())}`,
         `Configured codec: ${codec}`,
         `Video payload: ${format(bitrate, ' Mbps')}`,
         `Decoded FPS: ${format(fps, '')}`,
@@ -110,7 +111,8 @@ function renderWebRTC(report) {
     previous = video || null;
     panel.textContent = [
         'WebRTC',
-        `Resolution: ${resolution()}`,
+        `Source: ${resolution(CurrentVideoResolution())}`,
+        `SR output: ${resolution(CurrentSROutputResolution())}`,
         `Codec: ${codec?.mimeType || '—'}`,
         `Video payload: ${format(bitrate, ' Mbps')}`,
         `Decoded FPS: ${format(fps, '')}`,
