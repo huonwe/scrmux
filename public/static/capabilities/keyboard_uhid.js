@@ -141,8 +141,8 @@ addControlButton('uhidKeyboardToggleBtn', 'UHID Keyboard',
 
 // 事件监听
 document.addEventListener('keydown', (event) => {
-    console.log("Key down event:", event.code);
-    console.log("UHID Keyboard enabled:", UHIDKeyboardEnabled());
+    // console.log("Key down event:", event.code);
+    // console.log("UHID Keyboard enabled:", UHIDKeyboardEnabled());
     if (!UHIDKeyboardEnabled()) return;
 
     // 阻止默认行为 (拦截所有按键，包括 F1-F12)
