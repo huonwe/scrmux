@@ -230,10 +230,6 @@ Addresses advertised by the same Android mDNS service are shown together. Pairin
 
 ## 🤝 Acknowledgements
 
-* Huge thanks to [@Enterpr1se0](https://github.com/Enterpr1se0) and [@rogniceguy-max](https://github.com/rogniceguy-max) for fixing connection bugs!
-
-* Huge thanks to [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) for fixing agent unused sdriver resource release!
-
 This project builds upon and integrates several open-source projects, models, and runtimes:
 
 - **[scrcpy](https://github.com/Genymobile/scrcpy)** — Pre-built `scrcpy-server` binary used for Android screen capture and device control.
