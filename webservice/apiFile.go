@@ -1,6 +1,7 @@
 package webservice
 
 import (
+	"io"
 	"log"
 	"path/filepath"
 	"scrmux/utils"
@@ -15,37 +16,43 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 	sessionID := ctx.Query("session_id")
 
 	if !exists || sessionID == "" {
-		ctx.JSON(400, gin.H{"error": "Missing userid or session_id"})
+		abortWithError(ctx, 403, "Forbidden")
 		return
 	}
 
 	binding, ok := wm.Nexus.GetRemoteBindingBySessionID(sessionID)
 	if !ok {
-		ctx.JSON(404, gin.H{"error": "Session not found"})
+		abortWithError(ctx, 404, "Session not found")
 		return
 	}
 
 	log.Printf("MasterUserID: %v, CurrentUserID: %v", binding.GetMasterSession().UserID, userid)
 
 	if binding.GetMasterSession().UserID != userid.(string) {
-		ctx.JSON(403, gin.H{"error": "Forbidden"})
+		abortWithError(ctx, 403, "Forbidden")
 		return
 	}
 	filename := ctx.Query("filename")
 	if filename == "" {
-		ctx.JSON(400, gin.H{"error": "Missing filename"})
+		abortWithError(ctx, 400, "Missing filename")
+		return
+	}
+	check := ctx.Query("check")
+	if check == "1" {
+		ctx.JSON(200, gin.H{"msg": "OK"})
 		return
 	}
 	size := ctx.Request.ContentLength
 	if size <= 0 {
-		ctx.JSON(400, gin.H{"error": "Invalid Content-Length"})
+		abortWithError(ctx, 400, "Invalid Content-Length")
 		return
 	}
+
 	if strings.HasSuffix(strings.ToLower(filename), ".apk") {
 		// c.Request.Body 直接作为 io.Reader，全程不进内存、不写临时文件
 		if err := utils.InstallAPKStream(ctx.Request.Body, size); err != nil {
 			log.Printf("install apk failed: %v", err)
-			ctx.JSON(500, gin.H{"error": err.Error()})
+			abortWithError(ctx, 500, err.Error())
 			return
 		}
 		ctx.JSON(200, gin.H{"msg": "Installed"})
@@ -55,10 +62,16 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 		path := filepath.Join("/sdcard/Download", filename)
 		if err := utils.PushFileStream(ctx.Request.Body, size, path); err != nil {
 			log.Printf("push file failed: %v", err)
-			ctx.JSON(500, gin.H{"error": err.Error()})
+			abortWithError(ctx, 500, err.Error())
 			return
 		}
 		ctx.JSON(200, gin.H{"msg": "Pushed"})
 	}
 
+}
+
+func abortWithError(ctx *gin.Context, code int, msg string) {
+	// 排空最多 10MB 的请求体，避免浏览器因连接被提前重置而卡在 Pending 状态
+	_, _ = io.Copy(io.Discard, io.LimitReader(ctx.Request.Body, 10<<20))
+	ctx.JSON(code, gin.H{"error": msg})
 }

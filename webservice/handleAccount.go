@@ -111,6 +111,16 @@ func requireSameOrigin(c *gin.Context) bool {
 	return true
 }
 
+func (wm *WebMaster) denyPINLogin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetString("login_method") == "pin" {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Account settings are unavailable with PIN login"})
+			return
+		}
+		c.Next()
+	}
+}
+
 func (wm *WebMaster) handleAccount(c *gin.Context) {
 	u, err := accountUserByName("")
 	if err != nil {
@@ -151,7 +161,8 @@ func (wm *WebMaster) handleAccountPassword(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Password string `json:"password"`
+		Password        string `json:"password"`
+		CurrentPassword string `json:"current_password"`
 	}
 	if c.ShouldBindJSON(&req) != nil || len(req.Password) < 8 || len(req.Password) > 72 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Password must be 8–72 bytes"})
@@ -165,6 +176,14 @@ func (wm *WebMaster) handleAccountPassword(c *gin.Context) {
 	wm.authMu.Lock()
 	defer wm.authMu.Unlock()
 	u, err := accountUserByName("")
+	if err == nil {
+		var current string
+		err = consts.DB.QueryRow("SELECT password_hash FROM users WHERE id = ?", u.id).Scan(&current)
+		if err == nil && bcrypt.CompareHashAndPassword([]byte(current), []byte(req.CurrentPassword)) != nil {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Current password is incorrect"})
+			return
+		}
+	}
 	if err == nil {
 		_, err = consts.DB.Exec("UPDATE users SET password_hash = ? WHERE id = ?", string(hash), u.id)
 	}

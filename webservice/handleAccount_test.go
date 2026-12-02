@@ -71,8 +71,15 @@ func TestAccountPasskeyAndPasswordFlow(t *testing.T) {
 	}
 	const origin = "https://example.test"
 	assertStatus(request("/api/account/password-enabled", gin.H{"enabled": false}, admin, origin), http.StatusConflict)
-	assertStatus(request("/api/account/password", gin.H{"password": "changed-password"}, admin, "https://evil.test"), http.StatusForbidden)
-	assertStatus(request("/api/account/password", gin.H{"password": "changed-password"}, admin, origin), http.StatusOK)
+	assertStatus(request("/api/account/password", gin.H{"password": "changed-password", "current_password": "old-password"}, admin, "https://evil.test"), http.StatusForbidden)
+	assertStatus(request("/api/account/password", gin.H{"password": "changed-password", "current_password": "wrong-password"}, admin, origin), http.StatusForbidden)
+	assertStatus(request("/api/account/password", gin.H{"password": "changed-password"}, admin, origin), http.StatusForbidden)
+	pinToken, err := wm.GenerateTokenForPIN()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertStatus(request("/api/account/password", gin.H{"password": "changed-password", "current_password": "old-password"}, &http.Cookie{Name: "auth_token", Value: pinToken}, origin), http.StatusForbidden)
+	assertStatus(request("/api/account/password", gin.H{"password": "changed-password", "current_password": "old-password"}, admin, origin), http.StatusOK)
 	if _, err := service.Login("admin", "old-password"); err == nil {
 		t.Fatal("old password still accepted")
 	}

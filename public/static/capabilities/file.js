@@ -60,13 +60,17 @@ function init() {
             ShowToast(i18n.t('file_session_not_ready'), 3000);
             return;
         }
+
         ShowToast(i18n.t('file_sending', { name: file.name }), 3000);
         try {
             const url = `/api/android/pushfile?session_id=${encodeURIComponent(sessionID)}&filename=${encodeURIComponent(file.name)}`;
             // 服务端依赖 Content-Length，直接以 File 作为 body 发送
             const res = await fetch(url, { method: 'POST', body: file });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+            if (!res.ok) {
+                ShowToast(i18n.t('file_send_failed', { name: file.name, msg: data.error || ('HTTP ' + res.status) }), 4000);
+                return; // 阻止继续执行成功提示
+            }
             ShowToast(`${file.name}: ${data.msg || i18n.t('file_done')}`, 3000);
         } catch (e) {
             console.error('[file] push failed:', e);
@@ -96,6 +100,14 @@ function init() {
         if (!e.dataTransfer || !e.dataTransfer.files.length) return;
         e.preventDefault();
         hideOverlay();
+        const sessionID = GetSessionID();
+        const checkquestUrl = `/api/android/pushfile?session_id=${encodeURIComponent(sessionID)}&filename=test&check=1`;
+        const checkRes = await fetch(checkquestUrl, { method: 'POST' });
+        if (!checkRes.ok) {
+            ShowToast(i18n.t('file_send_failed', { name: "CHECK PERMISSION", msg: 'Check failed' }), 4000);
+            return;
+        }
+
         for (const file of Array.from(e.dataTransfer.files)) {
             await pushFile(file);
         }

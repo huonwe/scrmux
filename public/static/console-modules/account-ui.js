@@ -26,6 +26,8 @@ export async function openAccountSettings() {
                 </label>
                 <p class="text-xs text-gray-400">${text('password_login_hint', 'Register a passkey before disabling password login.')}</p>
                 <form data-password-form class="space-y-3">
+                    <input data-current-password type="password" required autocomplete="current-password" class="md-input w-full px-3 py-2 rounded-xl text-sm"
+                        aria-label="${text('current_password', 'Current password')}" placeholder="${text('current_password', 'Current password')}">
                     <input data-new-password type="password" required autocomplete="new-password" class="md-input w-full px-3 py-2 rounded-xl text-sm"
                         aria-label="${text('new_password', 'New password')}" placeholder="${text('new_password', 'New password')}">
                     <input data-confirm-password type="password" required autocomplete="new-password" class="md-input w-full px-3 py-2 rounded-xl text-sm"
@@ -118,6 +120,7 @@ export async function openAccountSettings() {
         event.preventDefault();
         const password = modal.query('[data-new-password]');
         const confirm = modal.query('[data-confirm-password]');
+        const current = modal.query('[data-current-password]');
         if (password.value !== confirm.value) {
             showToast(t('password_mismatch', 'Passwords do not match'), 'error');
             return;
@@ -125,7 +128,8 @@ export async function openAccountSettings() {
         const button = event.currentTarget.querySelector('button');
         button.disabled = true;
         try {
-            await api('/api/account/password', { password: password.value });
+            await api('/api/account/password', { password: password.value, current_password: current.value });
+            current.value = '';
             password.value = '';
             confirm.value = '';
             showToast(t('account_saved', 'Account settings updated'));

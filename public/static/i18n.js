@@ -109,6 +109,7 @@ const translations = {
     passkey_delete_confirm: { en: "Delete passkey \"{name}\"?", cn: "确定删除密钥「{name}」？", jp: "パスキー「{name}」を削除しますか？" },
     password_login: { en: "Password login", cn: "密码登录", jp: "パスワードログイン" },
     password_login_hint: { en: "Register a passkey for this domain before disabling password login. Enable it before deleting the last passkey.", cn: "禁用密码登录前，请先为当前域名创建密钥。删除最后一个密钥前，请先启用密码登录。", jp: "パスワードログインを無効にする前に、このドメインのパスキーを登録してください。最後のパスキーを削除する前にパスワードログインを有効にしてください。" },
+    current_password: { en: "Current password", cn: "当前密码", jp: "現在のパスワード" },
     new_password: { en: "New password", cn: "新密码", jp: "新しいパスワード" },
     confirm_password: { en: "Confirm password", cn: "确认密码", jp: "パスワードの確認" },
     change_password: { en: "Change password", cn: "修改密码", jp: "パスワードを変更" },

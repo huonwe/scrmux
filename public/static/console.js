@@ -595,7 +595,12 @@ function renderDeviceGrid() {
 // --- Toolbar & Global Event Bindings ---
 
 function bindToolbarEvents() {
-    document.getElementById('accountSettingsBtn')?.addEventListener('click', openAccountSettings);
+    const accountBtn = document.getElementById('accountSettingsBtn');
+    accountBtn?.addEventListener('click', openAccountSettings);
+    // PIN 登录无权修改账户，隐藏入口（服务端同样会拒绝）
+    fetch('/api/auth/status').then(r => r.json()).then(s => {
+        if (s.login_method === 'pin') accountBtn?.classList.add('hidden');
+    }).catch(() => {});
     document.querySelectorAll('.lang-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
             const lang = btn.dataset.lang;
