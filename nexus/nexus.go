@@ -421,43 +421,7 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 				time.Sleep(100 * time.Millisecond)
 				continue
 			}
-			for {
-				if v.ShouldClose {
-					log.Printf("ViewSession %s should close, stopping", v.SessionID)
-					return
-				}
-				// Handle WebSocket messages
-				mtype, message, err := v.WSConn.ReadMessage()
-				// log.Printf("Reading WebSocket message of type %d", mtype)
-				if err != nil {
-					log.Printf("Error reading WebSocket message: %v", err)
-					n.CloseViewSession(v.SessionID)
-					return
-				}
-				// log.Printf("Received WebSocket message: %s", string(message))
-				switch mtype {
-				case websocket.TextMessage:
-					log.Printf("Text message received: %s", string(message))
-				case websocket.BinaryMessage:
-					if sdriver.EventType(message[0]) == WebsocketPingType {
-						if len(message) != 5 {
-							log.Printf("Invalid WebSocket ping length: %d", len(message))
-						}
-						select {
-						case v.cacheMsgCh <- websocketPongEvent(message):
-							return
-						default:
-							log.Printf("WebSocket pong queue is full")
-							return
-						}
-					}
-					err := v.controlEventHandler(message)
-					if err != nil {
-						log.Printf("Error handling binary WebSocket message: %v", err)
-					}
-				}
-			}
-
+			v.readWebSocketControlMessages(n)
 		}()
 	default:
 		return errors.New("Unsupported protocol: " + cfg.Protocol)
@@ -468,6 +432,25 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 	n.Unlock()
 
 	return nil
+}
+
+func (v *ViewSession) readWebSocketControlMessages(n *Nexus) {
+	for {
+		mtype, message, err := v.WSConn.ReadMessage()
+		if err != nil {
+			log.Printf("Error reading WebSocket message: %v", err)
+			n.CloseViewSession(v.SessionID)
+			return
+		}
+		switch mtype {
+		case websocket.TextMessage:
+			log.Printf("Text message received: %s", string(message))
+		case websocket.BinaryMessage:
+			if err := v.handleWebSocketControlMessage(message); err != nil {
+				log.Printf("Error handling binary WebSocket message: %v", err)
+			}
+		}
+	}
 }
 
 func (n *Nexus) setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error) {

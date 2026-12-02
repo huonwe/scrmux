@@ -60,15 +60,39 @@ type ViewSession struct {
 
 // WebSocket control ping/pong is 0x66 followed by a four-byte client sequence.
 const WebsocketPingType sdriver.EventType = 0x66
-const AndroidPushFileType sdriver.EventType = 0x67
+
+// const AndroidPushFileType sdriver.EventType = 0x67
 
 type websocketPongEvent []byte
 
 func (websocketPongEvent) Type() sdriver.EventType { return WebsocketPingType }
 
-type androidPushFileEvent []byte
+func (v *ViewSession) handleWebSocketControlMessage(message []byte) error {
+	if len(message) == 0 {
+		return fmt.Errorf("empty WebSocket control message")
+	}
+	if sdriver.EventType(message[0]) == WebsocketPingType {
+		if len(message) != 5 {
+			return fmt.Errorf("invalid WebSocket ping length: %d", len(message))
+		}
+		select {
+		case <-v.done:
+			return fmt.Errorf("WebSocket session is closed")
+		case v.cacheMsgCh <- websocketPongEvent(message):
+			return nil
+		default:
+			return fmt.Errorf("WebSocket pong queue is full")
+		}
+	}
+	if v.controlEventHandler == nil {
+		return fmt.Errorf("WebSocket control handler is not available")
+	}
+	return v.controlEventHandler(message)
+}
 
-func (androidPushFileEvent) Type() sdriver.EventType { return AndroidPushFileType }
+// type androidPushFileEvent []byte
+
+// func (androidPushFileEvent) Type() sdriver.EventType { return AndroidPushFileType }
 
 // func New
 
@@ -243,6 +267,10 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 	var msg []byte
 	eType := event.Type()
 	switch eType {
+
+	case WebsocketPingType:
+		msg = event.(websocketPongEvent)
+
 	case sdriver.EVENT_TYPE_RECEIVE_CLIPBOARD:
 		event := event.(sdriver.SampleEvent)
 		content := event.GetContent()
