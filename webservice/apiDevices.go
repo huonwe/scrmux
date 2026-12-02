@@ -254,6 +254,19 @@ func (wm *WebMaster) handleRemoveDevice(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "Missing device_uuid"})
 		return
 	}
+	// If a user wants to remove an Android device, he might also expect the device to be disconnected from ADB
+	// If it's Android device, run adb disconnect before deleting it from the database
+	device, err := db.QueryDeviceByUUID(consts.DB, deviceUUID)
+	if err != nil {
+		log.Printf("Failed to query device by UUID: %v", err)
+	}
+	if device.DeviceType == consts.DEVICE_TYPE_ANDROID {
+		// Run adb disconnect for the Android device
+		// (Assuming you have a function runAdbDisconnect that handles this)
+		if err := scrcpy.DisconnectDevice(device.DeviceID); err != nil {
+			log.Printf("Failed to disconnect Android device: %v", err)
+		}
+	}
 	wm.devicesDiscoveredMu.Lock()
 	defer wm.devicesDiscoveredMu.Unlock()
 	if err := db.DeleteDeviceByUUID(consts.DB, deviceUUID); err != nil {

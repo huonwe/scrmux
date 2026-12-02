@@ -84,6 +84,26 @@ func GetDevices() ([]AndroidDevice, error) {
 	return result, nil
 }
 
+func DisconnectDevice(address string) error {
+	return disconnectDeviceContext(context.Background(), address)
+}
+
+func disconnectDeviceContext(ctx context.Context, address string) error {
+	adbPath, err := utils.GetADBPath()
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, adbPath, "disconnect", address)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("adb disconnect: %w", ctx.Err())
+		}
+		return fmt.Errorf("adb disconnect failed: %w, output: %s", err, string(output))
+	}
+	return nil
+}
+
 // ConnectDevice connects to a device via TCP/IP
 func ConnectDevice(address string) error {
 	return connectDeviceContext(context.Background(), address)

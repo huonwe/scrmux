@@ -49,6 +49,13 @@ func DeleteDeviceByUUID(db *sql.DB, deviceUUID string) error {
 	return err
 }
 
+func QueryDeviceByUUID(db *sql.DB, deviceUUID string) (DeviceInfo, error) {
+	var device DeviceInfo
+	err := db.QueryRow("SELECT device_uuid, device_type, device_id, device_display_name, COALESCE(device_ip, ''), COALESCE(device_ipv6, ''), COALESCE(device_preferred_ip, ''), COALESCE(device_port, 0) FROM devices WHERE device_uuid = ?", deviceUUID).
+		Scan(&device.DeviceUUID, &device.DeviceType, &device.DeviceID, &device.DeviceDisplayName, &device.DeviceIP, &device.DeviceIPv6, &device.DevicePreferredIP, &device.DevicePort)
+	return device, err
+}
+
 func QueryAllDevices(db *sql.DB) ([]DeviceInfo, error) {
 	rows, err := db.Query("SELECT device_uuid, device_type, device_id, device_display_name, COALESCE(device_ip, ''), COALESCE(device_ipv6, ''), COALESCE(device_preferred_ip, ''), COALESCE(device_port, 0) FROM devices ORDER BY device_row_id")
 	if err != nil {
