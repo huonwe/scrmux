@@ -6,6 +6,10 @@ import { HandleBinaryData } from './connection-handle-msg.js';
 let peerConnection;
 let dataChannelOrdered, dataChannelUnordered;
 
+export function GetPeerConnection() {
+    return peerConnection;
+}
+
 export function SendDataChannelPacket(packet, ordered = true) {
     if (ordered) {
         if (dataChannelOrdered.readyState !== 'open') return;

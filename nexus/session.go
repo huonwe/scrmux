@@ -38,7 +38,8 @@ type ViewSession struct {
 	dataChannelUnordered *webrtc.DataChannel
 
 	// For WebSocket connections, to store the connection object
-	WSConn *websocket.Conn
+	WSConn       *websocket.Conn
+	wsWriteMutex sync.Mutex
 	// For Video and Audio transport over WebSocket
 	WSConnTransport *websocket.Conn
 
@@ -55,6 +56,33 @@ type ViewSession struct {
 
 	done      chan struct{}
 	closeOnce sync.Once
+}
+
+// WebSocket control ping/pong is 0x66 followed by a four-byte client sequence.
+const websocketPingType sdriver.EventType = 0x66
+
+type websocketPongEvent []byte
+
+func (websocketPongEvent) Type() sdriver.EventType { return websocketPingType }
+
+func (v *ViewSession) handleWebSocketControlMessage(message []byte) error {
+	if len(message) > 0 && sdriver.EventType(message[0]) == websocketPingType {
+		if len(message) != 5 {
+			return fmt.Errorf("invalid WebSocket ping length: %d", len(message))
+		}
+		select {
+		case <-v.done:
+			return fmt.Errorf("WebSocket session is closed")
+		case v.cacheMsgCh <- websocketPongEvent(message):
+			return nil
+		default:
+			return fmt.Errorf("WebSocket pong queue is full")
+		}
+	}
+	if v.controlEventHandler == nil {
+		return fmt.Errorf("WebSocket control handler is not available")
+	}
+	return v.controlEventHandler(message)
 }
 
 // func New
@@ -229,6 +257,8 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 	var msg []byte
 	eType := event.Type()
 	switch eType {
+	case websocketPingType:
+		msg = event.(websocketPongEvent)
 	case sdriver.EVENT_TYPE_RECEIVE_CLIPBOARD:
 		event := event.(sdriver.SampleEvent)
 		content := event.GetContent()
@@ -264,7 +294,10 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 	// log.Printf("[nexus] Handling message of type: %d", eType)
 	switch v.ConnectionConfig.Protocol {
 	case consts.PROTOCOL_TYPE_WEBSOCKET:
-		v.WSConn.WriteMessage(websocket.BinaryMessage, msg)
+		v.wsWriteMutex.Lock()
+		err := v.WSConn.WriteMessage(websocket.BinaryMessage, msg)
+		v.wsWriteMutex.Unlock()
+		return err
 	case consts.PROTOCOL_TYPE_WEBRTC:
 		if v.dataChannelUnordered != nil {
 			v.dataChannelUnordered.Send(msg)
@@ -278,7 +311,9 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 func (v *ViewSession) Close() {
 	v.closeOnce.Do(func() {
 		if v.WSConn != nil {
+			v.wsWriteMutex.Lock()
 			_ = v.WSConn.WriteJSON(map[string]string{"msg": "This view session is going to be closed", "status": "closing"})
+			v.wsWriteMutex.Unlock()
 		}
 		close(v.done) // 通知发送协程和 PushAVM 安全退出，不关闭 data channel
 		v.ShouldClose = true

@@ -34,6 +34,8 @@
 | **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（Xorg/Sway 支持 GPU 硬件加速） | 鼠标、键盘、触控（`uinput` / `seatd`） | 无头（Headless）虚拟桌面 |
 | **RK3588 (`rk3588-hdmirx`)** | 通过 RKMPP 硬件编码采集 HDMI-in | 仅观看 | 已在 OrangePi 5 Plus Armbian 厂商内核上测试通过 |
 
+串流页面的统计按钮可开关浮层，约每秒更新一次。浮层显示视频载荷码率和解码帧率（不是屏幕显示帧率）。WebRTC 在浏览器支持时还显示 RTT、RTP 丢包率及抖动；WebSocket 显示解码队列、开启浮层以来客户端跳过的包数，以及浏览器到 scrmux 控制连接的应用层 RTT（不是到远端设备的 RTT）。不可用的值显示为 `—`。
+
 ## 🛠️ 环境准备
 
 scrmux 采用三层架构：**浏览器（观看端）** ↔ **scrmux 服务端（中继/宿主机）** ↔ **目标设备（受控端）**。

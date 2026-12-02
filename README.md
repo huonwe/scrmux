@@ -58,6 +58,7 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 | **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | Headless virtual desktop |
 | **RK3588 (`rk3588-hdmirx`)** | HDMI-in via RKMPP hardware encoding | View-only | Tested on OrangePi 5 Plus Armbian vendor kernel |
 
+In the stream view, the statistics button toggles an overlay updated approximately once per second. It shows video payload bitrate and decoded FPS, not display FPS. WebRTC also shows RTT, RTP loss and jitter when the browser provides them; WebSocket shows its decoder queue, client-side skips since the overlay was enabled, and application-level RTT over the browser-to-scrmux control connection (not to the remote device). Unavailable values appear as `—`.
 
 ## 🛠️ Prerequisites
 

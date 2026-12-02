@@ -407,7 +407,7 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 				case websocket.TextMessage:
 					log.Printf("Text message received: %s", string(message))
 				case websocket.BinaryMessage:
-					err := v.controlEventHandler(message)
+					err := v.handleWebSocketControlMessage(message)
 					if err != nil {
 						log.Printf("Error handling binary WebSocket message: %v", err)
 					}

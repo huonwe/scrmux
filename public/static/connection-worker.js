@@ -26,9 +26,11 @@ let audioDecoder = null;
 let ws = null;
 let webrtcReader = null;
 let waitingForKeyFrame = true;
+let statistics = null;
 
 // 统一视频帧出口：WebRTC 和 WebSocket 解出来的 VideoFrame 全部汇合于此
 function emitFrame(frame) {
+  if (statistics) statistics.frames++;
   // 1. 分辨率变化通知主线程（保持不变）
   if (frame.displayWidth !== currentWidth || frame.displayHeight !== currentHeight) {
     currentWidth = frame.displayWidth;
@@ -201,16 +203,23 @@ async function startWebSocketMode(url, videoCodec, audioCodec = 'opus') {
 
     // --- 视频包分流 ---
     if (packet.kind === MEDIA_KIND_VIDEO) {
+      if (statistics) statistics.videoBytes += packet.payload.byteLength;
       if (!videoDecoder || videoDecoder.state !== 'configured') return;
 
       // 首帧必须是关键帧，否则丢弃直到等来下一个 IDR 帧
       if (waitingForKeyFrame) {
-        if (!packet.isKey) return;
+        if (!packet.isKey) {
+          if (statistics) statistics.waitingDrops++;
+          return;
+        }
         waitingForKeyFrame = false;
       }
 
       // 弱网防积压：队列超过 5 帧时丢弃非关键帧保证低延迟
-      if (videoDecoder.decodeQueueSize > 5 && !packet.isKey) return;
+      if (videoDecoder.decodeQueueSize > 5 && !packet.isKey) {
+        if (statistics) statistics.queueDrops++;
+        return;
+      }
 
       videoDecoder.decode(new EncodedVideoChunk({
         type: packet.isKey ? 'key' : 'delta',
@@ -313,6 +322,24 @@ self.onmessage = async (e) => {
       // 每次开启时重置计时器，确保下一帧立即触发首帧采样
       if (ocrEnabled) {
         lastOcrSampleTime = 0;
+      }
+      break;
+
+    case 'toggle-statistics':
+      statistics = msg.enabled
+        ? { frames: 0, videoBytes: 0, waitingDrops: 0, queueDrops: 0 }
+        : null;
+      break;
+
+    case 'get-statistics':
+      if (statistics) {
+        self.postMessage({
+          type: 'statistics',
+          generation: msg.generation,
+          timestamp: performance.now(),
+          ...statistics,
+          decodeQueueSize: videoDecoder?.state === 'configured' ? videoDecoder.decodeQueueSize : null
+        });
       }
       break;
 

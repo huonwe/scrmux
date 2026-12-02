@@ -11,7 +11,7 @@ const sessionConfig = Object.fromEntries(params.entries());
 
 document.title = sessionConfig.device_id || CONFIG.device_uuid;
 
-let streamWorker, webSRWorker;
+let streamWorker;
 let currentProtocol = sessionConfig.protocol_transport;
 let wsConnection;
 
@@ -20,6 +20,14 @@ let remoteCapabilities;
 
 export function GetStreamWorker() {
     return streamWorker;
+}
+
+export function GetCurrentProtocol() {
+    return currentProtocol;
+}
+
+export function GetControlWebSocket() {
+    return wsConnection;
 }
 
 export function RemoteCapabilities() {
@@ -99,6 +107,7 @@ export async function StartSession() {
         worker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
 
         worker.onmessage = (event) => {
+            if (event.data.type === 'statistics') return;
             if (event.data.type === 'audio') {
                 console.log("Audio frame shouldn't be here")
             } else {
@@ -115,6 +124,8 @@ export async function StartSession() {
 
 function handleNexusHandshake(event) {
     const event_data = event.data;
+    // Is ping message. Don't need to handle it
+    if (event_data instanceof ArrayBuffer && event_data.byteLength === 5 && new Uint8Array(event_data)[0] === 0x66) return;
     console.log("WebSocket message received:", event_data);
     if (typeof event_data === "string") {
         const data = JSON.parse(event_data);
@@ -158,6 +169,7 @@ function handleNexusHandshake(event) {
 async function updateUIBasedOnCapabilities(caps) {
     if (!caps) return;
 
+    await loadScript('/static/connection-statistics.js');
     await loadScript('/static/connection-superresolution.js');
     await loadScript('/static/connection-translate.js');
 
