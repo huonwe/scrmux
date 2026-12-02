@@ -66,6 +66,27 @@ func (n *Nexus) GetRemoteBindingBySessionID(sessionID string) (*remoteBinding, b
 	return b, exists
 }
 
+// AndroidFileDevice authorizes file operations against the current binding and session.
+func (n *Nexus) AndroidFileDevice(sessionID, userID string) (deviceID string, found, allowed bool) {
+	n.RLock()
+	defer n.RUnlock()
+	remoteUUID, ok := n.sessionToRemote[sessionID]
+	if !ok {
+		return "", false, false
+	}
+	b := n.bindings[remoteUUID]
+	if b == nil {
+		return "", false, false
+	}
+	session := b.viewers[sessionID]
+	master := b.viewers[b.masterSessionID]
+	if session == nil || master == nil || session.UserID != userID || master.UserID != userID ||
+		b.sdriver == nil || !b.sdriver.Capabilities().IsAndroid || !b.sdriver.Capabilities().CanControl {
+		return "", true, false
+	}
+	return b.RemoteConfig["device_id"], true, true
+}
+
 // 只有在 Nexus 关闭时，才会调用该方法关闭所有
 // 运行中单个用户关闭使用 CloseViewSession 方法
 func (n *Nexus) Close() error {

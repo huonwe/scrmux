@@ -201,7 +201,7 @@ async function updateUIBasedOnCapabilities(caps) {
                 await loadScript('/static/capabilities/scroll.js');
                 await loadScript('/static/capabilities/buttons_android.js');
                 await loadScript('/static/capabilities/backlight.js');
-                await loadScript('/static/capabilities/file.js');
+                await loadScript('/static/capabilities/files_android.js');
                 // Handle UHID
                 if (caps.can_uhid) {
                     try {

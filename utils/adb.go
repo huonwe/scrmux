@@ -2,6 +2,9 @@ package utils
 
 import (
 	"archive/zip"
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 )
 
@@ -134,13 +138,13 @@ func unzipADB(src string) error {
 }
 
 // 直接接收 io.Reader 和已知字节大小，内存占用恒定在几十 KB
-func InstallAPKStream(reader io.Reader, size int64) error {
+func InstallAPKStream(reader io.Reader, size int64, deviceID string) error {
 	adbPath, err := GetADBPath()
 	if err != nil {
 		return err
 	}
 
-	cmd := exec.Command(adbPath, "shell", "pm", "install", "-r", "-t", "-S", fmt.Sprintf("%d", size))
+	cmd := exec.Command(adbPath, "-s", deviceID, "shell", "pm", "install", "-r", "-t", "-S", fmt.Sprintf("%d", size))
 	cmd.Stdin = reader // 直接绑定网络流，不经 []byte 中转
 
 	out, err := cmd.CombinedOutput()
@@ -155,7 +159,7 @@ func InstallAPKStream(reader io.Reader, size int64) error {
 	return nil
 }
 
-func PushFileStream(reader io.Reader, size int64, remotePath string) error {
+func PushFileStream(reader io.Reader, size int64, remotePath string, deviceID string) error {
 	adbPath, err := GetADBPath()
 	if err != nil {
 		return err
@@ -163,7 +167,7 @@ func PushFileStream(reader io.Reader, size int64, remotePath string) error {
 
 	// 对路径做单引号转义，防止路径中包含空格或特殊字符
 	escapedPath := "'" + strings.ReplaceAll(remotePath, "'", `'\''`) + "'"
-	cmd := exec.Command(adbPath, "shell", fmt.Sprintf("cat > %s", escapedPath))
+	cmd := exec.Command(adbPath, "-s", deviceID, "shell", fmt.Sprintf("cat > %s", escapedPath))
 
 	cmd.Stdin = reader
 	out, err := cmd.CombinedOutput()
@@ -172,4 +176,83 @@ func PushFileStream(reader io.Reader, size int64, remotePath string) error {
 		return fmt.Errorf("adb 执行失败: %w, 输出: %s", err, outputStr)
 	}
 	return nil
+}
+
+type AndroidFile struct {
+	Name  string `json:"name"`
+	IsDir bool   `json:"is_dir"`
+}
+
+var ErrAndroidFileAccess = errors.New("Android path is inaccessible")
+
+func androidShellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+// Android's shell expands the directory entries and emits NUL-delimited names.
+func ListAndroidFiles(ctx context.Context, deviceID, dir string) ([]AndroidFile, error) {
+	adb, err := GetADBPath()
+	if err != nil {
+		return nil, err
+	}
+	script := `dir=` + androidShellQuote(dir) + `
+if [ ! -d "$dir" ] || [ ! -r "$dir" ] || [ ! -x "$dir" ]; then exit 13; fi
+for entry in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    if [ -d "$entry" ]; then kind=d; elif [ -f "$entry" ]; then kind=f; else continue; fi
+    printf '%s\0%s\0' "${entry##*/}" "$kind"
+done`
+	cmd := exec.CommandContext(ctx, adb, "-s", deviceID, "shell", "-T", script)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == 13 {
+			return nil, ErrAndroidFileAccess
+		}
+		return nil, fmt.Errorf("adb list files: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	files := make([]AndroidFile, 0)
+	if len(out) > 0 {
+		fields := bytes.Split(out, []byte{0})
+		if len(fields)%2 != 1 || len(fields[len(fields)-1]) != 0 {
+			return nil, errors.New("invalid adb directory listing")
+		}
+		for i := 0; i < len(fields)-1; i += 2 {
+			if len(fields[i]) == 0 || (string(fields[i+1]) != "d" && string(fields[i+1]) != "f") {
+				return nil, errors.New("invalid adb directory entry")
+			}
+			files = append(files, AndroidFile{Name: string(fields[i]), IsDir: string(fields[i+1]) == "d"})
+		}
+	}
+	sort.Slice(files, func(i, j int) bool {
+		if files[i].IsDir != files[j].IsDir {
+			return files[i].IsDir
+		}
+		return files[i].Name < files[j].Name
+	})
+	return files, nil
+}
+
+// OpenAndroidFile returns a running adb command so callers can stream its output.
+func OpenAndroidFile(ctx context.Context, deviceID, remotePath string) (*exec.Cmd, io.ReadCloser, *bytes.Buffer, error) {
+	adb, err := GetADBPath()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	script := `file=` + androidShellQuote(remotePath) + `
+if [ ! -f "$file" ] || [ ! -r "$file" ]; then exit 13; fi
+cat -- "$file"`
+	cmd := exec.CommandContext(ctx, adb, "-s", deviceID, "shell", "-T", script)
+	stderr := new(bytes.Buffer)
+	cmd.Stderr = stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, nil, nil, err
+	}
+	return cmd, out, stderr, nil
 }
