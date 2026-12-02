@@ -4,8 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"log"
+	"net"
 	"os"
 	"scrmux/consts"
+	"strconv"
 
 	"github.com/goccy/go-yaml"
 )
@@ -19,10 +21,10 @@ func GenerateJWTSecret() string {
 }
 
 type WebMasterConfig struct {
-	Domain      string `yaml:"domain"`
-	IP_Listen   string `yaml:"ip_listen"`
-	Port_Listen int    `yaml:"port_listen"`
-	TLS         bool   `yaml:"tls"`
+	Listen string `yaml:"listen"`
+
+	TLS    bool   `yaml:"tls"`
+	Domain string `yaml:"domain"`
 
 	JWTSecret  string   `yaml:"jwt_secret"`
 	TrustedIPs []string `yaml:"trusted_ips"`
@@ -37,13 +39,12 @@ type WebMasterConfig struct {
 // LoadConfig 首次创建配置时直接生成随机密钥并保存
 func LoadConfig(path string) (WebMasterConfig, error) {
 	defaultConfig := WebMasterConfig{
-		Domain:      "localhost",
-		IP_Listen:   "127.0.0.1",
-		Port_Listen: 8081,
-		JWTSecret:   "",
-		TrustedIPs:  []string{"127.0.0.1", "::1"},
-		PIN:         "000000",
-		MTU:         1400,
+		Domain:     "localhost",
+		Listen:     "127.0.0.1:8081",
+		JWTSecret:  "",
+		TrustedIPs: []string{"127.0.0.1", "::1"},
+		PIN:        "000000",
+		MTU:        1400,
 
 		UDP_RANGE_START: 51200,
 		UDP_RANGE_END:   51210,
@@ -71,6 +72,24 @@ func LoadConfig(path string) (WebMasterConfig, error) {
 	userConfig := defaultConfig
 	if err := yaml.Unmarshal(data, &userConfig); err != nil {
 		return defaultConfig, err
+	}
+
+	type deprecatedKeys struct {
+		ListenIP   string `yaml:"ip_listen"`
+		ListenPort int    `yaml:"port_listen"`
+	}
+
+	var depKeys deprecatedKeys
+	if err := yaml.Unmarshal(data, &depKeys); err == nil {
+		if depKeys.ListenIP != "" || depKeys.ListenPort != 0 {
+			userConfig.Listen = net.JoinHostPort(depKeys.ListenIP, strconv.Itoa(depKeys.ListenPort))
+			log.Printf("Deprecated keys: ip_listen=%s, port_listen=%d", depKeys.ListenIP, depKeys.ListenPort)
+			log.Println("Changed to listen=", userConfig.Listen)
+			err := SaveConfig(path, userConfig)
+			if err != nil {
+				log.Printf("Failed to immigrate config for deprecated keys: %v\n", err)
+			}
+		}
 	}
 
 	consts.UDP_RANGE_START = userConfig.UDP_RANGE_START

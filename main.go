@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"embed"
-	"encoding/base64"
 	"flag"
 	"io/fs"
 	"log"
@@ -29,14 +27,14 @@ func main() {
 	var DATA_DIR string
 	var TLS bool
 	var DOMAIN string
-	var IP string
-	var PORT int
+	var LISTEN string
+	// var PORT int
 	flag.StringVar(&DATA_DIR, "D", getEnvString("DATA_DIR", "./data"), "directory to store data")
 	envTLS, envTLSSet := getEnvBool("TLS")
 	flag.BoolVar(&TLS, "tls", envTLS, "enable TLS")
 	flag.StringVar(&DOMAIN, "domain", getEnvString("DOMAIN", ""), "Domain name for the server")
-	flag.StringVar(&IP, "ip", getEnvString("IP", ""), "IP address to bind the server to")
-	flag.IntVar(&PORT, "port", getEnvInt("PORT", 0), "server port")
+	flag.StringVar(&LISTEN, "listen", getEnvString("LISTEN", ""), "IP address to bind the server to")
+	// flag.IntVar(&PORT, "port", getEnvInt("PORT", 0), "server port")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -60,12 +58,10 @@ func main() {
 	}
 	consts.DB = MyDataBase
 
-	if IP != "" {
-		config.IP_Listen = IP
+	if LISTEN != "" {
+		config.Listen = LISTEN
 	}
-	if PORT > 0 {
-		config.Port_Listen = PORT
-	}
+
 	if DOMAIN != "" {
 		config.Domain = DOMAIN
 	}
@@ -86,10 +82,10 @@ func main() {
 
 	webMaster := webservice.New(config, pub)
 	log.Printf("Data directory: %s", DATA_DIR)
-	log.Printf("Listening on %s:%d", config.IP_Listen, config.Port_Listen)
+	log.Printf("Listening on %s", config.Listen)
 	log.Printf("TLS enabled: %v", config.TLS)
 	log.Printf("Trusted IPs: %v", config.TrustedIPs)
-	go webMaster.Serve(config.IP_Listen, config.Port_Listen, config.TLS, config.Domain)
+	go webMaster.Serve(config.Listen, config.TLS, config.Domain)
 
 	<-ctx.Done()
 	log.Println("Closing...")
@@ -119,12 +115,4 @@ func getEnvInt(key string, fallback int) int {
 		}
 	}
 	return fallback
-}
-
-func GenerateJWTSecret() string {
-	secret := make([]byte, 32)
-	if _, err := rand.Read(secret); err != nil {
-		log.Fatalf("Failed to generate JWT secret: %v", err)
-	}
-	return base64.StdEncoding.EncodeToString(secret)
 }

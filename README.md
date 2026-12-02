@@ -169,16 +169,14 @@ services:
     privileged: true
     environment:
       - TLS=true
-      - IP="0.0.0.0"
-      - PORT=8081
+      - LISTEN="0.0.0.0:8081"
 
 ```
 
 You might also change/add these options in `data/config.yml`:
-- `domain`: A string value. To be included in the TLS cert.
-- `ip_listen`: A string value. The server will listen on this IP address. Default to `127.0.0.1`.
-- `port_listen`: A int value. The server will listen on this port. Default to `8081`.
+- `listen`: A string value. The server will listen on this IP address. Default to `127.0.0.1:8081`.
 - `tls`: A boolean value. Whether to enable embedded TLS.
+- `domain`: A string value. To be included in the TLS cert.
 - `jwt_secret`: A string value.
 - `trusted_ips`: A list of strings. Access from these IPs can have PIN unlock.
 - `pin`: A string value. Must be 6 digits.
@@ -187,11 +185,7 @@ You might also change/add these options in `data/config.yml`:
 - `udp_range_end`: A int value.
 - `ice_servers`: A list of strings.
 
-> `ip_listen` will be `--ip` when give args or `IP` when use environment value.
-
-> `port_listen` will be `--port` when give args or `PORT` when use environment value.
-
-Arg value and enviroment value will overwrite the `config.yml` values.
+Arg value and enviroment value will override the `config.yml` values.
 
 #### Android Pairing
 

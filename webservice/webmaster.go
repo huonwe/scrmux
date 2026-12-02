@@ -2,11 +2,9 @@ package webservice
 
 import (
 	"crypto/tls"
-	"fmt"
 	"io/fs"
 	"log"
 	"mime"
-	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -125,7 +123,7 @@ func (wm *WebMaster) setRouter() {
 	wm.router = r
 }
 
-func (wm *WebMaster) Serve(ip string, port int, tls_on bool, tls_hostname string) {
+func (wm *WebMaster) Serve(listen string, tls_on bool, tls_hostname string) {
 	wm.setRouter()
 	if tls_on {
 		cert, err := loadOrGenerateCert(tls_hostname)
@@ -133,7 +131,7 @@ func (wm *WebMaster) Serve(ip string, port int, tls_on bool, tls_hostname string
 			log.Fatalf("Failed to generate or load TLS certificate: %v", err)
 		}
 		srv := &http.Server{
-			Addr:    net.JoinHostPort(ip, fmt.Sprintf("%d", port)),
+			Addr:    listen,
 			Handler: wm.router,
 			TLSConfig: &tls.Config{
 				Certificates: []tls.Certificate{cert},
@@ -145,8 +143,8 @@ func (wm *WebMaster) Serve(ip string, port int, tls_on bool, tls_hostname string
 		}
 		return
 	} else {
-		log.Printf("Starting server without TLS on %s:%d", ip, port)
-		err := http.ListenAndServe(net.JoinHostPort(ip, fmt.Sprintf("%d", port)), wm.router)
+		log.Printf("Starting server without TLS on %s", listen)
+		err := http.ListenAndServe(listen, wm.router)
 		if err != nil {
 			log.Fatalf("Failed to start server: %v", err)
 		}
