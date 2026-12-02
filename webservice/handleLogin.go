@@ -27,11 +27,6 @@ func (wm *WebMaster) handleLoginUI(c *gin.Context) {
 }
 
 func (wm *WebMaster) handleLogin(c *gin.Context) {
-	if wm.pin != "" && wm.isTrustedIP(c.ClientIP()) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "受信任 IP 请使用 PIN 登录"})
-		return
-	}
-
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
@@ -60,7 +55,7 @@ func (wm *WebMaster) handleLogin(c *gin.Context) {
 
 	c.SetCookie("auth_token", token, 7*24*60*60, "/", "", false, true)
 	c.JSON(http.StatusOK, gin.H{
-		"message": "登录成功",
+		"message": "Success",
 		"token":   token,
 	})
 }

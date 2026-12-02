@@ -15,12 +15,12 @@ type UnlockAttemptRecord struct {
 
 // User need to enter correct PIN to unlock the web access
 func (wm *WebMaster) handleUnlock(c *gin.Context) {
-	if wm.pin == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"result": "error", "message": "PIN login is not enabled"})
-		return
-	}
 	if !wm.isTrustedIP(c.ClientIP()) {
 		c.JSON(http.StatusForbidden, gin.H{"result": "error", "message": "PIN login is only available from trusted IPs"})
+		return
+	}
+	if wm.pin == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"result": "error", "message": "PIN login is not enabled"})
 		return
 	}
 
@@ -79,14 +79,3 @@ func (wm *WebMaster) handleUnlock(c *gin.Context) {
 	c.JSON(200, gin.H{"result": "success", "message": "Unlocked", "token": token})
 	delete(wm.UnlockAttemptRecords, sIP)
 }
-
-// Set a new PIN for web access
-// func (wm *WebMaster) handleSetPIN(c *gin.Context) {
-// 	var req struct {
-// 		NewPIN string `json:"new_pin"`
-// 	}
-// 	if err := c.BindJSON(&req); err != nil {
-// 		c.JSON(400, gin.H{"error": "Invalid request"})
-// 		return
-// 	}
-// }
