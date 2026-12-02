@@ -108,37 +108,3 @@ func GetConnectedDevices() ([]string, error) {
 	}
 	return devices, nil
 }
-
-// ConnectDevice connects to a device via TCP/IP
-func ConnectDevice(address string) error {
-	adbPath, err := utils.GetADBPath()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(adbPath, "connect", address)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("adb connect failed: %v, output: %s", err, string(output))
-	}
-	if strings.Contains(string(output), "unable to connect") || strings.Contains(string(output), "failed to connect") {
-		return fmt.Errorf("adb connect failed: %s", string(output))
-	}
-	return nil
-}
-
-// PairDevice pairs with a device using a pairing code
-func PairDevice(address, code string) error {
-	adbPath, err := utils.GetADBPath()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(adbPath, "pair", address, code)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("adb pair failed: %v, output: %s", err, string(output))
-	}
-	if !strings.Contains(string(output), "Successfully paired") {
-		return fmt.Errorf("adb pair failed: %s", string(output))
-	}
-	return nil
-}

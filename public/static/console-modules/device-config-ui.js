@@ -82,7 +82,7 @@ export async function fetchDriverSchema(deviceType, deviceId = '', forceRefresh 
 
     try {
         const query = new URLSearchParams({ device_type: type });
-        if (deviceId) query.set('device_id', deviceId);
+        // if (deviceId) query.set('device_id', deviceId);
 
         const res = await fetch(`/api/device/configDescription?${query.toString()}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -156,7 +156,7 @@ export function getMergedDeviceStreamConfig(device, universalSchema = [], driver
  */
 export async function openDeviceConfigModal(device, { universalSchema = null, onSaved } = {}) {
     const device_uuid = device.device_uuid;
-    const displayTitle = device.displayName || device.device_id || device_uuid;
+    const displayTitle = device.device_display_name || device.device_id || device_uuid;
 
     const modal = createModalShell({
         id: 'deviceConfigModal',
@@ -253,7 +253,7 @@ export async function openDeviceConfigModal(device, { universalSchema = null, on
  * Dynamically mount and self-destroy a read-only modal displaying active RemoteConfig.
  */
 export async function openRemoteConfigModal(device, remoteConfig = {}, { universalSchema = null } = {}) {
-    const displayTitle = device.displayName || device.device_id || device.device_uuid;
+    const displayTitle = device.device_display_name || device.device_id || device.device_uuid;
 
     const modal = createModalShell({
         id: 'remoteConfigModal',

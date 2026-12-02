@@ -12,12 +12,12 @@ func (wm *WebMaster) handleDeviceStreamingStatus(ctx *gin.Context) {
 	if isStreaming {
 		log.Printf("Device %s is streaming with config: %+v", device_uuid, remoteConfig)
 		ctx.JSON(200, gin.H{
-			"streaming": true,
-			"config":    remoteConfig,
+			"device_streaming":     true,
+			"device_stream_config": remoteConfig,
 		})
 	} else {
 		ctx.JSON(200, gin.H{
-			"streaming": false,
+			"device_streaming": false,
 		})
 	}
 }

@@ -114,12 +114,18 @@ test('device removal confirms, posts the UUID, and preserves the card on failure
         const url = `data:text/javascript;base64,${Buffer.from(contents).toString('base64')}`;
         source = source.replace(`'${modulePath}'`, `'${url}'`);
     }
-    source += '\nexport { state, renderDeviceGrid };';
+    source += '\nexport { state, renderDeviceGrid, fetchStreamingStatus };';
     const url = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}#remove`;
-    const { state, renderDeviceGrid } = await import(url);
-    state.devices = [{ device_uuid: 'uuid-1', display_name: 'Test device' }];
+    const { state, renderDeviceGrid, fetchStreamingStatus } = await import(url);
+    state.devices = [{ device_uuid: 'uuid-1', device_display_name: 'Test device', device_availability: 'online', device_adb_state: 'unauthorized' }];
     renderDeviceGrid();
     assert.match(grid.children[0].html, /data-action="remove"/);
+    assert.match(grid.children[0].html, /Test device/);
+    assert.match(grid.children[0].html, /ADB 未授权/);
+    response = { ok: true, json: async () => ({ device_streaming: true, device_stream_config: { video_codec: 'h265' } }) };
+    assert.deepEqual(await fetchStreamingStatus('uuid-1'), { streaming: true, config: { video_codec: 'h265' } });
+    requests.length = 0;
+    response = { ok: false, status: 500, json: async () => ({ error: 'database error' }) };
     const remove = () => grid.children[0].querySelector('[data-action="remove"]').click();
 
     await remove();
@@ -156,4 +162,47 @@ test('device removal confirms, posts the UUID, and preserves the card on failure
     assert.equal(state.deviceGeneration, 1);
     assert.equal(grid.children.length, 0);
     assert.match(toasts.at(-1)[0], /已从列表移除/);
+});
+
+test('rename dialog sends the prefixed display name field', async () => {
+    class Element {
+        constructor() { this.nodes = new Map(); this.listeners = {}; this.open = false; this.value = ''; }
+        set innerHTML(value) { this.html = value; }
+        addEventListener(type, listener) { this.listeners[type] = listener; }
+        querySelector(selector) {
+            if (!this.nodes.has(selector)) this.nodes.set(selector, new Element());
+            return this.nodes.get(selector);
+        }
+        querySelectorAll() { return []; }
+        appendChild(child) { child.parentElement = this; }
+        contains() { return false; }
+        showModal() { this.open = true; }
+        close() { this.open = false; }
+        remove() {}
+        focus() {}
+        select() {}
+    }
+    let dialog;
+    globalThis.document = {
+        body: new Element(),
+        createElement(tag) { const el = new Element(); if (tag === 'dialog') dialog = el; return el; },
+        getElementById() { return null; },
+        querySelector() { return null; },
+    };
+    let request;
+    globalThis.fetch = async (url, options) => {
+        request = { url, options };
+        return { ok: true, json: async () => ({ status: 'updated' }) };
+    };
+    const file = path.join(__dirname, '../public/static/console-modules/ui-dialogs.js');
+    let source = fs.readFileSync(file, 'utf8').replace("import { i18n } from '../i18n.js';", 'const i18n = { t: key => key };');
+    source += '\nconst setTimeout = () => 0;';
+    const url = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}#rename`;
+    const { openRenameDeviceDialog } = await import(url);
+    const result = openRenameDeviceDialog({ device_uuid: 'uuid-1', currentName: 'Old name' });
+    dialog.querySelector('#dynamicRenameInput').value = 'New name';
+    await dialog.querySelector('#dynamicRenameSubmitBtn').listeners.click();
+    assert.equal(await result, 'New name');
+    assert.equal(request.url, '/api/device/updateDisplayName');
+    assert.deepEqual(JSON.parse(request.options.body), { device_uuid: 'uuid-1', device_display_name: 'New name' });
 });

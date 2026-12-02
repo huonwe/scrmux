@@ -9,7 +9,6 @@ func GetDevices() ([]LinuxDevice, error) {
 				DeviceID: "Linux Desktop",
 				IP:       "127.0.0.1",
 				Port:     0,
-				Status:   "active",
 			},
 		}, nil
 	}

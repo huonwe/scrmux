@@ -55,6 +55,44 @@ func TestServerInfoHTTPIPv6(t *testing.T) {
 	if err != nil || info.Hostname != "IPv6 host" {
 		t.Fatalf("server info = %+v, error = %v", info, err)
 	}
+	if err := CheckHostOnline(context.Background(), "::1", listener.Addr().(*net.TCPAddr).Port); err != nil {
+		t.Fatalf("IPv6 host status check failed: %v", err)
+	}
+}
+
+func TestCheckHostOnline(t *testing.T) {
+	status := http.StatusOK
+	body := `<root status_code="200"><hostname>host</hostname></root>`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/serverinfo" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+	address := server.Listener.Addr().(*net.TCPAddr)
+	check := func() error { return CheckHostOnline(context.Background(), address.IP.String(), address.Port) }
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	status = http.StatusServiceUnavailable
+	if err := check(); err == nil {
+		t.Fatal("HTTP error must not be reported as online")
+	}
+	status = http.StatusOK
+	body = `<root status_code="500"/>`
+	if err := check(); err == nil {
+		t.Fatal("GameStream error must not be reported as online")
+	}
+	body = `<html>not a GameStream server</html>`
+	if err := check(); err == nil {
+		t.Fatal("invalid response must not be reported as online")
+	}
+	server.Close()
+	if err := check(); err == nil {
+		t.Fatal("unreachable host must not be reported as online")
+	}
 }
 
 func TestScopedCertificatePath(t *testing.T) {

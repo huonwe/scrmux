@@ -73,8 +73,8 @@ async function fetchStreamingStatus(uuid) {
         if (!res.ok) return { streaming: false, config: {} };
         const data = await res.json();
         return {
-            streaming: Boolean(data.streaming),
-            config: data.config && typeof data.config === 'object' ? data.config : {},
+            streaming: Boolean(data.device_streaming),
+            config: data.device_stream_config && typeof data.device_stream_config === 'object' ? data.device_stream_config : {},
         };
     } catch (err) {
         console.warn(`Failed to check streaming status for ${uuid}:`, err);
@@ -342,7 +342,7 @@ function buildDeviceCard(device) {
     const streamStatus = state.streamingStatusMap.get(uuid) || { streaming: false, config: {} };
     const isStreaming = streamStatus.streaming;
     // console.log("build device card for", device);
-    const displayName = device.display_name || device.device_id || uuid;
+    const displayName = device.device_display_name || device.device_id || uuid;
     const endpoint = device.device_ip && device.device_ip !== '0'
         ? (device.device_port ? `${device.device_ip.includes(':') ? `[${device.device_ip}]` : device.device_ip}:${device.device_port}` : device.device_ip)
         : '';
@@ -362,9 +362,11 @@ function buildDeviceCard(device) {
            </span>`
         : '';
 
-    const statusBadgeHtml = device.device_status
-        ? `<span class="px-2 py-0.5 rounded-full bg-[#2a2b2c] text-[11px] text-gray-300 font-mono">${escapeHtml(device.device_status)}</span>`
-        : '';
+    const statusBadgeHtml = `
+        <span class="px-2 py-0.5 rounded-full bg-[#2a2b2c] text-[11px] text-gray-300">${escapeHtml(t(`device_availability_${device.device_availability || 'unknown'}`, device.device_availability || 'unknown'))}</span>
+        ${device.device_adb_state === 'unauthorized' ? `<span class="px-2 py-0.5 rounded-full bg-[#2a2b2c] text-[11px] text-gray-300">${escapeHtml(t('device_adb_unauthorized', 'ADB 未授权'))}</span>` : ''}
+        ${device.device_pairing === 'credentials_present' ? `<span class="px-2 py-0.5 rounded-full bg-[#2a2b2c] text-[11px] text-gray-300">${escapeHtml(t('device_pairing_credentials', '本地配对凭据'))}</span>` : ''}
+    `;
 
     const footerHtml = isStreaming
         ? `
@@ -459,11 +461,11 @@ function buildDeviceCard(device) {
     card.querySelector('[data-action="rename"]')?.addEventListener('click', async () => {
         const updatedName = await openRenameDeviceDialog({
             device_uuid: uuid,
-            currentName: device.display_name || device.device_id || '',
+            currentName: device.device_display_name || device.device_id || '',
             deviceId: device.device_id || '',
         });
         if (updatedName !== null) {
-            device.display_name = updatedName;
+            device.device_display_name = updatedName;
             renderDeviceGrid();
         }
     });

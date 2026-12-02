@@ -301,7 +301,7 @@ export function openRenameDeviceDialog({ device_uuid, currentName = '', deviceId
                 const response = await fetch('/api/device/updateDisplayName', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ device_uuid, display_name: displayName }),
+                    body: JSON.stringify({ device_uuid, device_display_name: displayName }),
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) {

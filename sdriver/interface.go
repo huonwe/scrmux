@@ -8,7 +8,7 @@ type SDriver interface {
 	SendEvent(event Event) error
 
 	Start() error
-	Pause()
+	// Pause()
 
 	RequestIDR(force bool)
 	Capabilities() DriverCaps

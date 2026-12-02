@@ -17,14 +17,12 @@ type Device struct {
 	DeviceID string `json:"device_id"`
 	IP       string `json:"device_ip"`
 	Port     int    `json:"device_port"`
-	Status   string `json:"device_status"`
 }
 
 func (d Device) GetType() string     { return "rockchip-hdmirx" }
 func (d Device) GetDeviceID() string { return d.DeviceID }
 func (d Device) GetIP() string       { return d.IP }
 func (d Device) GetPort() int        { return d.Port }
-func (d Device) GetStatus() string   { return d.Status }
 
 // GetDevices reports the local HDMI RX on an RK3588 board.
 func GetDevices() ([]Device, error) {
@@ -43,7 +41,6 @@ func GetDevices() ([]Device, error) {
 		DeviceID: hostname,
 		IP:       "127.0.0.1",
 		Port:     0,
-		Status:   "active",
 	}}, nil
 }
 

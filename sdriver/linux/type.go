@@ -2,9 +2,8 @@ package linuxDriver
 
 type LinuxDevice struct {
 	DeviceID string `json:"device_id"`
-	IP       string `json:"ip"`
-	Port     int    `json:"port"`
-	Status   string `json:"status"`
+	IP       string `json:"device_ip"`
+	Port     int    `json:"device_port"`
 }
 
 func (d LinuxDevice) GetType() string {
@@ -21,8 +20,4 @@ func (d LinuxDevice) GetIP() string {
 
 func (d LinuxDevice) GetPort() int {
 	return d.Port
-}
-
-func (d LinuxDevice) GetStatus() string {
-	return d.Status
 }

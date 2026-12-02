@@ -35,11 +35,11 @@ async function discoverAndroidServices(kind, signal) {
     if (!Array.isArray(data.devices) || data.devices.some((device) =>
         !device || typeof device.device_ip !== 'string' || !device.device_ip ||
         !Number.isInteger(device.device_port) || device.device_port < 1 || device.device_port > 65535 ||
-        (device.connected !== undefined && typeof device.connected !== 'boolean') ||
-        !['pairing', 'connect'].includes(device.service))) {
+        (device.device_connected !== undefined && typeof device.device_connected !== 'boolean') ||
+        !['pairing', 'connect'].includes(device.device_service))) {
         throw new Error(t('android_invalid_discovery', '发现服务返回的数据无效'));
     }
-    return data.devices.filter((device) => device.service === kind);
+    return data.devices.filter((device) => device.device_service === kind);
 }
 
 function discoveryLoadingHtml() {
@@ -165,9 +165,9 @@ export function openConnectDeviceModal({ initialIp = '', onConnected } = {}) {
             if (closed) return;
             if (listEl) {
                 listEl.innerHTML = devices.length ? '' : `<p class="text-sm text-gray-400">${escapeHtml(t('android_no_connect_services', '未发现连接服务，可刷新或手动输入连接地址。'))}</p>`;
-                devices.sort((a, b) => Number(a.connected === true) - Number(b.connected === true));
+                devices.sort((a, b) => Number(a.device_connected === true) - Number(b.device_connected === true));
                 devices.forEach((device) => {
-                    const connected = device.connected === true;
+                    const connected = device.device_connected === true;
                     const item = createServiceItem(device,
                         connected ? t('android_already_connected', '已连接') : t('android_connect_service', '连接服务'),
                         connected ? 'bg-green-900/50 text-green-300' : 'bg-[#333] text-gray-300',
@@ -221,6 +221,7 @@ export function openConnectDeviceModal({ initialIp = '', onConnected } = {}) {
 export function openAndroidPairModal({ onPaired } = {}) {
     let devices = [];
     let busy = false;
+    let discovering = false;
     let closed = false;
     let qrController = null;
     let qrTimer = null;
@@ -247,8 +248,12 @@ export function openAndroidPairModal({ onPaired } = {}) {
             </button>
         `,
         bodyHtml: `
-            <p class="text-sm text-gray-400">${escapeHtml(t('android_discovery_hint', '可在手机无线调试中打开配对码页面，然后选择配对服务并输入六位码；未发现配对服务时也可扫码配对。'))}</p>
+            <p class="text-sm text-gray-400">${escapeHtml(t('android_discovery_hint', '可在手机无线调试中打开配对码页面，然后选择配对服务并输入六位码；也可使用二维码配对。'))}</p>
             <div id="androidDiscoveredList" class="space-y-2.5 max-h-80 overflow-y-auto" aria-live="polite"></div>
+            <details id="androidQrPairDetails" class="pt-4 border-t border-[#333]">
+                <summary class="cursor-pointer text-sm font-medium">${escapeHtml(t('android_qr_pair_hint', '使用二维码配对'))}</summary>
+                <div id="androidQrPairContent" class="pt-4" aria-live="polite"></div>
+            </details>
             <p id="androidPairStatus" class="text-sm text-gray-400" aria-live="polite"></p>
             <details id="androidManualPairDetails" class="pt-4 border-t border-[#333]">
                 <summary class="cursor-pointer text-sm font-medium">${escapeHtml(t('android_manual_pair_hint', '手动输入配对地址'))}</summary>
@@ -284,6 +289,8 @@ export function openAndroidPairModal({ onPaired } = {}) {
     });
 
     const listEl = modal.query('#androidDiscoveredList');
+    const qrDetails = modal.query('#androidQrPairDetails');
+    const qrContentEl = modal.query('#androidQrPairContent');
     const statusEl = modal.query('#androidPairStatus');
     const refreshBtn = modal.query('#androidRefreshDiscoverBtn');
     const manualDetails = modal.query('#androidManualPairDetails');
@@ -300,7 +307,7 @@ export function openAndroidPairModal({ onPaired } = {}) {
         const fail = (message) => {
             if (!active()) return;
             stopQR();
-            if (listEl) listEl.innerHTML = `<p class="text-sm text-red-300">${escapeHtml(message)} ${escapeHtml(t('android_qr_retry', '请刷新重试。'))}</p>`;
+            if (qrContentEl) qrContentEl.innerHTML = `<p class="text-sm text-red-300">${escapeHtml(message)} ${escapeHtml(t('android_qr_retry', '请刷新重试。'))}</p>`;
             if (statusEl) statusEl.textContent = '';
         };
         try {
@@ -311,9 +318,9 @@ export function openAndroidPairModal({ onPaired } = {}) {
                 typeof qr.image !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(qr.image)) {
                 throw new Error(t('android_invalid_response', 'Android 接口返回的数据无效'));
             }
-            if (listEl) listEl.innerHTML = `
+            if (qrContentEl) qrContentEl.innerHTML = `
                 <div class="flex flex-col items-center gap-3 py-3 text-center">
-                    <p class="text-sm text-gray-400">${escapeHtml(t('android_qr_hint', '未发现配对服务。请在手机无线调试中选择“使用二维码配对设备”，扫描下方二维码。也可打开配对码页面并刷新。'))}</p>
+                    <p class="text-sm text-gray-400">${escapeHtml(t('android_qr_hint', '请在手机无线调试中选择“使用二维码配对设备”，扫描下方二维码。'))}</p>
                     <img src="${qr.image}" width="256" height="256" alt="${escapeHtml(t('android_qr_alt', 'Android 配对二维码'))}" class="rounded-lg max-w-full">
                     <p class="text-sm text-gray-400">${escapeHtml(t('android_qr_waiting', '等待手机扫码配对...'))}</p>
                 </div>`;
@@ -339,7 +346,7 @@ export function openAndroidPairModal({ onPaired } = {}) {
                     }, t('pair_failed', '无线配对失败'), controller.signal);
                     if (!active()) return;
                     stopQR();
-                    if (listEl) listEl.innerHTML = '';
+                    if (qrContentEl) qrContentEl.innerHTML = '';
                     if (statusEl) statusEl.textContent = t('android_paired_hint', '配对成功，请关闭窗口并点击“连接已配对设备”。配对端口和连接端口可能不同。');
                     showToast(t('pair_success', '无线配对成功'));
                     paired = true;
@@ -367,7 +374,7 @@ export function openAndroidPairModal({ onPaired } = {}) {
     const renderList = () => {
         if (!listEl) return;
         if (!devices.length) {
-            listEl.innerHTML = `<div class="text-center py-6 text-sm text-gray-400 bg-[#28292a]/50 rounded-2xl border border-dashed border-gray-700">${escapeHtml(t('android_no_pair_services', '未发现配对服务。请在手机打开配对码页面并刷新，或手动输入配对地址。'))}</div>`;
+            listEl.innerHTML = `<div class="text-center py-6 text-sm text-gray-400 bg-[#28292a]/50 rounded-2xl border border-dashed border-gray-700">${escapeHtml(t('android_no_pair_services', '未发现配对服务。请在手机打开配对码页面并刷新，或使用其他配对方式。'))}</div>`;
             return;
         }
         listEl.innerHTML = '';
@@ -391,6 +398,8 @@ export function openAndroidPairModal({ onPaired } = {}) {
     const discover = async () => {
         if (busy) return;
         stopQR();
+        if (qrContentEl) qrContentEl.innerHTML = '';
+        discovering = true;
         setBusy(true);
         if (statusEl) statusEl.textContent = '';
         if (listEl) listEl.innerHTML = discoveryLoadingHtml();
@@ -399,14 +408,15 @@ export function openAndroidPairModal({ onPaired } = {}) {
             if (closed) return;
             devices = found;
             renderList();
-            if (!devices.length) startQR();
         } catch (err) {
             if (closed) return;
             console.error('Android discover failed:', err);
             if (listEl) listEl.innerHTML = `<div class="text-center py-6 text-sm text-red-300">${escapeHtml(err.message || t('call_api_failed', '发现设备失败'))}</div>`;
         } finally {
+            discovering = false;
             if (!closed) setBusy(false);
         }
+        if (!closed && qrDetails?.open && !qrController) startQR();
     };
 
     const submit = async () => {
@@ -429,7 +439,7 @@ export function openAndroidPairModal({ onPaired } = {}) {
             codeInput?.focus();
             return;
         }
-        if (qrController && listEl) listEl.innerHTML = '';
+        if (qrController && qrContentEl) qrContentEl.innerHTML = '';
         stopQR();
         setBusy(true);
         if (statusEl) statusEl.textContent = t('android_pairing', '正在配对...');
@@ -452,6 +462,14 @@ export function openAndroidPairModal({ onPaired } = {}) {
     };
 
     refreshBtn?.addEventListener('click', discover);
+    qrDetails?.addEventListener('toggle', () => {
+        if (qrDetails.open) {
+            if (!discovering) startQR();
+            return;
+        }
+        stopQR();
+        if (qrContentEl) qrContentEl.innerHTML = '';
+    });
     submitBtn?.addEventListener('click', submit);
     [ipInput, portInput, codeInput].forEach((el) => {
         el?.addEventListener('keydown', (e) => {

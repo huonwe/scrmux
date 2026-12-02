@@ -1,4 +1,4 @@
-package android
+package scrcpy
 
 import (
 	"context"
@@ -76,10 +76,10 @@ printf '* daemon started successfully\nList of devices attached\nserial-1 device
 		t.Fatal(err)
 	}
 	want := []AndroidDevice{
-		{DeviceID: "serial-1", Status: "connected"},
-		{DeviceID: "192.0.2.1:5555", Status: "connected"},
-		{DeviceID: "emulator-5554", Status: "offline"},
-		{DeviceID: "serial-2", Status: "unauthorized"},
+		{DeviceID: "serial-1", DeviceADBState: "device"},
+		{DeviceID: "192.0.2.1:5555", DeviceADBState: "device"},
+		{DeviceID: "emulator-5554", DeviceADBState: "offline"},
+		{DeviceID: "serial-2", DeviceADBState: "unauthorized"},
 	}
 	if !reflect.DeepEqual(devices, want) {
 		t.Fatalf("devices = %+v, want %+v", devices, want)

@@ -16,7 +16,6 @@ import (
 
 	"scrmux/consts"
 	db "scrmux/database"
-	"scrmux/webservice/android"
 
 	"github.com/gin-gonic/gin"
 	"github.com/skip2/go-qrcode"
@@ -118,51 +117,46 @@ func TestRegisterAndroidDevicesBySerial(t *testing.T) {
 	defer func() { consts.DB = previous }()
 
 	wm := &WebMaster{}
-	if err := wm.registerAndroidDevices([]android.AndroidDevice{
-		{DeviceID: "serial-1", Status: "connected"},
-		{DeviceID: "serial-2", Status: "offline"},
-	}); err != nil {
+	for _, id := range []string{"serial-1", "serial-2"} {
+		if err := wm.registerDevice(db.DeviceInfo{DeviceType: consts.DEVICE_TYPE_ANDROID, DeviceID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := wm.registerDevice(db.DeviceInfo{DeviceType: consts.DEVICE_TYPE_LINUX, DeviceID: "serial-1", DeviceIP: "127.0.0.1"}); err != nil {
 		t.Fatal(err)
 	}
 	devices, err := db.QueryAllDevices(database)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(devices) != 2 {
-		t.Fatalf("got %d devices; want 2 distinct serials", len(devices))
+	if len(devices) != 3 {
+		t.Fatalf("got %d devices; want 3 distinct identities", len(devices))
 	}
-	if err := db.UpdateDeviceDisplayNameByUUID(database, devices[0].UUID, "renamed"); err != nil {
+	if err := db.UpdateDeviceDisplayNameByUUID(database, devices[0].DeviceUUID, "renamed"); err != nil {
 		t.Fatal(err)
 	}
-	if err := wm.registerAndroidDevices([]android.AndroidDevice{
-		{DeviceID: devices[0].DeviceID, Status: "unauthorized"},
-	}); err != nil {
+	if err := wm.registerDevice(db.DeviceInfo{DeviceType: consts.DEVICE_TYPE_ANDROID, DeviceID: devices[0].DeviceID}); err != nil {
 		t.Fatal(err)
 	}
-	updated, err := db.QueryDeviceTypeByUUID(database, devices[0].UUID)
+	updated, err := db.QueryDeviceTypeByUUID(database, devices[0].DeviceUUID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.DisplayName != "renamed" || updated.Status != "unauthorized" {
+	if updated.DeviceDisplayName != "renamed" {
 		t.Fatalf("updated device = %+v", updated)
 	}
 	devices, err = db.QueryAllDevices(database)
-	if err != nil || len(devices) != 2 {
+	if err != nil || len(devices) != 3 {
 		t.Fatalf("after refresh got %d devices, error %v", len(devices), err)
 	}
-	if devices[1].Status != "disconnected" {
-		t.Fatalf("missing device status = %q; want disconnected", devices[1].Status)
-	}
-	if err := db.DeleteDeviceByUUID(database, devices[1].UUID); err != nil {
+	if err := db.DeleteDeviceByUUID(database, devices[1].DeviceUUID); err != nil {
 		t.Fatal(err)
 	}
-	if err := wm.registerAndroidDevices([]android.AndroidDevice{
-		{DeviceID: devices[0].DeviceID, Status: "connected"},
-	}); err != nil {
+	if err := wm.registerDevice(db.DeviceInfo{DeviceType: consts.DEVICE_TYPE_ANDROID, DeviceID: devices[0].DeviceID}); err != nil {
 		t.Fatal(err)
 	}
 	devices, err = db.QueryAllDevices(database)
-	if err != nil || len(devices) != 1 {
+	if err != nil || len(devices) != 2 {
 		t.Fatalf("removed device returned after refresh: %+v, error %v", devices, err)
 	}
 }

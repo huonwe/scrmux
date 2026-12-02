@@ -1,7 +1,9 @@
 package webservice
 
 import (
+	"fmt"
 	"log"
+
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/nexus"
@@ -9,225 +11,130 @@ import (
 	linuxDriver "scrmux/sdriver/linux"
 	rockchipDriver "scrmux/sdriver/rockchip-hdmirx"
 	"scrmux/sdriver/scrcpy"
-	"scrmux/webservice/android"
 	"uuid"
 
 	"github.com/gin-gonic/gin"
 )
 
+const (
+	DEVICE_AVAILABILITY_ONLINE  = "online"
+	DEVICE_AVAILABILITY_OFFLINE = "offline"
+	DEVICE_AVAILABILITY_UNKNOWN = "unknown"
+)
+
+type deviceView struct {
+	db.DeviceInfo
+	DeviceAvailability string `json:"device_availability"`
+	DeviceADBState     string `json:"device_adb_state,omitempty"`
+	DevicePairing      string `json:"device_pairing"`
+	DeviceStreaming    bool   `json:"device_streaming"`
+}
+
 func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	wm.devicesDiscoveredMu.Lock()
 	defer wm.devicesDiscoveredMu.Unlock()
 
-	// var devicesInfo []db.DeviceInfo
+	androidDevices, androidErr := scrcpy.GetDevices()
+	linuxDevices, linuxErr := linuxDriver.GetDevices()
+	rockchipDevices, rockchipErr := rockchipDriver.GetDevices()
+	gamestreamDevices, gamestreamErr := gamestream.GetDevices()
+	for name, err := range map[string]error{"Android": androidErr, "Linux": linuxErr, "Rockchip": rockchipErr, "GameStream": gamestreamErr} {
+		if err != nil {
+			log.Printf("[device-list] %s discovery failed: %v", name, err)
+		}
+	}
 
-	devices, err := android.GetDevices()
-	if err != nil {
-		log.Printf("[device-list] Android device discovery failed: %v", err)
-	} else {
-		if err := wm.registerAndroidDevices(devices); err != nil {
-			log.Printf("[device-list] Failed to update Android devices: %v", err)
+	var discovered []db.DeviceInfo
+	adbStates := make(map[string]string)
+	for _, d := range androidDevices {
+		adbStates[d.DeviceID] = d.DeviceADBState
+		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID()})
+	}
+	for _, d := range linuxDevices {
+		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
+	}
+	for _, d := range rockchipDevices {
+		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
+	}
+	for _, d := range gamestreamDevices {
+		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
+	}
+	for _, device := range discovered {
+		if err := wm.registerDevice(device); err != nil {
+			log.Printf("[device-list] Failed to register device: %v", err)
 			c.JSON(500, gin.H{"error": "Internal server error"})
 			return
 		}
 	}
-
-	linuxDevices, err := linuxDriver.GetDevices()
-	if err != nil {
-		log.Printf("[device-list] Linux device discovery failed: %v", err)
-	} else {
-		for _, d := range linuxDevices {
-			// devicesInfo = append(devicesInfo, DeviceInfo{
-			// 	Type:     d.GetType(),
-			// 	DeviceID: d.GetDeviceID(),
-			// 	IP:       d.GetIP(),
-			// 	Port:     d.GetPort(),
-			// 	Status:   d.GetStatus(),
-			// })
-			wm.registerDevice(db.DeviceInfo{
-				Type:     d.GetType(),
-				DeviceID: d.GetDeviceID(),
-				IP:       d.GetIP(),
-				Port:     d.GetPort(),
-				Status:   d.GetStatus(),
-			})
-		}
-	}
-
-	rockchipDevices, err := rockchipDriver.GetDevices()
-	if err != nil {
-		log.Printf("[device-list] Rockchip HDMI RX discovery failed: %v", err)
-	} else {
-		for _, d := range rockchipDevices {
-			// devicesInfo = append(devicesInfo, DeviceInfo{
-			// 	Type:     d.GetType(),
-			// 	DeviceID: d.GetDeviceID(),
-			// 	IP:       d.GetIP(),
-			// 	Port:     d.GetPort(),
-			// 	Status:   d.GetStatus(),
-			// })
-			wm.registerDevice(db.DeviceInfo{
-				Type:     d.GetType(),
-				DeviceID: d.GetDeviceID(),
-				IP:       d.GetIP(),
-				Port:     d.GetPort(),
-				Status:   d.GetStatus(),
-			})
-		}
-	}
-
-	gamestreamDevices, err := gamestream.GetDevices()
-	if err != nil {
-		log.Printf("[device-list] GameStream discovery failed: %v", err)
-	} else {
-		for _, d := range gamestreamDevices {
-			wm.registerDevice(db.DeviceInfo{
-				Type:     d.GetType(),
-				DeviceID: d.GetDeviceID(),
-				IP:       d.GetIP(),
-				Port:     d.GetPort(),
-				Status:   d.GetStatus(),
-			})
-		}
-	}
-
-	all_devices, err := db.QueryAllDevices(consts.DB)
+	records, err := db.QueryAllDevices(consts.DB)
 	if err != nil {
 		log.Printf("Error querying all devices: %v", err)
 		c.JSON(500, gin.H{"error": "Internal server error"})
 		return
 	}
-	// log.Printf("Queried all devices: %+v", all_devices)
-
-	c.JSON(200, gin.H{"devices": all_devices})
-}
-
-func (wm *WebMaster) registerAndroidDevices(devices []android.AndroidDevice) error {
-	if err := db.MarkAndroidDevicesDisconnected(consts.DB); err != nil {
-		return err
-	}
-	for _, d := range devices {
-		wm.registerDevice(db.DeviceInfo{
-			Type:     d.GetType(),
-			DeviceID: d.GetDeviceID(),
-			IP:       d.GetIP(),
-			Port:     d.GetPort(),
-			Status:   d.GetStatus(),
-		})
-	}
-	return nil
-}
-
-// HandleConnectDevice 处理连接设备的请求
-// POST /api/device/connect
-// func (wm *WebMaster) handleConnectDevice(c *gin.Context) {
-// 	var req struct {
-// 		DeviceType string `json:"device_type"`
-// 		IP         string `json:"device_ip"`
-// 		Port       string `json:"device_port"`
-// 	}
-// 	if err := c.ShouldBindJSON(&req); err != nil {
-// 		c.JSON(400, gin.H{"error": "Invalid request"})
-// 		return
-// 	}
-// 	addr := req.IP
-// 	if req.Port != "" {
-// 		addr = addr + ":" + req.Port
-// 	}
-// 	switch req.DeviceType {
-// 	case consts.DEVICE_TYPE_ANDROID:
-// 		if err := android.ConnectDevice(addr); err != nil {
-// 			c.JSON(500, gin.H{"error": err.Error()})
-// 			return
-// 		}
-// 	default:
-// 		c.JSON(400, gin.H{"error": "Unsupported device type"})
-// 		return
-// 	}
-
-// 	c.JSON(200, gin.H{"status": "connected"})
-// }
-
-// func (wm *WebMaster) handlePairDevice(c *gin.Context) {
-// 	var req struct {
-// 		DeviceType string `json:"device_type"`
-// 		IP         string `json:"device_ip"`
-// 		Port       string `json:"device_port"`
-// 		Code       string `json:"code"`
-// 	}
-// 	if err := c.ShouldBindJSON(&req); err != nil {
-// 		c.JSON(400, gin.H{"error": "Invalid request"})
-// 		return
-// 	}
-// 	addr := req.IP + ":" + req.Port
-// 	switch req.DeviceType {
-// 	case consts.DEVICE_TYPE_ANDROID:
-// 		if err := android.PairDevice(addr, req.Code); err != nil {
-// 			c.JSON(500, gin.H{"error": err.Error()})
-// 			return
-// 		}
-// 	case consts.DEVICE_TYPE_GAMESTREAM:
-// 		port, _ := strconv.Atoi(req.Port)
-// 		if err := gamestream.PairDevice(req.IP, port, req.Code); err != nil {
-// 			c.JSON(500, gin.H{"error": err.Error()})
-// 			return
-// 		}
-// 	default:
-// 		c.JSON(400, gin.H{"error": "Unsupported device type"})
-// 		return
-// 	}
-
-// 	c.JSON(200, gin.H{"status": "paired"})
-// }
-
-func (wm *WebMaster) handleGameStreamDiscover(c *gin.Context) {
-	devices, err := gamestream.DiscoverDevices()
-	if err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+	views := buildDeviceViews(records, discovered, adbStates, androidErr, linuxErr, rockchipErr)
+	if err := updateGameStreamStatuses(c.Request.Context(), views); err != nil {
+		log.Printf("[device-list] GameStream status check interrupted: %v", err)
 		return
 	}
-	c.JSON(200, gin.H{"devices": devices})
+	for i := range views {
+		views[i].DeviceStreaming, _ = wm.Nexus.IsAlreadyStreaming(views[i].DeviceUUID)
+	}
+	c.JSON(200, gin.H{"devices": views})
 }
 
-func (wm *WebMaster) handleGameStreamPair(c *gin.Context) {
-	var req struct {
-		DeviceID string `json:"device_id"`
-		IP       string `json:"device_ip"`
-		Port     int    `json:"device_port"`
-		PIN      string `json:"pin"`
+func buildDeviceViews(records, discovered []db.DeviceInfo, adbStates map[string]string, androidErr, linuxErr, rockchipErr error) []deviceView {
+	views := make([]deviceView, 0, len(records))
+	for _, record := range records {
+		view := deviceView{DeviceInfo: record, DeviceAvailability: DEVICE_AVAILABILITY_UNKNOWN, DevicePairing: "unknown"}
+		switch record.DeviceType {
+		case consts.DEVICE_TYPE_ANDROID:
+			view.DeviceADBState = "unknown"
+			if androidErr == nil {
+				view.DeviceADBState = "absent"
+				view.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
+				if state, found := adbStates[record.DeviceID]; found {
+					view.DeviceADBState = state
+					switch state {
+					case "device", "unauthorized":
+						view.DeviceAvailability = DEVICE_AVAILABILITY_ONLINE
+					case "offline":
+						view.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
+					default:
+						view.DeviceAvailability = DEVICE_AVAILABILITY_UNKNOWN
+					}
+				}
+			}
+		case consts.DEVICE_TYPE_LINUX, consts.DEVICE_TYPE_ROCKCHIP_HDMIRX:
+			scanErr := linuxErr
+			if record.DeviceType == consts.DEVICE_TYPE_ROCKCHIP_HDMIRX {
+				scanErr = rockchipErr
+			}
+			if scanErr == nil {
+				view.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
+				for _, d := range discovered {
+					if d.DeviceType == record.DeviceType && d.DeviceIP == record.DeviceIP && d.DevicePort == record.DevicePort {
+						view.DeviceAvailability = DEVICE_AVAILABILITY_ONLINE
+						break
+					}
+				}
+			}
+		case consts.DEVICE_TYPE_GAMESTREAM:
+			if gamestream.IsHostPaired(record.DeviceIP) {
+				view.DevicePairing = "credentials_present"
+			}
+		}
+		views = append(views, view)
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"error": "Invalid request"})
-		return
-	}
-	if req.Port <= 0 {
-		req.Port = 47989
-	}
-	if err := gamestream.PairDevice(req.IP, req.Port, req.PIN); err != nil {
-		log.Printf("[gamestream] pair %s:%d failed: %v", req.IP, req.Port, err)
-		c.JSON(500, gin.H{"error": err.Error()})
-		return
-	}
-	deviceID := req.DeviceID
-	if deviceID == "" {
-		deviceID = req.IP
-	}
-	wm.registerDevice(db.DeviceInfo{
-		Type:     consts.DEVICE_TYPE_GAMESTREAM,
-		DeviceID: deviceID,
-		IP:       req.IP,
-		Port:     req.Port,
-		Status:   "active",
-	})
-	c.JSON(200, gin.H{"status": "paired"})
+	return views
 }
 
 func (wm *WebMaster) handleDeviceConfigDescription(c *gin.Context) {
 	dtype := c.Query("device_type")
-	id := c.Query("device_id")
+	// id := c.Query("device_id")
 	switch dtype {
 	case consts.DEVICE_TYPE_ANDROID:
-		desc := scrcpy.ConfigDescription(id)
+		desc := scrcpy.ConfigDescription()
 		c.JSON(200, desc)
 	case consts.DEVICE_TYPE_LINUX:
 		desc := linuxDriver.ConfigDescription()
@@ -248,33 +155,21 @@ func (wm *WebMaster) handleDeviceConfigDescription(c *gin.Context) {
 
 }
 
-func (wm *WebMaster) registerDevice(device db.DeviceInfo) {
-	// register the device to the sqlite if not exists, otherwise update the device info
-	var exists bool
-	var err error
-	if device.Type == consts.DEVICE_TYPE_ANDROID {
-		exists, err = db.AndroidDeviceExists(consts.DB, device.DeviceID)
-	} else {
-		exists, err = db.DeviceExists(consts.DB, device.Type, device.IP, device.Port)
-	}
+func (wm *WebMaster) registerDevice(device db.DeviceInfo) error {
+	exists, err := db.DeviceExists(consts.DB, device)
 	if err != nil {
-		log.Printf("Error checking device existence: %v", err)
-		return
+		return fmt.Errorf("check device existence: %w", err)
 	}
 	if !exists {
-		// Insert the device
-		deviceUUID := device.UUID
-		if deviceUUID == "" {
-			deviceUUID = uuid.New().String()
+		if device.DeviceUUID == "" {
+			device.DeviceUUID = uuid.New().String()
 		}
-		if err := db.InsertDevice(consts.DB, deviceUUID, device.Type, device.DeviceID, device.DeviceID, device.IP, device.Port, device.Status, ""); err != nil {
-			log.Printf("Error inserting device: %v", err)
+		if device.DeviceDisplayName == "" {
+			device.DeviceDisplayName = device.DeviceID
 		}
-	} else if device.Type == consts.DEVICE_TYPE_ANDROID {
-		if err := db.UpdateAndroidDeviceStatus(consts.DB, device.DeviceID, device.Status); err != nil {
-			log.Printf("Error updating Android device status: %v", err)
-		}
+		return db.InsertDevice(consts.DB, device)
 	}
+	return nil
 }
 
 // POST /api/device/remove
@@ -303,7 +198,7 @@ func (wm *WebMaster) handleRemoveDevice(c *gin.Context) {
 func (wm *WebMaster) handleUpdateDeviceDisplayName(c *gin.Context) {
 	var req struct {
 		DeviceUUID string `json:"device_uuid"`
-		Name       string `json:"display_name"`
+		Name       string `json:"device_display_name" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(400, gin.H{"error": "Invalid request"})

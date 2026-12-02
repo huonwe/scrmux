@@ -3,7 +3,7 @@ const GLOBAL_SETTINGS_KEY = 'global_settings';
 
 const DEFAULT_SETTINGS = {
     protocol_transport: "webrtc",
-    video_codec: "h264",
+    video_codec: "h265",
     audio_codec: "opus",
     user_language: "English",
     translate_llm_endpoint: "",
@@ -55,3 +55,17 @@ export function updateSetting(key, value) {
         console.error('Failed to save settings:', e);
     }
 }
+
+function immigrateSettings() {
+    const stored = localStorage.getItem(GLOBAL_SETTINGS_KEY);
+    if (stored) {
+        let settings = JSON.parse(stored)
+
+        delete settings.translate_llm_system_prompt_galgame
+        delete settings.language_to_translate
+
+        localStorage.setItem(GLOBAL_SETTINGS_KEY, JSON.stringify(settings));
+    }
+}
+
+immigrateSettings();

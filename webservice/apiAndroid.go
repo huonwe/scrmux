@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"scrmux/webservice/android"
+	"scrmux/sdriver/scrcpy"
 
 	"github.com/gin-gonic/gin"
 	"github.com/skip2/go-qrcode"
@@ -42,7 +42,7 @@ func (req androidAddressRequest) address(defaultPort int) (string, error) {
 
 // POST /api/android/discover
 func (wm *WebMaster) handleAndroidDiscover(c *gin.Context) {
-	devices, err := android.FindAndroidDevices(c.Request.Context())
+	devices, err := scrcpy.FindAndroidDevices(c.Request.Context())
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
@@ -69,10 +69,11 @@ func (wm *WebMaster) handleAndroidPair(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "code must be six digits"})
 		return
 	}
-	if err := android.PairDevice(address, req.Code); err != nil {
+	if err := scrcpy.PairDevice(address, req.Code); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
+
 	c.JSON(http.StatusOK, gin.H{"status": "paired"})
 }
 
@@ -118,7 +119,7 @@ func (wm *WebMaster) handleAndroidQRPair(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 	defer cancel()
-	if err := android.PairDeviceContext(ctx, address, req.Password); err != nil {
+	if err := scrcpy.PairDeviceContext(ctx, address, req.Password); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": strings.ReplaceAll(err.Error(), req.Password, "[redacted]")})
 		return
 	}
@@ -137,7 +138,7 @@ func (wm *WebMaster) handleAndroidConnect(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := android.ConnectDevice(address); err != nil {
+	if err := scrcpy.ConnectDevice(address); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}

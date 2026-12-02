@@ -1,7 +1,6 @@
 package scrcpy
 
 import (
-	"context"
 	"embed"
 	"scrmux/sdriver"
 )
@@ -18,8 +17,8 @@ const (
 var scrcpyServerData embed.FS
 
 // Receive an optional params
-func ConfigDescription(opt string) []sdriver.ConfigParamDescription {
-	deviceID := opt
+func ConfigDescription() []sdriver.ConfigParamDescription {
+	// deviceID := opt
 	// var encoderList []string
 	// var appList []string
 	// if utils.IsLocalRootMode() {
@@ -27,15 +26,15 @@ func ConfigDescription(opt string) []sdriver.ConfigParamDescription {
 	// 	// configuration files instead of `adb shell grep`.
 	// 	// encoderList = LocalVideoEncoderList()
 	// } else
-	if deviceID != "" {
-		adbClient := NewADBClient(deviceID, "", context.Background())
-		// encoderList = adbClient.SupportedVideoEncoderList()
-		// appList = adbClient.AppList("3")
-		adbClient.Stop()
-	} else {
-		// encoderList = []string{}
-		// appList = []string{}
-	}
+	// if deviceID != "" {
+	// 	adbClient := NewADBClient(deviceID, "", context.Background())
+	// 	// encoderList = adbClient.SupportedVideoEncoderList()
+	// 	// appList = adbClient.AppList("3")
+	// 	adbClient.Stop()
+	// } else {
+	// 	// encoderList = []string{}
+	// 	// appList = []string{}
+	// }
 
 	return []sdriver.ConfigParamDescription{
 		{

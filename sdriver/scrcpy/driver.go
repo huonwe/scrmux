@@ -180,7 +180,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	os.Remove(SCRCPY_SERVER_LOCAL_PATH)
 	// }
 
-	if !da.supportOpusAudio() {
+	if !da.adbClient.SupportOpusAudio() {
 		config["audio"] = "false"
 		log.Println("[scrcpy] Device does not support Opus audio encoding, disabling audio.")
 		da.MsgChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] Device does not support Opus audio encoding, disabling audio."}
@@ -224,7 +224,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 				c.Close()
 			}
 		}
-		da.cleanupTunnel()
+		da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
 	}()
 
 	// da.adbClient.cancel()
@@ -328,7 +328,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		if err != nil {
 			log.Printf("[scrcpy] Accept failed (可能是 scrcpy-server 启动失败): %v", err)
 			listener.Close()
-			da.cleanupTunnel()
+			da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
 			return nil, fmt.Errorf("failed to accept connection from scrcpy-server: %v", err)
 		}
 		err = da.readDeviceMeta(conn)
@@ -347,7 +347,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		if err != nil {
 			log.Printf("[scrcpy] Accept failed (可能是 scrcpy-server 启动失败): %v", err)
 			listener.Close()
-			da.cleanupTunnel()
+			da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
 			return nil, fmt.Errorf("failed to accept connection from scrcpy-server: %v", err)
 		}
 		codecID := readCodecID(conn)
@@ -361,7 +361,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		if err != nil {
 			log.Printf("[scrcpy] Accept failed (可能是 scrcpy-server 启动失败): %v", err)
 			listener.Close()
-			da.cleanupTunnel()
+			da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
 			return nil, fmt.Errorf("failed to accept connection from scrcpy-server: %v", err)
 		}
 		da.controlConn = conn

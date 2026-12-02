@@ -435,7 +435,7 @@ func (n *Nexus) setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDr
 	log.Println("[nexus]remote device info:", deviceInfo)
 	// log.Println("[nexus]remote config:", config)
 	var driver sdriver.SDriver
-	switch deviceInfo.Type {
+	switch deviceInfo.DeviceType {
 	case consts.DEVICE_TYPE_ANDROID:
 		driver, err = scrcpy.New(config)
 		if err != nil {
@@ -454,17 +454,17 @@ func (n *Nexus) setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDr
 		}
 	case consts.DEVICE_TYPE_GAMESTREAM:
 		if config["device_ip"] == "" {
-			config["device_ip"] = deviceInfo.IP
+			config["device_ip"] = deviceInfo.DeviceIP
 		}
-		if config["device_port"] == "" && deviceInfo.Port > 0 {
-			config["device_port"] = strconv.Itoa(deviceInfo.Port)
+		if config["device_port"] == "" && deviceInfo.DevicePort > 0 {
+			config["device_port"] = strconv.Itoa(deviceInfo.DevicePort)
 		}
 		driver, err = gamestream.New(config)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create gamestream driver for remoteUUID %s: %v", remoteUUID, err)
 		}
 	default:
-		return nil, fmt.Errorf("unsupported device type: %s", deviceInfo.Type)
+		return nil, fmt.Errorf("unsupported device type: %s", deviceInfo.DeviceType)
 	}
 
 	// Do something with the retrieved device type, e.g., store it or use it for further processing

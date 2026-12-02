@@ -107,7 +107,9 @@ Notes for Linux Desktop Backend:
 ### 3. Target Device Side (Controlled Devices)
 Android Devices: No app installation required on the phone. Simply enable Developer Options → USB Debugging or Wireless Debugging (supports pairing code).
 
-The console reads Android devices directly from ADB without distinguishing transports. Previously saved devices remain listed as disconnected until removed; a device still reported by ADB reappears after refresh.
+The console reads Android devices directly from ADB without distinguishing transports. Previously saved devices remain listed as offline until removed; a device still reported by ADB reappears after refresh.
+
+Device identities, display names and connection addresses are stored in SQLite; existing UUIDs are preserved when upgrading. Availability and ADB state are checked at device-list refresh, not stored. Saved GameStream hosts (including manually paired hosts) are checked via HTTP `/serverinfo`; probe failures that do not establish offline status are shown as unknown. Local pairing credentials do not guarantee that the host still accepts them.
 
 PC / Cloud Gaming Host: Must have Sunshine or Wolf installed and running.
 

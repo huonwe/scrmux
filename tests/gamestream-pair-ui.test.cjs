@@ -195,10 +195,11 @@ test('displays bracketed scoped IPv6 addresses in the list and pairing details',
 });
 
 test('selecting a host starts pairing with a displayed four-digit PIN and restores waiting state', async () => {
-    const ctx = await setup();
+    const ctx = await setup({ device_id: 'Host', device_ip: '192.0.2.1', device_port: 47989, device_has_pairing_credentials: true });
     let paired = 0;
     ctx.openGameStreamPairModal({ onPaired: () => { paired++; } });
     await ctx.flush();
+    assert.match(ctx.dialogs[0].query('#gsDiscoveredList').children[0].html, /本地配对凭据/);
     const first = ctx.dialogs[0];
     first.query('#gsDiscoveredList').children[0].click();
     assert.equal(ctx.requests.length, 2);

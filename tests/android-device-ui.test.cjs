@@ -23,6 +23,7 @@ class Element {
     appendChild(child) { this.children.push(child); }
     querySelectorAll() { return this.children; }
     click() { if (!this.disabled) this.listeners.click?.(); }
+    toggle() { this.open = !this.open; this.listeners.toggle?.(); }
     focus() { this.focused = true; }
     enter() { this.listeners.keydown?.({ key: 'Enter', preventDefault() {} }); }
 }
@@ -88,8 +89,8 @@ async function setup(fetchHandler) {
 
 const response = (data, ok = true) => ({ ok, json: async () => data });
 const services = [
-    { device_id: 'pair-device', device_ip: '192.0.2.1', device_port: 37123, service: 'pairing' },
-    { device_id: 'connect-device', device_ip: '192.0.2.1', device_port: 44123, service: 'connect' },
+    { device_id: 'pair-device', device_ip: '192.0.2.1', device_port: 37123, device_service: 'pairing' },
+    { device_id: 'connect-device', device_ip: '192.0.2.1', device_port: 44123, device_service: 'connect' },
 ];
 const qr = { service: 'studio-0123456789abcdef', password: '0123456789abcdef0123456789abcdef', image: 'data:image/png;base64,AAAA' };
 
@@ -174,13 +175,31 @@ test('connection-only discovery instructs pairing instead of presenting it as pa
     const list = modal.query('#androidDiscoveredList');
     assert.equal(list.children.length, 0);
     assert.match(list.html, /配对码页面/);
-    assert.match(list.html, /data:image\/png;base64/);
+    const qrDetails = modal.query('#androidQrPairDetails');
+    assert.equal(qrDetails.open, false);
+    qrDetails.toggle();
+    await ctx.flush();
+    assert.match(modal.query('#androidQrPairContent').html, /data:image\/png;base64/);
     devices = services;
     modal.query('#androidRefreshDiscoverBtn').click();
     await ctx.flush();
     assert.equal(list.children.length, 1);
     list.children[0].click();
     assert.equal(modal.query('#dynamicPairPort').value, '37123');
+    modal.close();
+});
+
+test('QR pairing is available in a collapsed section when pairing services are discovered', async () => {
+    const ctx = await setup((url) => Promise.resolve(response(url.endsWith('/qr') ? qr : { devices: services })));
+    ctx.openAndroidPairModal();
+    await ctx.flush();
+    const modal = ctx.dialogs[0];
+    const qrDetails = modal.query('#androidQrPairDetails');
+    assert.equal(modal.query('#androidDiscoveredList').children.length, 1);
+    assert.equal(qrDetails.open, false);
+    qrDetails.toggle();
+    await ctx.flush();
+    assert.match(modal.query('#androidQrPairContent').html, /data:image\/png;base64/);
     modal.close();
 });
 
@@ -192,14 +211,18 @@ test('QR pairing matches only its own service and pairs once', async () => {
         scans++;
         const found = scans === 1 ? [] : scans === 2 ? services : [
             ...services,
-            { device_id: qr.service, device_ip: '2001:db8::1', device_port: 32123, service: 'pairing' },
+            { device_id: qr.service, device_ip: '2001:db8::1', device_port: 32123, device_service: 'pairing' },
         ];
         return Promise.resolve(response({ devices: found }));
     });
     let paired = 0;
     ctx.openAndroidPairModal({ onPaired: () => { paired++; } });
     await ctx.flush();
-    assert.match(ctx.dialogs[0].query('#androidDiscoveredList').html, /二维码/);
+    const modal = ctx.dialogs[0];
+    assert.equal(modal.query('#androidQrPairDetails').open, false);
+    modal.query('#androidQrPairDetails').toggle();
+    await ctx.flush();
+    assert.match(modal.query('#androidQrPairContent').html, /二维码/);
     assert.equal(ctx.requests.filter((r) => r.url.endsWith('/qr/pair')).length, 0);
     ctx.runTimer(750);
     await ctx.flush();
@@ -209,9 +232,9 @@ test('QR pairing matches only its own service and pairs once', async () => {
         device_ip: '2001:db8::1', device_port: 32123, password: qr.password,
     });
     assert.equal(paired, 1);
-    assert.match(ctx.dialogs[0].query('#androidPairStatus').textContent, /连接已配对设备/);
+    assert.match(modal.query('#androidPairStatus').textContent, /连接已配对设备/);
     assert.equal(ctx.timers.size, 0);
-    ctx.dialogs[0].close();
+    modal.close();
 });
 
 test('closing or refreshing cancels an outstanding QR discovery', async () => {
@@ -230,16 +253,18 @@ test('closing or refreshing cancels an outstanding QR discovery', async () => {
         ctx.openAndroidPairModal();
         await ctx.flush();
         const modal = ctx.dialogs[0];
+        modal.query('#androidQrPairDetails').toggle();
+        await ctx.flush();
         const poll = ctx.requests[2];
         if (action === 'close') modal.close();
         else modal.query('#androidRefreshDiscoverBtn').click();
         assert.equal(poll.options.signal.aborted, true);
-        resolvePoll(response({ devices: [{ device_id: qr.service, device_ip: '192.0.2.1', device_port: 1234, service: 'pairing' }] }));
+        resolvePoll(response({ devices: [{ device_id: qr.service, device_ip: '192.0.2.1', device_port: 1234, device_service: 'pairing' }] }));
         await ctx.flush();
         assert.equal(ctx.requests.filter((r) => r.url.endsWith('/qr/pair')).length, 0);
         if (action === 'refresh') assert.equal(modal.query('#androidDiscoveredList').children.length, 1);
-        assert.equal(ctx.timers.size, 0);
         modal.close();
+        assert.equal(ctx.timers.size, 0);
     }
 });
 
@@ -251,14 +276,16 @@ test('QR expiry and pairing errors stop discovery and allow refresh', async () =
             if (url.endsWith('/qr/pair')) return Promise.resolve(response({ error: 'pair failed' }, false));
             scans++;
             return Promise.resolve(response({ devices: failPair && scans > 1
-                ? [{ device_id: qr.service, device_ip: '192.0.2.1', device_port: 1234, service: 'pairing' }]
+                ? [{ device_id: qr.service, device_ip: '192.0.2.1', device_port: 1234, device_service: 'pairing' }]
                 : [] }));
         });
         ctx.openAndroidPairModal();
         await ctx.flush();
+        ctx.dialogs[0].query('#androidQrPairDetails').toggle();
+        await ctx.flush();
         if (!failPair) ctx.runTimer(120000);
         const modal = ctx.dialogs[0];
-        assert.match(modal.query('#androidDiscoveredList').html, failPair ? /pair failed/ : /过期/);
+        assert.match(modal.query('#androidQrPairContent').html, failPair ? /pair failed/ : /过期/);
         assert.equal(ctx.timers.size, 0);
         assert.equal(modal.query('#androidRefreshDiscoverBtn').disabled, false);
         modal.close();
@@ -279,6 +306,8 @@ test('manual pairing cancels QR polling without a stale discovery changing busy 
     ctx.openAndroidPairModal();
     await ctx.flush();
     const modal = ctx.dialogs[0];
+    modal.query('#androidQrPairDetails').toggle();
+    await ctx.flush();
     modal.query('#dynamicPairIP').value = '192.0.2.1';
     modal.query('#dynamicPairPort').value = '1234';
     modal.query('#dynamicPairCode').value = '123456';
@@ -353,8 +382,8 @@ test('manual connection validates ports, defaults to 5555 and surfaces errors', 
 test('connected services are shown last and remain disabled after a connection attempt', async () => {
     let finishConnect;
     const devices = [
-        { device_id: 'connected', device_ip: '192.0.2.1', device_port: 5555, service: 'connect', connected: true },
-        { device_id: 'available', device_ip: '192.0.2.2', device_port: 5555, service: 'connect', connected: false },
+        { device_id: 'connected', device_ip: '192.0.2.1', device_port: 5555, device_service: 'connect', device_connected: true },
+        { device_id: 'available', device_ip: '192.0.2.2', device_port: 5555, device_service: 'connect', device_connected: false },
     ];
     const ctx = await setup((url) => url.endsWith('/discover')
         ? Promise.resolve(response({ devices }))

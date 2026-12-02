@@ -112,10 +112,10 @@ export function openGameStreamPairModal({ onPaired } = {}) {
         listEl.innerHTML = '';
         discoveredDevices.forEach((dev, index) => {
             const isSelected = selectedDevice && selectedDevice.device_ip === dev.device_ip;
-            const badgeClass = dev.paired ? 'gs-badge-paired' : 'gs-badge-unpaired';
-            const badgeText = dev.paired
-                ? t('gamestream_paired_badge', '已配对')
-                : t('gamestream_unpaired_badge', '未配对');
+            const badgeClass = dev.device_has_pairing_credentials ? 'gs-badge-paired' : 'gs-badge-unpaired';
+            const badgeText = dev.device_has_pairing_credentials
+                ? t('device_pairing_credentials', '本地配对凭据')
+                : t('device_pairing_no_credentials', '未发现本地配对凭据');
 
             const item = document.createElement('button');
             item.type = 'button';

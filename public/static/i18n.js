@@ -28,6 +28,12 @@ const translations = {
     remove_device: { en: "Remove from list", cn: "从列表移除", jp: "リストから削除" },
     confirm_remove_device: { en: "Remove \"{name}\" from the device list? It may reappear on refresh if it is still discoverable.", cn: "从设备列表移除「{name}」？如果设备仍可被发现，刷新时会再次出现。", jp: "「{name}」をリストから削除しますか？デバイスが引き続き検出可能な場合、更新時に再び表示されます。" },
     device_removed: { en: "Removed from the list", cn: "已从列表移除", jp: "リストから削除しました" },
+    device_availability_online: { en: "Online", cn: "在线", jp: "オンライン" },
+    device_availability_offline: { en: "Offline", cn: "离线", jp: "オフライン" },
+    device_availability_unknown: { en: "Unknown", cn: "状态未知", jp: "状態不明" },
+    device_adb_unauthorized: { en: "ADB unauthorized", cn: "ADB 未授权", jp: "ADB 未認証" },
+    device_pairing_credentials: { en: "Local pairing credentials", cn: "本地配对凭据", jp: "ローカルのペアリング認証情報あり" },
+    device_pairing_no_credentials: { en: "No local pairing credentials", cn: "未发现本地配对凭据", jp: "ローカルのペアリング認証情報なし" },
     remove_device_failed: { en: "Failed to remove device", cn: "移除设备失败", jp: "デバイスの削除に失敗しました" },
     connecting: { en: "Connecting...", cn: "正在连接…", jp: "接続中…" },
     // Streaming & Remote Config
@@ -89,8 +95,6 @@ const translations = {
     gamestream_port_default: { en: "Port (default 47989)", cn: "端口 (默认 47989)", jp: "ポート（デフォルト 47989）" },
     gamestream_pin: { en: "Pairing PIN (4 digits)", cn: "配对 PIN 码 (4位)", jp: "ペアリング PIN (4桁)" },
     gamestream_pair_waiting: { en: "Enter this PIN on the GameStream host to complete pairing. Waiting for the pairing result...", cn: "请前往 GameStream 服务端输入此 PIN 码完成配对，正在等待配对结果...", jp: "GameStream ホストでこの PIN を入力してペアリングを完了してください。結果を待っています..." },
-    gamestream_paired_badge: { en: "Paired", cn: "已配对", jp: "ペアリング済" },
-    gamestream_unpaired_badge: { en: "Unpaired", cn: "未配对", jp: "未ペアリング" },
     // Global & Device Settings
     global_settings: { en: "Global Settings", cn: "全局设置", jp: "グローバル設定" },
     global_settings_subtitle: { en: "Configure default universal stream parameters and system options", cn: "配置默认通用串流参数与系统全局选项", jp: "デフォルトの共通配信パラメータとシステム設定" },
