@@ -16,7 +16,9 @@
   <img src="https://img.shields.io/badge/AI-Real--time%20Super%20Resolution%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
 </p>
 
-Stream **Android**, **Sunshine / Wolf**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **Super Resolution (Anime4K models)** and **LLM Translation**, and more.
+> **The unified, zero-client WebRTC/WebSocket streaming hub for all your screens.**
+
+Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Built for ultra-low latency and high-efficiency workflows, it delivers native-like control right in your browser—complete with client-side AI super resolution, LLM translation, and passkey security.
 
 > [!NOTE]
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
@@ -30,18 +32,21 @@ Stream **Android**, **Sunshine / Wolf**, **Linux Desktops**, and **RK3588 HDMI-i
 
 https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 
-<img width="4971" height="2555" alt="MERGED" src="https://github.com/user-attachments/assets/ecac2ea4-f1ca-4862-a0e0-b8396f6bc016" />
+<img width="4971" height="2555" alt="showcase" src="https://github.com/user-attachments/assets/ecac2ea4-f1ca-4862-a0e0-b8396f6bc016" />
 
 
 ## ⚡ Why scrmux?
 
 **Scrmux unifies everything into one lightweight web interface:**
 
-* 🔍 **Client-Side WebSR Super Resolution**: Upscale low-bitrate streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks or old games without extra server GPU load.
+* 🏹 **Share Screen with Limited Permissions**: Share your screen with friends in a single click. Customize control permissions and set time-limited access—once your streaming session ends, the share link automatically expires.
+* 🔍 **Client-Side WebSR Super Resolution**: Upscale bad streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks or old games without extra server GPU load.
 * 🌐 **Instant LLM OCR Translation**: Playing untranslated games or watching foreign streams? Select any region on screen to extract and translate text on the fly via your preferred LLM endpoint.
-* 🧩 **All-in-one Streaming Hub**: Manage physical Android phones, **Redroid** cloud phones, **Sunshine/Wolf** gaming rigs, headless **Linux** desktops, and **RK3588 HDMI-in** capture feeds from one unified dashboard.
+* 📁 **Android Bidirectional File Transfer**: Drag and drop files directly onto the remote screen to save them to `/sdcard/Download` (`.apk` files will install automatically). You can also use the sidebar File Explorer to browse and download files from your Android device.
+* 🧩 **All-in-One Streaming Hub**: Manage physical Android phones, **Redroid** cloud phones, **Sunshine/Wolf** gaming rigs, headless **Linux** desktops, and **RK3588 HDMI-in** capture feeds from one unified dashboard.
 * 🚀 **Zero Client Setup**: Runs natively on Linux, Windows, macOS, Docker, and **Android Termux** (`amd64` & `arm64`). Access everything via WebRTC or WebSocket from any modern browser — no client app required.
-* ⭐ **More than streaming**: More advanced functions are just coming!
+* 🔒 **Passkey Sign in**: Protect your data and devices with the most advanced security. Say goodbye to the hassle of entering passwords.
+* ⭐ **More Than Streaming**: Even more advanced features are on the way!
 
 ## ✨ Supported Backends & Capabilities
 
@@ -216,4 +221,4 @@ This project builds upon and integrates several open-source projects, models, an
 
 ## 📄 License
 
-This project is licensed under the **GNU Affero General Public License v3.0**.
+This project is licensed under the **GNU Affero General Public License v3.0** or later (`AGPL-3.0-or-later`) — see the [LICENSE](LICENSE) file for details.
