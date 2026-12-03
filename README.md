@@ -18,7 +18,7 @@
 
 > **The unified, zero-client WebRTC/WebSocket streaming hub for all your screens.**
 
-Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Built for ultra-low latency and high-efficiency workflows, it delivers native-like control right in your browser—complete with client-side AI super resolution, LLM translation, and passkey security.
+Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Built for low latency and high-efficiency workflows, it delivers native-like control right in your browser—complete with client-side AI super resolution, LLM translation, and passkey security.
 
 > [!NOTE]
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
