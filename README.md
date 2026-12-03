@@ -30,9 +30,7 @@ Stream **Android**, **Sunshine / Wolf**, **Linux Desktops**, and **RK3588 HDMI-i
 
 https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 
-<!-- <p align="center">
-  <img src="./doc/assets/timer-difference.png" alt="scrmux Showcase" width="85%">
-</p> -->
+<img width="3840" height="2064" alt="image" src="https://github.com/user-attachments/assets/acd0fad4-0bb4-45eb-8797-9a0cec6de6cf" />
 
 ## ⚡ Why scrmux?
 
