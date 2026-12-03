@@ -77,6 +77,7 @@ const translations = {
     remote_config: { en: "Remote Config", cn: "远端配置", jp: "リモート設定" },
     remote_config_readonly_subtitle: { en: "Active stream remote configuration (read-only)", cn: "当前活动串流的远端配置参数（只读）", jp: "現在配信中のリモート設定パラメータ（読み取り専用）" },
     runtime_parameters: { en: "Runtime Parameters", cn: "运行时参数", jp: "ランタイムパラメータ" },
+    stream_tools: { en: "Stream tools", cn: "串流工具", jp: "配信ツール" },
     // Pairing & Connection Modals
     connect_device: { en: "Connect Device", cn: "连接设备", jp: "デバイス接続" },
     connect_new_device: { en: "Connect New Device", cn: "连接新设备", jp: "新しいデバイスを接続" },

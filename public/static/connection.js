@@ -1,4 +1,5 @@
-import { ShowToast, getRemoteCanvas } from '/static/screen.js';
+import { ShowToast, getRemoteCanvas, addFoldableBtnContainer } from '/static/screen.js';
+import { i18n } from '/static/i18n.js';
 import { getSetting } from '/static/global-settings.js';
 import { HandleBinaryData } from './connection-handle-msg.js'
 import { SetupWebSocketTransport } from './connection-websocket.js'
@@ -212,6 +213,16 @@ async function updateUIBasedOnCapabilities(caps, permission) {
     await loadScript('/static/connection-translate.js');
     if (!shareToken) await loadScript('/static/connection-share.js');
 
+    // const toolButtons = ['websrToggleButton', 'gamestreamTranslateToggleBtn', 'statisticsToggleBtn', 'share-btn']
+    //     .map(id => document.getElementById(id))
+    //     .filter(Boolean);
+    // if (toolButtons.length) {
+    //     const group = addFoldableBtnContainer('stream-tools', i18n.t('stream_tools'), toolButtons);
+    //     const toggle = group.querySelector('.foldable-controls-toggle');
+    //     toggle.setAttribute('data-i18n-title', 'stream_tools');
+    //     toggle.querySelector('.visually-hidden').setAttribute('data-i18n', 'stream_tools');
+    // }
+
     // Handle Control
     if (caps.can_control && (permission & 0b010 /* PERMISSION_CONTROL */)) {
         // Load control scripts
@@ -229,12 +240,13 @@ async function updateUIBasedOnCapabilities(caps, permission) {
                 await loadScript('/static/capabilities/gamepad_gs.js');
             }
             if (caps.is_android) {
+                await loadScript('/static/capabilities/files_android.js');
                 await loadScript('/static/capabilities/keyboard.js');
                 await loadScript('/static/capabilities/touch.js');
                 await loadScript('/static/capabilities/scroll.js');
                 await loadScript('/static/capabilities/buttons_android.js');
                 await loadScript('/static/capabilities/backlight.js');
-                await loadScript('/static/capabilities/files_android.js');
+                
                 // Handle UHID
                 if (caps.can_uhid) {
                     try {

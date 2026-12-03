@@ -87,6 +87,13 @@ const schema = [
     { name: 'dont_trust_remote_timestamp', type: 'boolean', default: false },
 ];
 
+test('language switcher belongs to the setup page', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../public/shared.html'), 'utf8');
+    const setupSection = html.match(/<section\b[^>]*id="share-setup"[^>]*>[\s\S]*?<\/section>/);
+    assert.ok(setupSection);
+    assert.match(setupSection[0], /id="shared-language-switcher"/);
+});
+
 test('shared viewer authenticates from fragment, displays details and sends edited options', async () => {
     const ctx = setup();
     assert.equal(ctx.sockets[0].url, 'wss://example.test/shared/screen/ws');
@@ -121,6 +128,9 @@ test('shared viewer authenticates from fragment, displays details and sends edit
     assert.equal(sentConfig.audio_codec, 'opus');
     assert.equal(ctx.els['share-setup'].hidden, true);
     assert.equal(ctx.els['shared-viewer'].hidden, false);
+    ctx.sockets[0].onclose();
+    assert.equal(ctx.els['share-setup'].hidden, false);
+    assert.equal(ctx.els['shared-viewer'].hidden, true);
 });
 
 test('missing or malformed fragment is rejected without opening a socket', () => {

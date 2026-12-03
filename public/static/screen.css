@@ -158,7 +158,7 @@ html, body {
     padding: 20px 10px;
     display: flex;
     flex-direction: column;
-    gap: 15px;
+    gap: 10px;
     background-color: #1e1e1e;
     border-left: 1px solid #333;
     box-sizing: border-box;
@@ -227,12 +227,63 @@ html, body {
     color: #4caf50;
 }
 
+.foldable-controls,
+.foldable-controls-buttons:not([hidden]) {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.foldable-controls {
+    flex-shrink: 0;
+}
+
+.foldable-controls-toggle {
+    position: relative;
+}
+
+.foldable-controls-toggle::after {
+    content: '';
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    border: 4px solid transparent;
+    border-top-color: currentColor;
+    transform: translateY(3px);
+}
+
+.foldable-controls-toggle[aria-expanded="true"]::after {
+    transform: translateY(-1px) rotate(180deg);
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 .separator {
     height: 1px;
     width: 100%;
     background-color: #333;
     margin: 5px 0;
     flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+    .controls-container,
+    .foldable-controls,
+    .foldable-controls-buttons:not([hidden]) {
+        gap: 10px;
+    }
+
+    .separator {
+        margin: 0;
+    }
 }
 
 /* .share-dialog {
