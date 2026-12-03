@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/AI-Real--time%20Super%20Resolution%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
 </p>
 
-Stream **Android**, **GameStream (Sunshine/Wolf)**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **Super Resolution (Anime4K models)** and **LLM Translation**.
+Stream **Android**, **Sunshine / Wolf**, **Linux Desktops**, and **RK3588 HDMI-in** from a single self-hosted Go binary — supercharged with client-side **Super Resolution (Anime4K models)** and **LLM Translation**, and more.
 
 > [!NOTE]
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
@@ -42,20 +42,15 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 * 🌐 **Instant LLM OCR Translation**: Playing untranslated games or watching foreign streams? Select any region on screen to extract and translate text on the fly via your preferred LLM endpoint.
 * 🧩 **All-in-one Streaming Hub**: Manage physical Android phones, **Redroid** cloud phones, **Sunshine/Wolf** gaming rigs, headless **Linux** desktops, and **RK3588 HDMI-in** capture feeds from one unified dashboard.
 * 🚀 **Zero Client Setup**: Runs natively on Linux, Windows, macOS, Docker, and **Android Termux** (`amd64` & `arm64`). Access everything via WebRTC or WebSocket from any modern browser — no client app required.
-
-## 🎯 Built For
-
-* **NAS & Homelab Enthusiasts**: Host Redroid cloud phones, Linux workspaces, and Wolf game streaming inside a single container on Unraid, TrueNAS, or fnOS.
-* **Gamers & Stream Viewers**: Play foreign-language games or mobile titles from a desktop/tablet browser with real-time AI translation and visual upscaling.
-* **SBC & Hardware Tinkerers**: Stream hardware-encoded H.264/H.265 video directly from OrangePi 5 Plus (`rk3588-hdmirx`) into any browser.
+* ⭐ **More than streaming**: More advanced functions are just coming!
 
 ## ✨ Supported Backends & Capabilities
 
 | Backend | Video & Audio | Input & Control | Extras |
 | :--- | :--- | :--- | :--- |
-| **Android (`scrcpy`)** | Low-latency H.264 / H.265 + Audio | Multi-touch (pressure), UHID Mouse / Keyboard / Gamepad | Wireless ADB pairing, Clipboard sync, Redroid ready |
-| **GameStream (`Sunshine` / `Wolf`)** | Low-latency H.264 / H.265 + Audio | Mouse, Keyboard, Touch, Gamepad | Full desktop & cloud gaming support |
-| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | Headless virtual desktop |
+| **Android (`scrcpy`)** | Low-latency H.264 / H.265 + Audio | Multi-touch (pressure), UHID Mouse / Keyboard / Gamepad | Bidirectional File Transfer, Clipboard Sync |
+| **GameStream (`Sunshine` / `Wolf`)** | Low-latency H.264 / H.265 + Audio | Mouse, Keyboard, Touch, Gamepad | - |
+| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | - |
 | **RK3588 (`rk3588-hdmirx`)** | HDMI-in via RKMPP hardware encoding | View-only | Tested on OrangePi 5 Plus Armbian vendor kernel |
 
 In the stream view, the statistics button toggles an overlay updated approximately once per second. It shows source resolution and, when active, the super-resolution output canvas size and completed render FPS, as well as video payload bitrate and decoded FPS (neither FPS is display FPS). WebRTC also shows RTT, RTP loss and jitter when the browser provides them; WebSocket shows its decoder queue, client-side skips since the overlay was enabled, and application-level RTT over the browser-to-scrmux control connection (not to the remote device). Unavailable values appear as `—`.
@@ -91,7 +86,7 @@ sudo apt update && sudo apt install -y adb
 
 # 2. Download the latest scrmux binary (amd64) and default config:
 mkdir -p scrmux/data && cd scrmux
-curl -fL https://github.com/huonwe/scrmux/releases/latest/download/scrmux-linux-amd64 -o scrmux
+curl -fL https://github.com/huonwe/scrmux/releases/rolling/download/scrmux-linux-amd64 -o scrmux
 curl -fsSL https://raw.githubusercontent.com/huonwe/scrmux/main/config.yml -o ./data/config.yml
 chmod +x scrmux
 
@@ -210,29 +205,7 @@ Addresses advertised by the same Android mDNS service are shown together. Pairin
 
 ---
 
-## 📖 Documentation
-
-* [For Developers](doc/dev)
-
----
-
-## ❓ FAQ
-
-**Q: Crash: `MediaCodec 0x80001001 Exception` on custom Android devices?**
-
-* This is usually due to the H.264 High Profile (`profile=8`).
-* **Fix**: Set `profile=1` in `video_codec_options`.
-
-## Known Issues
-- Server runs on Windows system can't discover Game Stream devices correctly.
-
----
-
 ## 🤝 Acknowledgements
-
-* Huge thanks to [@Enterpr1se0](https://github.com/Enterpr1se0) and [@rogniceguy-max](https://github.com/rogniceguy-max) for fixing connection bugs!
-
-* Huge thanks to [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) for fixing agent unused sdriver resource release!
 
 This project builds upon and integrates several open-source projects, models, and runtimes:
 
