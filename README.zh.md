@@ -1,23 +1,51 @@
-**将任意浏览器变成 AI 增强的通用远程屏幕。**
+<h1 align="center">
+  <img src="public/static/favicon/logo.svg" alt="scrmux logo" width="120" />
+  <br />
+  Scrmux
+</h1>
+<p align="center">
+  <img src="https://img.shields.io/badge/Code-AI--assisted%20%7C%20No%20vibe%20coding-0ea5e9">
+  <a href="https://github.com/huonwe/scrmux/releases"><img src="https://img.shields.io/github/v/release/huonwe/scrmux?style=color=blue" alt="GitHub Release"></a>
+  <a href="https://github.com/huonwe/scrmux/stargazers"><img src="https://img.shields.io/github/stars/huonwe/scrmux?style=color=yellow" alt="GitHub Stars"></a>
+  <a href="https://hub.docker.com/r/dukihiroi/webscreen"><img src="https://img.shields.io/docker/pulls/dukihiroi/webscreen?style=logo=docker&label=Docker%20Pulls" alt="Docker Pulls"></a>
+  <a href="https://github.com/huonwe/scrmux/commits/main"><img src="https://img.shields.io/github/last-commit/huonwe/scrmux" alt="Last Commit"></a>
+  <a href="https://www.gnu.org/licenses/agpl-3.0"><img src="https://img.shields.io/badge/License-AGPL_v3-purple" alt="License: AGPL v3"></a>
+  <img src="https://img.shields.io/badge/Deployment-Single_Binary-00ADD8?style=logo=go&logoColor=white" alt="Single Binary">
+  <img src="https://img.shields.io/badge/Arch-amd64%20%7C%20arm64-success" alt="Architectures">
+  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Termux-lightgrey" alt="Platforms">
+  <img src="https://img.shields.io/badge/AI-Real--time%20Super%20Resolution%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
+</p>
 
-通过单个自托管 Go 二进制文件串流 **Android**、**GameStream (Sunshine/Wolf)**、**Linux 桌面** 以及 **RK3588 HDMI-in** —— 内置客户端 **WebSR 超分辨率（Anime4K 模型）** 和 **LLM OCR 实时翻译** 加持。
+> **统一、无需客户端的 WebRTC/WebSocket 串流中枢，连接你的所有屏幕。**
+
+Scrmux 将物理 Android 设备、Redroid 云手机、Sunshine/Wolf 游戏主机、无头 Linux 桌面和 RK3588 HDMI 采集画面整合到一个现代化的 Web 控制台中。它专为超低延迟和高效工作流打造，在浏览器中提供接近原生的控制体验，并支持客户端 AI 超分辨率、LLM 翻译和通行密钥安全登录。
 
 > [!NOTE]
-> **项目更名**：**Webscreen** 现已更名为 **Scrmux**（Unified Web Screen Multiplexer，统一网页屏幕多路复用器）。
-> 原有的 GitHub 链接将自动重定向。请将您的 CLI 命令、配置文件路径以及 Docker 镜像引用更新为 `scrmux`。
+> **项目更名**：**Webscreen** 现已更名为 **Scrmux**（Screen Multiplexer，屏幕多路复用器）。如果使用 Docker，请记得更新配置！
+
+> [!NOTE]
+> 为获得最佳性能和兼容性，强烈推荐使用 Chrome 或其他 **Chromium 内核浏览器**。
 
 [English](./README.md) • [日本語](./README.jp.md)
 
 ---
 
+https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
+
+<img width="4971" height="2555" alt="展示" src="https://github.com/user-attachments/assets/26454a97-8094-45e2-b255-1d5346ad9949" />
+
 ## ⚡ 为什么选择 scrmux？
 
-大多数远程串流工具迫使你在多个应用之间来回切换、忍受低码率下的模糊画质，或者手动截图翻译外语文本。**Scrmux 将所有功能整合进一个轻量级的 Web 界面中：**
+**Scrmux 将所有功能整合进一个轻量级的 Web 界面中：**
 
-* 🔍 **客户端 WebSR 超分辨率**：直接利用浏览器的 WebGPU/WebGL 着色器对低码率画面进行实时超分 —— 无需消耗额外的服务端 GPU 算力，即可在受限网络下获得锐利的文字和清晰的游戏画面。
+* 🏹 **权限可控的屏幕分享**：一键与朋友分享屏幕，自定义控制权限和访问有效期；串流结束后分享链接自动失效。
+* 🔍 **客户端 WebSR 超分辨率**：直接利用浏览器的 WebGPU/WebGL 着色器对画面进行超分 —— 无需消耗额外的服务端 GPU 算力，即可在受限网络或游玩老游戏时获得锐利的文字和清晰的游戏画面。
 * 🌐 **即时 LLM OCR 翻译**：正在玩未汉化的外语游戏或观看外语直播？只需在屏幕上框选任意区域，即可通过你偏好的 LLM 接口实时提取并翻译文本。
+* 📁 **Android 双向文件传输**：将文件拖放到远程画面即可保存到 `/sdcard/Download`（`.apk` 文件会自动安装）；也可使用侧边栏文件管理器浏览和下载 Android 设备上的文件。
 * 🧩 **全能串流中枢**：在一个统一的仪表盘中管理物理 Android 手机、**Redroid** 云手机、**Sunshine/Wolf** 游戏主机、无头 **Linux** 桌面以及 **RK3588 HDMI-in** 采集画面。
 * 🚀 **客户端零安装**：原生支持 Linux、Windows、macOS、Docker 和 **Android Termux**（`amd64` & `arm64`）。通过任意现代浏览器使用 WebRTC 或 WebSocket 即可访问，无需安装任何客户端 App。
+* 🔒 **通行密钥登录**：使用通行密钥保护数据和设备，无需反复输入密码。
+* ⭐ **不止于串流**：更多高级功能正在开发中！
 
 ## 🎯 适用人群
 
@@ -29,9 +57,9 @@
 
 | 后端 | 音视频支持 | 输入与控制 | 附加特性 |
 | --- | --- | --- | --- |
-| **Android (`scrcpy`)** | 低延迟 H.264 / H.265 + 音频 | 多点触控（支持压感）、UHID 鼠标 / 键盘 / 手柄 | 无线 ADB 配对、剪贴板同步、完美支持 Redroid |
-| **GameStream (`Sunshine` / `Wolf`)** | 低延迟 H.264 / H.265 + 音频 | 鼠标、键盘、触控、手柄 | 完整桌面与云游戏支持 |
-| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（Xorg/Sway 支持 GPU 硬件加速） | 鼠标、键盘、触控（`uinput` / `seatd`） | 无头（Headless）虚拟桌面 |
+| **Android (`scrcpy`)** | 低延迟 H.264 / H.265 + 音频 | 多点触控（支持压感）、UHID 鼠标 / 键盘 / 手柄 | 双向文件传输、剪贴板同步 |
+| **GameStream (`Sunshine` / `Wolf`)** | 低延迟 H.264 / H.265 + 音频 | 鼠标、键盘、触控、手柄 | - |
+| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（Xorg/Sway 支持 GPU 硬件加速） | 鼠标、键盘、触控（`uinput` / `seatd`） | - |
 | **RK3588 (`rk3588-hdmirx`)** | 通过 RKMPP 硬件编码采集 HDMI-in | 仅观看 | 已在 OrangePi 5 Plus Armbian 厂商内核上测试通过 |
 
 串流页面的统计按钮可开关浮层，约每秒更新一次。浮层分别显示源分辨率和启用时超分输出画布的尺寸及完成渲染帧率，以及视频载荷码率和解码帧率（两种帧率均不是屏幕显示帧率）。WebRTC 在浏览器支持时还显示 RTT、RTP 丢包率及抖动；WebSocket 显示解码队列、开启浮层以来客户端跳过的包数，以及浏览器到 scrmux 控制连接的应用层 RTT（不是到远端设备的 RTT）。不可用的值显示为 `—`。
@@ -42,7 +70,7 @@ scrmux 采用三层架构：**浏览器（观看端）** ↔ **scrmux 服务端�
 
 ### 1. 浏览器端（客户端）
 
-* **现代 Web 浏览器**：支持 **WebRTC** 硬件解码（**H.264 High Profile** 或 **H.265 Main Profile**）的 Chrome、Edge、Safari 或 Firefox。
+* **现代 Web 浏览器**：支持 **WebCodecs** 硬件解码的 Chrome、Edge、Safari 或 Firefox。
 * **HTTPS 环境** *（推荐）*：如需使用 **WebSR 超分辨率**、**剪贴板同步** 或 **WebSocket** 串流模式，则必须启用 HTTPS。
 
 ---
@@ -67,7 +95,7 @@ sudo apt update && sudo apt install -y adb
 
 # 2. 下载最新的 scrmux 二进制文件 (amd64) 和默认配置文件：
 mkdir -p scrmux/data && cd scrmux
-curl -fL https://github.com/huonwe/scrmux/releases/latest/download/scrmux-linux-amd64 -o scrmux
+curl -fL https://github.com/huonwe/scrmux/releases/rolling/download/scrmux-linux-amd64 -o scrmux
 curl -fsSL https://raw.githubusercontent.com/huonwe/scrmux/main/config.yml -o ./data/config.yml
 chmod +x scrmux
 
@@ -158,16 +186,27 @@ services:
     restart: unless-stopped
     volumes:
       - /dev/bus/usb:/dev/bus/usb
+      - ./data:/scrmux/data
     privileged: true
     environment:
       - TLS=true
-      - IP="0.0.0.0"
-      - PORT=8081
+      - LISTEN="0.0.0.0:8081"
 
 
 ```
 
-> 💡 **提示**：考虑到 WebRTC 的 UDP 流量传输以及 USB 设备连接的稳定性，强烈建议使用 `host` 网络模式。
+也可以在 `data/config.yml` 中修改或添加以下选项：
+
+- `listen`：字符串，服务端监听地址，默认为 `127.0.0.1:8081`。
+- `tls`：布尔值，是否启用内置 TLS。
+- `domain`：字符串，包含在 TLS 证书中的域名。
+- `jwt_secret`：字符串。
+- `trusted_ips`：字符串列表，来自这些 IP 的访问可以使用 PIN 解锁。
+- `pin`：字符串，必须为 6 位数字。
+- `mtu`、`udp_range_start`、`udp_range_end`：整数。
+- `ice_servers`：字符串列表。
+
+命令行参数和环境变量会覆盖 `config.yml` 中的值。
 
 #### Android 设备配对
 
@@ -205,10 +244,18 @@ Android 和 GameStream 发现会在支持组播的网卡上分别使用 IPv4 和
 
 ## 🤝 致谢
 
+本项目使用并集成了以下开源项目、模型和运行时：
+
+* **[scrcpy](https://github.com/Genymobile/scrcpy)** — 使用预编译的 `scrcpy-server` 进行 Android 屏幕采集和设备控制。
+* **[Pion WebRTC](https://github.com/pion/webrtc)** — 提供实时媒体和数据传输的纯 Go WebRTC 实现。
+* **[WebSR](https://github.com/sb2702/websr)** — 超分辨率着色器、推理实现及预训练模型权重。
+* **[Anime4K](https://github.com/bloc97/anime4k)** — 超分辨率预训练模型权重。
+* **[PaddleOCR (PP-OCR)](https://github.com/PaddlePaddle/PaddleOCR)** — 预训练文本检测和识别模型（运行时由客户端从 Hugging Face 动态获取）。
+
 * 衷心感谢 [@Enterpr1se0](https://github.com/Enterpr1se0) 和 [@rogniceguy-max](https://github.com/rogniceguy-max) 修复连接相关 Bug！
 * 衷心感谢 [youyoudezhuzhu/scrmux](https://github.com/youyoudezhuzhu/scrmux) 修复未使用的 sdriver 资源释放 Bug！
 * 感谢 [websr](https://github.com/sb2702/websr) 提供的超分辨率技术支持。
 
 ## 📄 开源协议
 
-本项目基于 **GNU Affero General Public License v3.0** 协议开源。
+本项目基于 **GNU Affero General Public License v3.0** 或更高版本（`AGPL-3.0-or-later`）开源，详见 [LICENSE](LICENSE)。

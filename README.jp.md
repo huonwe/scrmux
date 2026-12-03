@@ -1,23 +1,51 @@
-**あらゆるブラウザを、AI強化された汎用リモートスクリーンへ。**
+<h1 align="center">
+  <img src="public/static/favicon/logo.svg" alt="scrmux logo" width="120" />
+  <br />
+  Scrmux
+</h1>
+<p align="center">
+  <img src="https://img.shields.io/badge/Code-AI--assisted%20%7C%20No%20vibe%20coding-0ea5e9">
+  <a href="https://github.com/huonwe/scrmux/releases"><img src="https://img.shields.io/github/v/release/huonwe/scrmux?style=color=blue" alt="GitHub Release"></a>
+  <a href="https://github.com/huonwe/scrmux/stargazers"><img src="https://img.shields.io/github/stars/huonwe/scrmux?style=color=yellow" alt="GitHub Stars"></a>
+  <a href="https://hub.docker.com/r/dukihiroi/webscreen"><img src="https://img.shields.io/docker/pulls/dukihiroi/webscreen?style=logo=docker&label=Docker%20Pulls" alt="Docker Pulls"></a>
+  <a href="https://github.com/huonwe/scrmux/commits/main"><img src="https://img.shields.io/github/last-commit/huonwe/scrmux" alt="Last Commit"></a>
+  <a href="https://www.gnu.org/licenses/agpl-3.0"><img src="https://img.shields.io/badge/License-AGPL_v3-purple" alt="License: AGPL v3"></a>
+  <img src="https://img.shields.io/badge/Deployment-Single_Binary-00ADD8?style=logo=go&logoColor=white" alt="Single Binary">
+  <img src="https://img.shields.io/badge/Arch-amd64%20%7C%20arm64-success" alt="Architectures">
+  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Termux-lightgrey" alt="Platforms">
+  <img src="https://img.shields.io/badge/AI-Real--time%20Super%20Resolution%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
+</p>
 
-単一のセルフホストGoバイナリから **Android**、**GameStream (Sunshine/Wolf)**、**Linux デスクトップ**、および **RK3588 HDMI-in** をストリーミング可能。クライアント側の **WebSR 超解像（Anime4K モデル）** と **LLM OCR リアルタイム翻訳** を搭載しています。
+> **あらゆる画面をつなぐ、クライアントアプリ不要の統合 WebRTC/WebSocket ストリーミングハブ。**
+
+Scrmux は物理 Android 端末、Redroid クラウドフォン、Sunshine/Wolf ゲーミング PC、ヘッドレス Linux デスクトップ、RK3588 HDMI キャプチャ映像を、単一のモダンな Web ダッシュボードに統合します。超低遅延と効率的なワークフローを目指し、ブラウザーでネイティブに近い操作、クライアント側 AI 超解像、LLM 翻訳、パスキー認証を提供します。
 
 > [!NOTE]
-> **プロジェクト名変更のお知らせ**：**Webscreen** は **Scrmux**（Unified Web Screen Multiplexer）に名称を変更しました。
-> 既存の GitHub リンクは自動的にリダイレクトされます。CLI コマンド、設定ファイルのパス、および Docker イメージの参照先を `scrmux` に更新してください。
+> **プロジェクト名変更のお知らせ**：**Webscreen** は **Scrmux**（Screen Multiplexer）に名称を変更しました。Docker をご利用の場合は設定を更新してください。
+
+> [!NOTE]
+> 最高の性能と互換性を得るため、Chrome または **Chromium ベースのブラウザー**を強く推奨します。
 
 [English](./README.md) • [简体中文](./README.zh.md)
 
 ---
 
+https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
+
+<img width="4971" height="2555" alt="紹介画像" src="https://github.com/user-attachments/assets/26454a97-8094-45e2-b255-1d5346ad9949" />
+
 ## ⚡ なぜ scrmux なのか？
 
-従来のリモートストリーミングツールでは、複数のアプリを使い分けたり、低ビットレートによるぼやけた画質に我慢したり、外国語テキストを手動でスクリーンショットして翻訳したりする必要がありました。**Scrmux はこれらすべてを1つの軽量な Web インターフェースに統合します：**
+**Scrmux はすべてを1つの軽量な Web インターフェースに統合します：**
 
-* 🔍 **クライアント側 WebSR 超解像**：ブラウザの WebGPU/WebGL シェーダーを使用して、低ビットレートの映像をブラウザ上で直接アップスケール。サーバー側の GPU 負荷を増やすことなく、帯域幅が制限されたネットワーク環境でも鮮明なテキストとシャープなゲーム映像を実現します。
+* 🏹 **権限を制限した画面共有**：ワンクリックで友人に画面を共有し、操作権限と有効期間を設定できます。配信終了時に共有リンクは自動的に失効します。
+* 🔍 **クライアント側 WebSR 超解像**：ブラウザの WebGPU/WebGL シェーダーを使用して映像をアップスケール。サーバー側の GPU 負荷を増やさず、帯域幅が制限された環境や古いゲームでも鮮明な文字と映像を実現します。
 * 🌐 **即時 LLM OCR 翻訳**：未翻訳の海外ゲームをプレイ中、または外国語の配信を視聴中ですか？画面上の任意の領域をドラッグして選択するだけで、お好みの LLM エンドポイントを介してテキストをリアルタイムに抽出・翻訳できます。
+* 📁 **Android 双方向ファイル転送**：ファイルを遠隔画面にドラッグ＆ドロップすると `/sdcard/Download` に保存されます（`.apk` は自動的にインストール）。サイドバーのファイルマネージャーから Android 端末のファイルを閲覧・ダウンロードすることもできます。
 * 🧩 **オールインワン・ストリーミングハブ**：物理 Android 端末、**Redroid** クラウドフォン、**Sunshine/Wolf** ゲーミング PC、ヘッドレス **Linux** デスクトップ、および **RK3588 HDMI-in** キャプチャ映像を、単一の統合ダッシュボードから一元管理できます。
 * 🚀 **クライアント側セットアップ不要**：Linux、Windows、macOS、Docker、および **Android Termux**（`amd64` & `arm64`）でネイティブ動作。最新のブラウザから WebRTC または WebSocket 経由ですべてにアクセスでき、専用クライアントアプリは不要です。
+* 🔒 **パスキーでログイン**：パスキーでデータとデバイスを保護し、パスワード入力の手間を省けます。
+* ⭐ **ストリーミングだけではありません**：さらに高度な機能を開発中です！
 
 ## 🎯 主な対象ユーザー
 
@@ -29,10 +57,12 @@
 
 | バックエンド | 映像・音声 | 入力・操作 | 追加機能 |
 | --- | --- | --- | --- |
-| **Android (`scrcpy`)** | 低遅延 H.264 / H.265 + 音声 | マルチタッチ（筆圧対応）、UHID マウス / キーボード / ゲームパッド | ワイヤレス ADB ペアリング、クリップボード同期、Redroid 対応 |
-| **GameStream (`Sunshine` / `Wolf`)** | 低遅延 H.264 / H.265 + 音声 | マウス、キーボード、タッチ、ゲームパッド | フルデスクトップ＆クラウドゲーミング対応 |
-| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（Xorg/Sway では GPU アクセラレーション対応） | マウス、キーボード、タッチ（`uinput` / `seatd`） | ヘッドレス仮想デスクトップ |
+| **Android (`scrcpy`)** | 低遅延 H.264 / H.265 + 音声 | マルチタッチ（筆圧対応）、UHID マウス / キーボード / ゲームパッド | 双方向ファイル転送、クリップボード同期 |
+| **GameStream (`Sunshine` / `Wolf`)** | 低遅延 H.264 / H.265 + 音声 | マウス、キーボード、タッチ、ゲームパッド | - |
+| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（Xorg/Sway では GPU アクセラレーション対応） | マウス、キーボード、タッチ（`uinput` / `seatd`） | - |
 | **RK3588 (`rk3588-hdmirx`)** | RKMPP ハードウェアエンコードによる HDMI-in 入力 | 視聴のみ（View-only） | OrangePi 5 Plus Armbian ベンダーカーネルで動作確認済み |
+
+配信画面の統計ボタンで表示を切り替えられ、約1秒ごとに更新されます。ソース解像度、超解像が有効な場合の出力キャンバスサイズと描画完了 FPS、映像ペイロードのビットレートとデコード FPS を表示します（どちらの FPS も画面の表示 FPS ではありません）。WebRTC ではブラウザーが提供する場合に RTT、RTP 損失率、ジッターも表示します。WebSocket ではデコーダーキュー、統計表示を有効にしてからのクライアント側スキップ数、およびブラウザーと scrmux 間の制御接続におけるアプリケーションレベルの RTT（遠隔デバイスまでの RTT ではありません）を表示します。取得できない値は `—` と表示されます。
 
 ## 🛠️ 動作要件・事前準備
 
@@ -40,7 +70,7 @@ scrmux は **ブラウザ（視聴側）** ↔ **scrmux サーバー（中継/�
 
 ### 1. ブラウザ側（クライアント）
 
-* **最新の Web ブラウザ**：**WebRTC** ハードウェアデコード（**H.264 High Profile** または **H.265 Main Profile**）に対応した Chrome、Edge、Safari、または Firefox。
+* **最新の Web ブラウザ**：**WebCodecs** ハードウェアデコードに対応した Chrome、Edge、Safari、または Firefox。
 * **HTTPS 環境** *（推奨）*：**WebSR 超解像**、**クリップボード同期**、または **WebSocket** ストリーミングモードを使用する場合に必要です。
 
 ---
@@ -65,7 +95,7 @@ sudo apt update && sudo apt install -y adb
 
 # 2. 最新の scrmux バイナリ (amd64) とデフォルト設定ファイルをダウンロード:
 mkdir -p scrmux/data && cd scrmux
-curl -fL https://github.com/huonwe/scrmux/releases/latest/download/scrmux-linux-amd64 -o scrmux
+curl -fL https://github.com/huonwe/scrmux/releases/rolling/download/scrmux-linux-amd64 -o scrmux
 curl -fsSL https://raw.githubusercontent.com/huonwe/scrmux/main/config.yml -o ./data/config.yml
 chmod +x scrmux
 
@@ -154,16 +184,27 @@ services:
     restart: unless-stopped
     volumes:
       - /dev/bus/usb:/dev/bus/usb
+      - ./data:/scrmux/data
     privileged: true
     environment:
       - TLS=true
-      - IP="0.0.0.0"
-      - PORT=8081
+      - LISTEN="0.0.0.0:8081"
 
 
 ```
 
-> 💡 **ヒント：** WebRTC の UDP 通信および USB デバイス接続の安定性を確保するため、`host` ネットワークモードの使用を強く推奨します。
+`data/config.yml` では以下の設定も変更・追加できます：
+
+- `listen`：文字列。サーバーの待受アドレス。既定値は `127.0.0.1:8081`。
+- `tls`：真偽値。内蔵 TLS を有効にするかどうか。
+- `domain`：文字列。TLS 証明書に含めるドメイン。
+- `jwt_secret`：文字列。
+- `trusted_ips`：文字列のリスト。これらの IP からのアクセスでは PIN 解除を利用できます。
+- `pin`：文字列。6桁の数字を指定します。
+- `mtu`、`udp_range_start`、`udp_range_end`：整数。
+- `ice_servers`：文字列のリスト。
+
+コマンドライン引数と環境変数は `config.yml` の値より優先されます。
 
 #### Android のペアリング
 
@@ -201,10 +242,18 @@ Android と GameStream の検出は、マルチキャスト対応インターフ
 
 ## 🤝 謝辞
 
+本プロジェクトは以下のオープンソースプロジェクト、モデル、ランタイムを利用・統合しています：
+
+* **[scrcpy](https://github.com/Genymobile/scrcpy)** — Android 画面のキャプチャと端末操作に使用するビルド済み `scrcpy-server`。
+* **[Pion WebRTC](https://github.com/pion/webrtc)** — リアルタイムのメディア・データ転送を支える純 Go 製 WebRTC 実装。
+* **[WebSR](https://github.com/sb2702/websr)** — 超解像シェーダー・推論の実装と学習済みモデルの重み。
+* **[Anime4K](https://github.com/bloc97/anime4k)** — 超解像用の学習済みモデルの重み。
+* **[PaddleOCR (PP-OCR)](https://github.com/PaddlePaddle/PaddleOCR)** — 学習済みテキスト検出・認識モデル（実行時にクライアントが Hugging Face から取得）。
+
 * 接続関連のバグを修正してくださった [@Enterpr1se0](https://github.com/Enterpr1se0) 氏と [@rogniceguy-max](https://github.com/rogniceguy-max) 氏に深く感謝いたします！
 * 未使用の sdriver リソース解放バグの修正してくださった [youyoudezhuzhu/webscreen](https://github.com/youyoudezhuzhu/webscreen) に深く感謝いたします！
 * 超解像技術の利用にあたり、[websr](https://github.com/sb2702/websr) に感謝いたします。
 
 ## 📄 ライセンス
 
-本プロジェクトは **GNU Affero General Public License v3.0** の下でライセンスされています。
+本プロジェクトは **GNU Affero General Public License v3.0** 以降（`AGPL-3.0-or-later`）の下でライセンスされています。詳細は [LICENSE](LICENSE) を参照してください。
