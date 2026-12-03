@@ -41,20 +41,10 @@ dialog.innerHTML = `
 
         <fieldset class="share-permissions">
             <legend>${i18n.t('share_permissions')}</legend>
-            <label class="share-option">
-                <input type="checkbox" name="read" checked>
-                <span class="share-checkbox" aria-hidden="true"></span>
-                <span class="share-option-text">${i18n.t('share_read')}</span>
-            </label>
             <label class="share-option share-option--warn">
                 <input type="checkbox" name="write">
                 <span class="share-checkbox" aria-hidden="true"></span>
                 <span class="share-option-text">${i18n.t('share_write')}</span>
-            </label>
-            <label class="share-option share-option--warn">
-                <input type="checkbox" name="advanced">
-                <span class="share-checkbox" aria-hidden="true"></span>
-                <span class="share-option-text">${i18n.t('share_advanced')}</span>
             </label>
         </fieldset>
 
@@ -99,9 +89,7 @@ dialog.innerHTML = `
 getCanvasContainer().appendChild(dialog);
 
 const form = dialog.querySelector('form');
-const read = form.elements.read;
 const write = form.elements.write;
-const advanced = form.elements.advanced;
 const expiry = form.elements.expires_in;
 const result = dialog.querySelector('.share-result');
 const link = dialog.querySelector('#share-link');
@@ -160,9 +148,7 @@ form.addEventListener('submit', async (event) => {
         return;
     }
 
-    const permission = (read.checked ? 0b100 : 0) |
-        (write.checked ? 0b010 : 0) |
-        (advanced.checked ? 0b001 : 0);
+    const permission = 0b100 | (write.checked ? 0b010 : 0);
 
     result.hidden = true;
     link.value = '';
@@ -171,7 +157,7 @@ form.addEventListener('submit', async (event) => {
 
     generate.disabled = true;
     generate.classList.add('is-loading');
-    read.disabled = write.disabled = advanced.disabled = expiry.disabled = true;
+    write.disabled = expiry.disabled = true;
 
     try {
         const response = await fetch('/screen/generate-share', {
@@ -189,14 +175,15 @@ form.addEventListener('submit', async (event) => {
         if (typeof data.token !== 'string' || !data.token) {
             throw new Error(i18n.t('share_invalid_response'));
         }
-        link.value = new URL(`/shared/screen/${encodeURIComponent(data.token)}`, window.location.origin).href;
+        link.value = new URL(`/shared/screen#${encodeURIComponent(data.token)}`, window.location.origin).href;
         result.hidden = false;
+        copy.click()
     } catch (err) {
         setStatus(i18n.t('share_failed', { msg: err.message }), 'error');
     } finally {
         generate.disabled = false;
         generate.classList.remove('is-loading');
-        read.disabled = write.disabled = advanced.disabled = expiry.disabled = false;
+        write.disabled = expiry.disabled = false;
     }
 });
 

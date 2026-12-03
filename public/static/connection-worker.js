@@ -129,7 +129,7 @@ async function cleanup() {
 }
 
 // ================= 4. WebSocket + WebCodecs 模式 =================
-async function startWebSocketMode(url, videoCodec, audioCodec = 'opus') {
+async function startWebSocketMode(url, videoCodec, audioCodec = 'opus', shareToken) {
   await cleanup();
 
   ws = new WebSocket(url);
@@ -188,11 +188,22 @@ async function startWebSocketMode(url, videoCodec, audioCodec = 'opus') {
 
   // 3. 建立 WebSocket 连接
   ws.onopen = () => {
+    if (shareToken) ws.send(JSON.stringify({ token: shareToken }));
     self.postMessage({ type: 'ws-status', status: 'connected' });
   };
 
   ws.onmessage = (event) => {
     if (typeof event.data === 'string') {
+      if (shareToken) {
+        try {
+          const message = JSON.parse(event.data);
+          if (message.status === 'error') {
+            self.postMessage({ type: 'error', source: 'websocket', message: message.message || 'Stream connection failed' });
+          }
+        } catch (error) {
+          self.postMessage({ type: 'error', source: 'websocket', message: 'Invalid stream response' });
+        }
+      }
       self.postMessage({ type: 'ws-text', data: event.data });
       return;
     }
@@ -358,10 +369,9 @@ self.onmessage = async (e) => {
       console.log('Starting WebSocket mode with sessionID:', session_id);
       const protocol = self.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const params = new URLSearchParams({ transport_for: session_id });
-      if (shareToken) params.set('token', shareToken);
       const path = shareToken ? '/shared/screen/ws' : '/screen/ws';
       const url = `${protocol}//${self.location.host}${path}?${params}`;
-      await startWebSocketMode(url, video_codec, audio_codec);
+      await startWebSocketMode(url, video_codec, audio_codec, shareToken);
       break;
     }
 

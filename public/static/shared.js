@@ -9,6 +9,28 @@ const info = document.getElementById('share-stream-info');
 const fields = document.getElementById('share-config-fields');
 const viewer = document.getElementById('shared-viewer');
 const submit = form.querySelector('button[type="submit"]');
+const languageSwitcher = document.getElementById('shared-language-switcher');
+let guestSchema;
+
+function getEditableValues() {
+    return Object.fromEntries(Array.from(fields.querySelectorAll('input, select'), input => [
+        input.name,
+        input.type === 'checkbox' ? input.checked : input.value
+    ]));
+}
+
+document.querySelectorAll('.lang-btn').forEach(button => {
+    button.addEventListener('click', () => {
+        const language = button.dataset.lang;
+        if (!language) return;
+        const editableValues = getEditableValues();
+        i18n.setLang(language);
+        languageSwitcher.setAttribute('aria-label', i18n.t('share_language_selector'));
+        if (guestConfig && guestSchema) {
+            renderConfig(guestConfig, guestSchema, editableValues);
+        }
+    });
+});
 
 function showStatus(message, state = 'error') {
     status.textContent = message;
@@ -29,7 +51,7 @@ function addInfo(key, value, { mono = false, full = false } = {}) {
     const content = document.createElement('dd');
     if (mono) content.className = 'is-mono';
 
-    if (value instanceof Node) {
+    if (value && typeof value === 'object' && typeof value.nodeType === 'number') {
         content.appendChild(value);
     } else {
         content.textContent = value === '' || value == null ? '—' : String(value);
@@ -59,7 +81,7 @@ function renderPermissions(permissionMask) {
     return wrap;
 }
 
-function renderConfig(config, schema) {
+function renderConfig(config, schema, editableValues = {}) {
     if (!config || typeof config !== 'object' ||
         typeof config.video_codec !== 'string' || !config.video_codec ||
         typeof config.audio_codec !== 'string' || !config.audio_codec ||
@@ -72,7 +94,10 @@ function renderConfig(config, schema) {
 
     addInfo('share_device_type', config.device_type);
     const expiry = new Date(config.expires_at * 1000);
-    addInfo('share_expires_at', Number.isFinite(expiry.getTime()) ? expiry.toLocaleString() : '—', { mono: true });
+    const dateLocale = { en: 'en', zh: 'zh-CN', ja: 'ja-JP' }[i18n.lang] || 'en';
+    addInfo('share_expires_at', Number.isFinite(expiry.getTime())
+        ? new Intl.DateTimeFormat(dateLocale).format(expiry)
+        : '—', { mono: true });
     addInfo('video_codec', config.video_codec, { mono: true });
     addInfo('audio_codec', config.audio_codec, { mono: true });
     addInfo('video_bit_rate', config.video_bit_rate, { mono: true });
@@ -95,6 +120,10 @@ function renderConfig(config, schema) {
 
         const label = document.createElement('label');
         label.textContent = i18n.t(param.name);
+        const descriptionKey = `share_config_${param.name}_description`;
+        const translatedDescription = i18n.t(descriptionKey);
+        const description = translatedDescription === descriptionKey ? param.description : translatedDescription;
+        const currentValue = editableValues[param.name] ?? param.default;
 
         const input = document.createElement(param.options?.length ? 'select' : 'input');
         input.name = param.name;
@@ -104,15 +133,15 @@ function renderConfig(config, schema) {
 
         if (isBoolean) {
             input.type = 'checkbox';
-            input.checked = param.default === true || param.default === 'true';
+            input.checked = currentValue === true || currentValue === 'true';
 
             const meta = document.createElement('div');
             meta.className = 'share-field-meta';
             meta.appendChild(label);
-            if (param.description) {
-                const description = document.createElement('small');
-                description.textContent = param.description;
-                meta.appendChild(description);
+            if (description) {
+                const descriptionElement = document.createElement('small');
+                descriptionElement.textContent = description;
+                meta.appendChild(descriptionElement);
             }
 
             const switchLabel = document.createElement('label');
@@ -136,7 +165,7 @@ function renderConfig(config, schema) {
                     option.textContent = value;
                     input.appendChild(option);
                 }
-                input.value = String(param.default ?? '');
+                input.value = String(currentValue ?? '');
                 const selectWrap = document.createElement('div');
                 selectWrap.className = 'share-select-wrap';
                 selectWrap.appendChild(input);
@@ -144,14 +173,14 @@ function renderConfig(config, schema) {
             } else {
                 input.type = param.type === 'integer' || param.type === 'number' ? 'number' : 'text';
                 if (param.type === 'number') input.step = 'any';
-                input.value = String(param.default ?? '');
+                input.value = String(currentValue ?? '');
                 row.appendChild(input);
             }
 
-            if (param.description) {
-                const description = document.createElement('small');
-                description.textContent = param.description;
-                row.appendChild(description);
+            if (description) {
+                const descriptionElement = document.createElement('small');
+                descriptionElement.textContent = description;
+                row.appendChild(descriptionElement);
             }
             inputGroup.appendChild(row);
         }
@@ -163,19 +192,22 @@ function renderConfig(config, schema) {
 }
 
 function getToken() {
-    const parts = window.location.pathname.split('/');
-    return decodeURIComponent(parts[parts.length - 1]);
+    try {
+        return decodeURIComponent(window.location.hash.slice(1));
+    } catch {
+        throw new Error(i18n.t('share_invalid_link'));
+    }
 }
 
 let socket;
 let guestConfig;
 try {
     const token = getToken();
-    if (!token || token === 'ws') throw new Error(i18n.t('share_invalid_link'));
+    if (!token) throw new Error(i18n.t('share_invalid_link'));
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const query = new URLSearchParams({ token });
-    socket = new WebSocket(`${protocol}//${window.location.host}/shared/screen/ws?${query}`);
+    socket = new WebSocket(`${protocol}//${window.location.host}/shared/screen/ws`);
     showStatus(i18n.t('share_authenticating'), 'loading');
+    socket.onopen = () => socket.send(JSON.stringify({ token }));
     socket.onerror = () => showStatus(i18n.t('share_connection_error'), 'error');
     socket.onclose = () => {
         if (setup.hidden) {
@@ -193,7 +225,8 @@ try {
                 throw new Error(i18n.t('share_invalid_response'));
             }
             guestConfig = message.guest_viewable_config;
-            renderConfig(guestConfig, message.general_editable_config);
+            guestSchema = message.general_editable_config;
+            renderConfig(guestConfig, guestSchema);
             settings.hidden = false;
             showStatus('');
         } catch (err) {

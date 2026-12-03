@@ -6,6 +6,38 @@
     display: none !important;
 }
 
+.shared-language-switcher {
+    position: fixed;
+    top: 14px;
+    right: 16px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    background: rgba(30, 31, 34, 0.94);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+
+.shared-language-switcher .lang-btn {
+    min-width: 34px;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 999px;
+    color: #c4c7c5;
+    background: transparent;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.shared-language-switcher .lang-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.shared-language-switcher .lang-btn.active { color: #062e6f; background: #a8c7fa; }
+
 #share-setup {
     --m3-bg: #0f1013;
     --m3-surface: #1e1f22;

@@ -6,10 +6,21 @@ const vm = require('node:vm');
 
 function setup(fetch) {
     class Element {
-        constructor() { this.listeners = {}; this.checked = false; this.value = ''; this.hidden = false; }
+        constructor() {
+            this.listeners = {};
+            this.checked = false;
+            this.value = '';
+            this.hidden = false;
+            this.dataset = {};
+            this.classList = { add() {}, remove() {} };
+        }
         addEventListener(name, callback) { this.listeners[name] = callback; }
         setAttribute() {}
         appendChild(child) { this.child = child; }
+        querySelector(selector) {
+            return this.children?.[selector] || (this.children = { ...this.children, [selector]: new Element() })[selector];
+        }
+        querySelectorAll() { return [this.closeButton || (this.closeButton = new Element())]; }
         showModal() { this.open = true; }
         close() { this.open = false; }
         focus() { this.focused = true; }
@@ -17,21 +28,23 @@ function setup(fetch) {
     }
     const form = new Element();
     form.elements = {
-        read: new Element(), write: new Element(), advanced: new Element(), expires_in: new Element()
+        write: new Element(), expires_in: new Element()
     };
-    form.elements.read.checked = true;
     form.elements.expires_in.value = '3600';
     const fields = {
         form,
         '.share-result': new Element(),
         '#share-link': new Element(),
-        '.share-error': new Element(),
+        '.share-status': new Element(),
         '[data-generate]': new Element(),
         '[data-copy]': new Element(),
         '[data-close]': new Element(),
     };
+    fields['[data-copy]'].querySelector = selector => selector === '.icon-copy'
+        ? (fields.copyIcon ||= new Element()) : (fields.checkIcon ||= new Element());
     const dialog = new Element();
     dialog.querySelector = selector => fields[selector];
+    dialog.querySelectorAll = () => [fields['[data-close]']];
     const button = new Element();
     let sessionID = 'master-session';
     let clipboardError = false;
@@ -49,7 +62,7 @@ function setup(fetch) {
             if (clipboardError) throw new Error('clipboard denied');
             copied.push(value);
         } } },
-        URL, fetch,
+        URL, fetch, setTimeout: () => 1, clearTimeout() {},
     });
     return {
         button, dialog, fields, form, copied,
@@ -68,15 +81,14 @@ test('share dialog generates a link with selected permission bits and expiry', a
     ctx.button.listeners.click();
     assert.equal(ctx.dialog.open, true);
     ctx.form.elements.write.checked = true;
-    ctx.form.elements.advanced.checked = true;
     ctx.form.elements.expires_in.value = '86400';
     await ctx.submit();
     assert.equal(requests[0].url, '/screen/generate-share');
     assert.equal(requests[0].options.method, 'POST');
     assert.deepEqual(JSON.parse(requests[0].options.body), {
-        session_id: 'master-session', permission: 7, expires_in: 86400,
+        session_id: 'master-session', permission: 6, expires_in: 86400,
     });
-    assert.equal(ctx.fields['#share-link'].value, 'https://example.test/shared/screen/token%2F%2B%3F');
+    assert.equal(ctx.fields['#share-link'].value, 'https://example.test/shared/screen#token%2F%2B%3F');
     assert.equal(ctx.fields['.share-result'].hidden, false);
     await ctx.fields['[data-copy]'].listeners.click();
     assert.deepEqual(ctx.copied, [ctx.fields['#share-link'].value]);
@@ -87,17 +99,16 @@ test('share dialog generates a link with selected permission bits and expiry', a
     assert.equal(ctx.dialog.open, false);
 });
 
-test('read-only and independent permissions are encoded correctly', async () => {
+test('read permission is always granted and write permission is optional', async () => {
     const permissions = [];
     const ctx = setup(async (url, options) => {
         permissions.push(JSON.parse(options.body).permission);
         return { ok: true, json: async () => ({ token: 'abc' }) };
     });
     await ctx.submit();
-    ctx.form.elements.read.checked = false;
-    ctx.form.elements.advanced.checked = true;
+    ctx.form.elements.write.checked = true;
     await ctx.submit();
-    assert.deepEqual(permissions, [4, 1]);
+    assert.deepEqual(permissions, [4, 6]);
 });
 
 test('session, server and clipboard failures are visible and do not leave a stale link', async () => {
@@ -105,20 +116,20 @@ test('session, server and clipboard failures are visible and do not leave a stal
     const ctx = setup(async () => response);
     ctx.setSessionID('');
     await ctx.submit();
-    assert.equal(ctx.fields['.share-error'].textContent, 'share_session_not_ready');
+    assert.equal(ctx.fields['.share-status'].textContent, 'share_session_not_ready');
     ctx.setSessionID('master-session');
     await ctx.submit();
     ctx.failClipboard();
     await ctx.fields['[data-copy]'].listeners.click();
     assert.equal(ctx.fields['#share-link'].selected, true);
-    assert.equal(ctx.fields['.share-error'].textContent, 'share_copy_failed');
+    assert.equal(ctx.fields['.share-status'].textContent, 'share_copy_failed');
     response = { ok: false, status: 403, json: async () => ({ error: 'Forbidden' }) };
     await ctx.submit();
-    assert.match(ctx.fields['.share-error'].textContent, /Forbidden/);
+    assert.match(ctx.fields['.share-status'].textContent, /Forbidden/);
     assert.equal(ctx.fields['.share-result'].hidden, true);
     assert.equal(ctx.fields['#share-link'].value, '');
     response = { ok: true, json: async () => ({}) };
     await ctx.submit();
-    assert.match(ctx.fields['.share-error'].textContent, /share_invalid_response/);
+    assert.match(ctx.fields['.share-status'].textContent, /share_invalid_response/);
     assert.equal(ctx.fields['[data-generate]'].disabled, false);
 });
