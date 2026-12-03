@@ -93,64 +93,7 @@ func (c *ADBClient) adb(args ...string) error {
 	return ExecADB(c.ctx, append([]string{"-s", c.deviceSerial}, args...)...)
 }
 
-func (c *ADBClient) SupportOpusAudio() bool {
-	// 1. 构造 shell 命令
-	cmdStr := "grep -i 'opus.encoder' " +
-		"/system/etc/media_codecs*.xml " +
-		"/system_ext/etc/media_codecs*.xml " +
-		"/vendor/etc/media_codecs*.xml " + //常见安卓真机
-		"/vendor/odm/etc/media_codecs*.xml " +
-		"/odm/etc/media_codecs*.xml " +
-		"/product/etc/media_codecs*.xml " +
-		"/apex/com.android.media.swcodec/etc/media_codecs*.xml " + //通用
-		"/apex/com.android.media/etc/media_codecs*.xml " +
-		" 2>/dev/null || true"
-	//扩展路径，编码器的参数文件路径不同设备不同，不添加"||true" 会导致返回状态码2无法正常返回stdout
-
-	// 2. 准备 adb 参数
-	var args []string
-	if c.deviceSerial != "" {
-		args = append(args, "-s", c.deviceSerial)
-	}
-	args = append(args, "shell", cmdStr)
-
-	// 3. 执行命令并捕获输出
-	// 使用 c.ctx 以便在父 Context 取消时能够中止命令
-	adbPath, err := utils.GetADBPath()
-	if err != nil {
-		log.Printf("Failed to get ADB path: %v", err)
-		return false
-	}
-	cmd := exec.CommandContext(c.ctx, adbPath, args...)
-
-	output, err := cmd.CombinedOutput() // 同时获取 stdout 和 stderr
-	if err != nil {
-		// 命令执行失败（可能是 adb 没连接，或者 app_process 报错）
-		log.Printf("Failed to check audio encoders: %v", err)
-		return false
-	}
-
-	// 4. 检查输出中是否包含 "opus.encoder"
-	outputStr := string(output)
-
-	// 调试日志：可选，查看设备实际返回了什么
-	log.Printf("opus Encoder : %s", outputStr)
-
-	return strings.Contains(outputStr, "opus.encoder")
-}
-
 func (c *ADBClient) SupportedVideoEncoderList() []string {
-	// 1. 构造 shell 命令
-	cmdStr := "grep -E '<MediaCodec name=\"[^\"]*encoder[^\"]*\"' " +
-		"/system/etc/media_codecs*.xml " +
-		"/system_ext/etc/media_codecs*.xml " +
-		"/vendor/etc/media_codecs*.xml " +
-		"/vendor/odm/etc/media_codecs*.xml " +
-		"/odm/etc/media_codecs*.xml " +
-		"/product/etc/media_codecs*.xml " +
-		"/apex/com.android.media.swcodec/etc/media_codecs*.xml " +
-		"/apex/com.android.media/etc/media_codecs*.xml " +
-		" 2>/dev/null || true"
 
 	var args []string
 	if c.deviceSerial != "" {
