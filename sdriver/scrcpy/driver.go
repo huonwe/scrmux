@@ -117,24 +117,6 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	// da.localMode = utils.IsLocalRootMode()
 	da.adbClient = NewADBClient(config["device_id"], da.scid, da.ctx)
 
-	// scrcpy defaults video/audio/control to true. The web UI omits them
-	// entirely for a device that was never configured, which would leave the
-	// server waiting for stream sockets that we never open, so apply the same
-	// defaults here and always pass every flag explicitly.
-	if config["video"] == "" {
-		config["video"] = "true"
-	}
-	if config["audio"] == "" {
-		config["audio"] = "true"
-	}
-	if config["control"] == "" {
-		config["control"] = "true"
-	}
-	if config["video_codec"] == "" {
-		config["video_codec"] = consts.CODEC_TYPE_H264
-	}
-
-	data, err := scrcpyServerData.ReadFile(SCRCPY_EMBED_PATH)
 	if err != nil {
 		log.Printf("[scrcpy] read scrcpy-server failed: %v", err)
 		return nil, err
@@ -184,13 +166,6 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 		da.MsgChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] Device does not support Opus audio encoding, disabling audio."}
 	}
 
-	var listener net.Listener
-
-	listener, err = net.Listen("tcp", ":"+localPort)
-	if err != nil {
-		log.Printf("[scrcpy] Listen port failed: %v", err)
-		return nil, err
-	}
 
 	// Release everything acquired so far when New fails after this point.
 	defer func() {
@@ -225,14 +200,6 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	video_bit_rate, err := parseVideoBitrate(video_bit_rate_str)
 	if err != nil {
 		return nil, fmt.Errorf("invalid video bit rate: %v", err)
-	}
-	if video_bit_rate <= 0 {
-		// An empty/zero bit rate would be forwarded to scrcpy and the encoder
-		// would not produce any frame (this is what the web UI sends when the
-		// device was never configured), so fall back to a sane default.
-		log.Printf("[scrcpy] invalid video bit rate %q, falling back to 4M", video_bit_rate_str)
-		video_bit_rate = 4_000_000
-		config["video_bit_rate"] = "4M"
 	}
 	if err := da.UpdateBitrate(video_bit_rate); err != nil {
 		return nil, err
@@ -298,9 +265,6 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	// 设置一个总的超时时间，如果在这个时间内没有建立所有连接，就认为失败
 	// scrcpy-server 启动失败通常会很快退出，或者根本连不上
 	timeout := time.Second * 5
-	if tcpListener, ok := listener.(*net.TCPListener); ok {
-		tcpListener.SetDeadline(time.Now().Add(timeout))
-	}
 
 	if options["video"] == "true" {
 		conn, err := listener.Accept()
@@ -352,17 +316,6 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 
 	listener.Close()
 
-	// 甜点值
-	if da.videoConn != nil {
-		if tcpConn, ok := da.videoConn.(*net.TCPConn); ok {
-			tcpConn.SetReadBuffer(4 * 1024 * 1024)
-		}
-	}
-	if da.audioConn != nil {
-		if tcpConn, ok := da.audioConn.(*net.TCPConn); ok {
-			tcpConn.SetReadBuffer(64 * 1024)
-		}
-	}
 
 	return da, nil
 }
