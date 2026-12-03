@@ -30,7 +30,7 @@ Stream **Android**, **Sunshine / Wolf**, **Linux Desktops**, and **RK3588 HDMI-i
 
 https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 
-<img width="4971" height="2555" alt="MERGED" src="https://github.com/user-attachments/assets/3028e7ca-cb78-4b96-9ec9-4f7b16bc88f5" />
+<img width="4971" height="2555" alt="MERGED" src="https://github.com/user-attachments/assets/ecac2ea4-f1ca-4862-a0e0-b8396f6bc016" />
 
 
 ## ⚡ Why scrmux?
