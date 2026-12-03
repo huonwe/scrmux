@@ -93,26 +93,56 @@ func (c *ADBClient) adb(args ...string) error {
 	return ExecADB(c.ctx, append([]string{"-s", c.deviceSerial}, args...)...)
 }
 
-func (c *ADBClient) SupportedVideoEncoderList() []string {
+// Directories that may hold the device's media codec definitions; the exact
+// location differs between vendors and Android versions.
+var mediaCodecDirs = []string{
+	"/system/etc",
+	"/system_ext/etc",
+	"/vendor/etc",
+	"/vendor/odm/etc",
+	"/odm/etc",
+	"/product/etc",
+	"/apex/com.android.media.swcodec/etc",
+	"/apex/com.android.media/etc",
+}
 
-	var args []string
-	if c.deviceSerial != "" {
-		args = append(args, "-s", c.deviceSerial)
+// grepMediaCodecs greps every media_codecs*.xml on the device for pattern and
+// returns the matching lines. The trailing "|| true" is required: grep exits
+// with 2 when some globs match nothing, which would otherwise discard stdout.
+func (c *ADBClient) grepMediaCodecs(pattern, flag string) (string, error) {
+	globs := make([]string, len(mediaCodecDirs))
+	for i, dir := range mediaCodecDirs {
+		globs[i] = dir + "/media_codecs*.xml"
 	}
-	args = append(args, "shell", cmdStr)
+	script := fmt.Sprintf("grep %s '%s' %s 2>/dev/null || true", flag, pattern, strings.Join(globs, " "))
+
+	args := []string{"shell", script}
+	if c.deviceSerial != "" {
+		args = append([]string{"-s", c.deviceSerial}, args...)
+	}
 	adbPath, err := utils.GetADBPath()
 	if err != nil {
-		log.Printf("Failed to get ADB path: %v", err)
-		return []string{}
+		return "", fmt.Errorf("locate adb: %w", err)
 	}
-	cmd := exec.CommandContext(c.ctx, adbPath, args...)
-	output, err := cmd.CombinedOutput()
+	out, err := exec.CommandContext(c.ctx, adbPath, args...).CombinedOutput()
+	return string(out), err
+}
+
+func (c *ADBClient) SupportOpusAudio() bool {
+	out, err := c.grepMediaCodecs("opus.encoder", "-i")
+	if err != nil {
+		log.Printf("Failed to check audio encoders: %v", err)
+		return false
+	}
+	return strings.Contains(out, "opus.encoder")
+}
+
+func (c *ADBClient) SupportedVideoEncoderList() []string {
+	outputStr, err := c.grepMediaCodecs(`<MediaCodec name="[^"]*encoder[^"]*"`, "-E")
 	if err != nil {
 		log.Printf("Failed to get supported encoders: %v", err)
 		return []string{}
 	}
-
-	outputStr := string(output)
 	var encoders []string
 	lines := strings.Split(outputStr, "\n")
 	for _, line := range lines {
