@@ -253,4 +253,71 @@ const translations = {
 };
 
 const languageLocales = { en: 'en', zh: 'cn', ja: 'jp' };
+const STORAGE_KEY = 'scrmux_lang';
+const ACTIVE_LANG_CLASSES = ['active', 'text-[var(--md-sys-color-primary)]', 'font-bold'];
+
+function pickInitialLang() {
+    const supported = Object.keys(languageLocales);
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (supported.includes(stored)) return stored;
+    const browser = (navigator.language || '').slice(0, 2);
+    return supported.includes(browser) ? browser : 'en';
+}
+
+class I18n {
+    constructor() {
+        this.lang = pickInitialLang();
+    }
+
+    setLang(lang) {
+        if (!Object.hasOwn(languageLocales, lang)) return;
+        this.lang = lang;
+        localStorage.setItem(STORAGE_KEY, lang);
+        this.apply();
+    }
+
+    // Look up `key` in the current locale, fall back to English, then to the key
+    // itself; `{name}` placeholders are filled from `params`.
+    t(key, params) {
+        const entry = translations[key] || {};
+        const text = entry[languageLocales[this.lang]] || entry.en || key;
+        if (!params || typeof params !== 'object') return text;
+        return text.replace(/\{(\w+)\}/g, (match, name) =>
+            Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match);
+    }
+
+    apply() {
+        document.documentElement.lang = this.lang === 'zh' ? 'zh-CN' : this.lang;
+
+        for (const el of document.querySelectorAll('[data-i18n]')) {
+            const text = this.t(el.getAttribute('data-i18n'));
+            if (el.tagName === 'INPUT' && el.hasAttribute('placeholder')) {
+                el.placeholder = text;
+            } else {
+                el.textContent = text;
+            }
+        }
+        for (const el of document.querySelectorAll('[data-i18n-placeholder]')) {
+            el.placeholder = this.t(el.getAttribute('data-i18n-placeholder'));
+        }
+        for (const el of document.querySelectorAll('[data-i18n-title]')) {
+            el.title = this.t(el.getAttribute('data-i18n-title'));
+        }
+
+        for (const btn of document.querySelectorAll('.lang-btn')) {
+            const selected = btn.dataset.lang === this.lang;
+            btn.classList.toggle('text-gray-400', !selected);
+            ACTIVE_LANG_CLASSES.forEach((cls) => btn.classList.toggle(cls, selected));
+        }
+    }
+}
+
+export const i18n = new I18n();
+export default i18n;
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => i18n.apply());
+} else {
+    i18n.apply();
+}
 
