@@ -234,3 +234,36 @@ html, body {
     margin: 5px 0;
     flex-shrink: 0;
 }
+
+.share-dialog {
+    width: min(400px, calc(100% - 32px));
+    box-sizing: border-box;
+    border: 1px solid #555;
+    border-radius: 10px;
+    padding: 20px;
+    color: #eee;
+    background: #222;
+}
+
+.share-dialog::backdrop { background: #000a; }
+.share-dialog h2 { margin: 0 0 12px; }
+.share-dialog p { line-height: 1.4; }
+.share-dialog fieldset { border: 1px solid #555; border-radius: 6px; }
+.share-dialog fieldset label { display: block; margin: 8px 0; }
+.share-expiry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.share-dialog button, .share-dialog select, .share-result input {
+    border: 1px solid #555;
+    border-radius: 5px;
+    padding: 7px 10px;
+    color: inherit;
+    background: #393939;
+    font: inherit;
+}
+.share-dialog button { cursor: pointer; }
+.share-dialog button:disabled { opacity: .5; cursor: default; }
+.share-error { color: #ffb4ab; overflow-wrap: anywhere; }
+.share-error:empty { display: none; }
+.share-result:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.share-result label { width: 100%; }
+.share-result input { flex: 1; min-width: 0; }
+.share-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

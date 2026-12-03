@@ -99,7 +99,7 @@ func (wm *WebMaster) setRouter() {
 	r.Use(wm.HybridAuthMiddleware())
 	screen := r.Group("/screen")
 	{
-		screen.GET("/:id", func(ctx *gin.Context) {
+		screen.GET("/:remoteuuid", func(ctx *gin.Context) {
 			ctx.FileFromFS("screen.html", http.FS(wm.staticFS))
 		})
 		screen.GET("/ws", wm.handleScreenWS)

@@ -18,9 +18,9 @@ type GuestViewableConfig struct {
 
 func (wm *WebMaster) handleGenerateShare(ctx *gin.Context) {
 	var req struct {
-		SessionID  string `json:"session_id"`
-		Permission []byte `json:"permission"`
-		ExpiresIn  int64  `json:"expires_in"`
+		SessionID  string           `json:"session_id"`
+		Permission nexus.Permission `json:"permission"`
+		ExpiresIn  int64            `json:"expires_in"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(400, gin.H{"error": "invalid request"})
@@ -140,23 +140,20 @@ func (wm *WebMaster) handleSharedScreenWS(ctx *gin.Context) {
 		return
 	}
 
-	viewSession, err := wm.Nexus.NewViewSession(req.Token, connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
+	viewSession, err := wm.Nexus.NewViewSession(req.Token, grant.permission, connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
 	if err != nil {
 		log.Println("Failed to create view session:", err)
 		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
-	viewSession.WSConn = conn
-	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBSOCKET {
-		conn.WriteJSON(map[string]any{"status": "incomplete", "session_id": viewSession.SessionID})
-	}
-
-	err = viewSession.ConnectToNexus(wm.Nexus, connectionConfig)
+	err = viewSession.ConnectToNexus(wm.Nexus, connectionConfig, conn)
 	if err != nil {
 		log.Println("Failed to connect view session to Nexus:", err)
 		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
+	conn.WriteJSON(map[string]any{"status": "incomplete", "session_id": viewSession.SessionID})
+
 	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBRTC {
 		finalSDP := viewSession.FinalSDP2Nexus
 		if finalSDP == "" {

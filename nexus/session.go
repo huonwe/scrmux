@@ -18,6 +18,7 @@ import (
 type ViewSession struct {
 	SessionID        string
 	UserID           string
+	Permission       Permission
 	CanControl       bool
 	ConnectionConfig ConnectionConfig
 
@@ -90,11 +91,9 @@ func (v *ViewSession) handleWebSocketControlMessage(message []byte) error {
 	return v.controlEventHandler(message)
 }
 
-// type androidPushFileEvent []byte
-
-// func (androidPushFileEvent) Type() sdriver.EventType { return AndroidPushFileType }
-
-// func New
+func (v *ViewSession) UpdatePermission(newPermission Permission) {
+	v.Permission = newPermission
+}
 
 func makeWebSocketMediaFrame(kind byte, keyFrame bool, pts uint64, payload []byte) []byte {
 	frame := make([]byte, 10+len(payload))

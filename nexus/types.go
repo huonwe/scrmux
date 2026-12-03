@@ -2,6 +2,8 @@ package nexus
 
 import "github.com/gorilla/websocket"
 
+type Permission uint8
+
 type ConnectionConfig struct {
 	Protocol string `json:"protocol_transport"`
 	// Video codec should be the same as how remote connect to the nexus

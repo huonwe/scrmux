@@ -76,23 +76,23 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 		return
 	}
 
-	viewSession, err := wm.Nexus.NewViewSession(userID.(string), connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
+	var permission nexus.Permission = 0b000
+
+	viewSession, err := wm.Nexus.NewViewSession(userID.(string), permission, connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
 	if err != nil {
 		log.Println("Failed to create view session:", err)
 		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
-	viewSession.WSConn = conn
-	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBSOCKET {
-		conn.WriteJSON(map[string]any{"status": "incomplete", "session_id": viewSession.SessionID})
-	}
 
-	err = viewSession.ConnectToNexus(wm.Nexus, connectionConfig)
+	err = viewSession.ConnectToNexus(wm.Nexus, connectionConfig, conn)
 	if err != nil {
 		log.Println("Failed to connect view session to Nexus:", err)
 		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
+
+	conn.WriteJSON(map[string]any{"status": "incomplete", "session_id": viewSession.SessionID})
 
 	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBRTC {
 		finalSDP := viewSession.FinalSDP2Nexus
@@ -114,11 +114,15 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 	log.Printf("Received remote config: %+v", remoteConfig)
 
 	// Connect to the remote device using the provided remote UUID
-	err = wm.Nexus.ConnectToRemote(remoteUUID, remoteConfig)
+	isFirst, err := wm.Nexus.ConnectToRemote(remoteUUID, remoteConfig)
 	if err != nil {
 		log.Println("Failed to connect to remote device:", err)
 		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
+	}
+	if isFirst {
+		permission := nexus.Permission(0b111)
+		viewSession.UpdatePermission(permission)
 	}
 	capabilities := wm.Nexus.GetRemoteCapabilities(remoteUUID)
 	media_meta := wm.Nexus.GetRemoteMediaMeta(remoteUUID)

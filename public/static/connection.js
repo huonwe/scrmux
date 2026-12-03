@@ -178,6 +178,7 @@ async function updateUIBasedOnCapabilities(caps) {
     await loadScript('/static/connection-statistics.js');
     await loadScript('/static/connection-superresolution.js');
     await loadScript('/static/connection-translate.js');
+    await loadScript('/static/connection-share.js');
 
     // Handle Control
     if (caps.can_control) {

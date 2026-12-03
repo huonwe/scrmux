@@ -67,28 +67,28 @@ func (n *Nexus) Close() error {
 }
 
 // 1. 连接设备并启动媒体泵
-func (n *Nexus) ConnectToRemote(remoteUUID string, config RemoteConfig) error {
+func (n *Nexus) ConnectToRemote(remoteUUID string, config RemoteConfig) (isFirst bool, err error) {
 	n.RLock()
 	if _, exists := n.bindings[remoteUUID]; exists {
 		log.Printf("[nexus] Remote %s already connected, no need to connect again, skipping", remoteUUID)
 		n.RUnlock()
-		return nil
+		return false, nil
 	}
 	n.RUnlock()
 
-	driver, err := n.setupRemote(remoteUUID, config)
+	driver, err := setupRemote(remoteUUID, config)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := driver.Start(); err != nil {
-		return err
+		return false, err
 	}
 
 	n.Lock()
 	if _, exists := n.bindings[remoteUUID]; exists {
 		n.Unlock()
-		driver.Stop()
-		return nil
+		// driver.Stop()
+		return false, fmt.Errorf("remote %s already connected", remoteUUID)
 	}
 	binding := &remoteBinding{
 		RemoteUUID:   remoteUUID,
@@ -102,7 +102,7 @@ func (n *Nexus) ConnectToRemote(remoteUUID string, config RemoteConfig) error {
 
 	// 启动该设备的专属媒体分发泵
 	go binding.pumpRemote()
-	return nil
+	return true, nil
 }
 
 // 3. 绑定观众到设备（首个人自动成为 Master，后续观众自动触发关键帧）
@@ -185,7 +185,7 @@ func (n *Nexus) CloseViewSession(sessionID string) {
 	}
 }
 
-func (n *Nexus) NewViewSession(userID string, videoCodec string, dontTrustRemoteTimestamp bool) (*ViewSession, error) {
+func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, videoCodec string, dontTrustRemoteTimestamp bool) (*ViewSession, error) {
 
 	packetizer, err := GeneratePacketizer(n.mtu, videoCodec)
 	if err != nil {
@@ -195,6 +195,7 @@ func (n *Nexus) NewViewSession(userID string, videoCodec string, dontTrustRemote
 	viewSession := &ViewSession{
 		SessionID:     sessionID,
 		UserID:        userID,
+		Permission:    defaultPermission,
 		videoTSMapper: newVideoTimestampMapper(90000, dontTrustRemoteTimestamp),
 		audioTSMapper: newAudioTimestampMapper(),
 		CanControl:    true,
@@ -215,29 +216,30 @@ func (n *Nexus) NewViewSession(userID string, videoCodec string, dontTrustRemote
 // Implement the logic to connect to the Nexus using the provided configuration.
 // This might involve setting up a WebRTC connection, WebSocket, or other protocols based on cfg.Protocol.
 // This is NOT going to connect to a remote device directly.
-func (v *ViewSession) ConnectToNexus(n *Nexus, config ConnectionConfig) error {
+func (v *ViewSession) ConnectToNexus(n *Nexus, config ConnectionConfig, wsConn *websocket.Conn) error {
 	// if v.NexusConnected {
 	// 	log.Println("[scrmux] Viewer is already connected to Nexus")
 	// 	return nil
 	// }
+	v.ConnectionConfig = config
 	switch config.Protocol {
 	case consts.PROTOCOL_TYPE_WEBRTC:
 		var err error
-		videoMimeType, err := getMimeTypeFromString(v.ConnectionConfig.VideoCodec)
+		videoMimeType, err := getMimeTypeFromString(config.VideoCodec)
 		if err != nil {
 			return err
 		}
-		sdp := v.ConnectionConfig.Extra["sdp"]
+		sdp := config.Extra["sdp"]
 		if sdp == "" {
 			return errors.New("SDP is required for WebRTC connection")
 		}
 
-		peerConnection, err := createPeerConnection(v.ConnectionConfig)
+		peerConnection, err := createPeerConnection(config)
 		if err != nil {
 			return fmt.Errorf("failed to create PeerConnection: %v", err)
 		}
 
-		videoTrack, audioTrack := createAVTrack(videoMimeType, v.ConnectionConfig.Extra["av_sync"] == "true")
+		videoTrack, audioTrack := createAVTrack(videoMimeType, config.Extra["av_sync"] == "true")
 
 		// 2. Add SHARED tracks to PeerConnection
 		rtpSenderVideo, err := peerConnection.AddTrack(videoTrack)
@@ -279,7 +281,6 @@ func (v *ViewSession) ConnectToNexus(n *Nexus, config ConnectionConfig) error {
 		// 阻塞等待 ICE 收集完成 (通常几百毫秒)
 		<-gatherComplete
 		v.FinalSDP2Nexus = peerConnection.LocalDescription().SDP
-		v.ConnectionConfig = config
 		v.audioTrack = audioTrack
 		v.videoTrack = videoTrack
 		// rtpSenderVideo = rtpSenderVideo
@@ -354,7 +355,7 @@ func (v *ViewSession) ConnectToNexus(n *Nexus, config ConnectionConfig) error {
 	case consts.PROTOCOL_TYPE_WEBTRANSPORT:
 		// Implement WebTransport connection logic here
 	case consts.PROTOCOL_TYPE_WEBSOCKET:
-		v.WSConn = config.WSConn
+		v.WSConn = wsConn
 		if v.WSConn == nil {
 			return errors.New("WebSocket connection is not established")
 		}
@@ -412,7 +413,7 @@ func (v *ViewSession) readWebSocketControlMessages(n *Nexus) {
 	}
 }
 
-func (n *Nexus) setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error) {
+func setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error) {
 	// Implement the logic to set up a remote device using the provided remoteID
 	deviceInfo, err := db.QueryDeviceTypeByUUID(consts.DB, remoteUUID)
 	if err != nil {
