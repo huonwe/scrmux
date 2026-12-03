@@ -14,6 +14,9 @@ type GuestViewableConfig struct {
 	VideoCodec   string `json:"video_codec"`
 	AudioCodec   string `json:"audio_codec"`
 	VideoBitrate string `json:"video_bit_rate"`
+
+	Permission nexus.Permission `json:"permission"`
+	ExpiresAt  int64            `json:"expires_at"`
 }
 
 func (wm *WebMaster) handleGenerateShare(ctx *gin.Context) {
@@ -52,14 +55,8 @@ func (wm *WebMaster) handleSharedScreenWS(ctx *gin.Context) {
 		return
 	}
 	defer conn.Close()
-	var req struct {
-		Token string `json:"token"`
-	}
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(400, gin.H{"error": "invalid request"})
-		return
-	}
-	grant := wm.ShareManager.getGrant(req.Token)
+	token := ctx.Query("token")
+	grant := wm.ShareManager.getGrant(token)
 	if grant == nil {
 		ctx.JSON(404, gin.H{"error": "share not found"})
 		return
@@ -118,9 +115,13 @@ func (wm *WebMaster) handleSharedScreenWS(ctx *gin.Context) {
 		VideoCodec:   remoteConfig["video_codec"],
 		AudioCodec:   remoteConfig["audio_codec"],
 		VideoBitrate: remoteConfig["video_bit_rate"],
+		Permission:   grant.permission,
+		ExpiresAt:    grant.expires_at,
 	}
 
-	err = conn.WriteJSON(map[string]any{"status": "incomplete", "guest_viewable_config": guestViewableConfig})
+	generalConfig := nexus.ConfigDescription()
+
+	err = conn.WriteJSON(map[string]any{"status": "incomplete", "guest_viewable_config": guestViewableConfig, "general_editable_config": generalConfig})
 	if err != nil {
 		log.Println("Failed to write guest viewable config:", err)
 		return
@@ -134,13 +135,8 @@ func (wm *WebMaster) handleSharedScreenWS(ctx *gin.Context) {
 		return
 	}
 	log.Println("Received connection config: ", connectionConfig.Protocol, connectionConfig.RemoteUUID, connectionConfig.VideoCodec, connectionConfig.AudioCodec)
-	remoteUUID := connectionConfig.RemoteUUID
-	if remoteUUID == "" {
-		conn.WriteJSON(map[string]any{"status": "error", "message": "Remote UUID is required"})
-		return
-	}
 
-	viewSession, err := wm.Nexus.NewViewSession(req.Token, grant.permission, connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
+	viewSession, err := wm.Nexus.NewViewSession(token, grant.permission, connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
 	if err != nil {
 		log.Println("Failed to create view session:", err)
 		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
@@ -163,6 +159,14 @@ func (wm *WebMaster) handleSharedScreenWS(ctx *gin.Context) {
 		}
 		conn.WriteJSON(map[string]any{"status": "incomplete", "sdp": finalSDP, "session_id": viewSession.SessionID})
 	}
+
+	b, ok := wm.Nexus.GetRemoteBindingBySessionID(grant.master_session_id)
+	if !ok {
+		log.Println("Failed to get remote binding for master session ID:", grant.master_session_id)
+		conn.WriteJSON(map[string]any{"status": "error", "message": "Remote binding not found"})
+		return
+	}
+	remoteUUID := b.RemoteUUID
 
 	capabilities := wm.Nexus.GetRemoteCapabilities(remoteUUID)
 	media_meta := wm.Nexus.GetRemoteMediaMeta(remoteUUID)

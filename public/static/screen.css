@@ -267,3 +267,25 @@ html, body {
 .share-result label { width: 100%; }
 .share-result input { flex: 1; min-width: 0; }
 .share-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+.main-container[hidden], .share-setup[hidden], #share-settings[hidden] { display: none; }
+.share-setup { height: 100%; overflow-y: auto; box-sizing: border-box; padding: 24px; }
+.share-setup form { max-width: 560px; margin: auto; }
+.share-setup h1 { font-size: 24px; }
+.share-setup h2 { font-size: 18px; margin-top: 24px; }
+.share-setup dl { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr; gap: 8px 16px; }
+.share-setup dt { color: #aaa; }
+.share-setup dd { margin: 0; overflow-wrap: anywhere; }
+.share-config-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.share-config-field label { flex: 1; }
+.share-config-field small { width: 100%; color: #aaa; }
+.share-setup button, .share-config-field select, .share-config-field input:not([type="checkbox"]) {
+    border: 1px solid #555;
+    border-radius: 6px;
+    padding: 8px 12px;
+    color: #eee;
+    background: #393939;
+    font: inherit;
+}
+.share-setup button { cursor: pointer; margin-top: 16px; }
+.share-setup button:disabled { opacity: .5; cursor: default; }

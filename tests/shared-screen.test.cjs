@@ -1,0 +1,140 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function setup() {
+    class Element {
+        constructor(tagName = 'DIV') {
+            this.tagName = tagName.toUpperCase();
+            this.children = [];
+            this.listeners = {};
+            this.value = '';
+            this.hidden = false;
+        }
+        append(...elements) { elements.forEach(element => this.appendChild(element)); }
+        appendChild(element) { this.children.push(element); }
+        addEventListener(name, callback) { this.listeners[name] = callback; }
+        querySelectorAll() { return this.children.flatMap(row => row.children.filter(el => ['INPUT', 'SELECT'].includes(el.tagName))); }
+    }
+    const els = Object.fromEntries(['share-setup', 'share-setup-form', 'share-settings', 'share-status',
+        'share-stream-info', 'share-config-fields', 'shared-viewer'].map(id => [id, new Element()]));
+    const submit = new Element('button');
+    const form = els['share-setup-form'];
+    form.querySelector = () => submit;
+    form.elements = new Proxy({}, {
+        get: (_, name) => els['share-config-fields'].querySelectorAll().find(input => input.name === name)
+    });
+    const sockets = [];
+    class WebSocket {
+        static OPEN = 1;
+        constructor(url) { this.url = url; this.readyState = 1; sockets.push(this); }
+        close() { this.readyState = 3; }
+    }
+    const calls = [];
+    const source = fs.readFileSync(path.join(__dirname, '../public/static/share.js'), 'utf8')
+        .replace(/^import .*;\n/gm, '');
+    vm.runInNewContext(source, {
+        document: { getElementById: id => els[id], createElement: tag => new Element(tag) },
+        window: { location: { pathname: '/shared/screen/token%2Btest', protocol: 'https:', host: 'example.test' } },
+        i18n: { t: (key, params = {}) => params.msg ? `${key}: ${params.msg}` : key },
+        WebSocket, URLSearchParams, Date,
+        StartSharedSession: async (...args) => { calls.push(args); },
+    });
+    return { els, form, submit, sockets, calls };
+}
+
+const config = {
+    device_type: 'android', video_codec: 'h264', audio_codec: 'opus',
+    video_bit_rate: '8M', permission: 5, expires_at: 1893456000
+};
+const schema = [
+    { name: 'protocol_transport', type: 'string', required: true, default: 'webrtc', options: ['webrtc', 'websocket'] },
+    { name: 'video_codec', type: 'string', default: 'h265', options: ['h264', 'h265'] },
+    { name: 'audio_codec', type: 'string', default: 'opus' },
+    { name: 'av_sync', type: 'boolean', default: false },
+    { name: 'dont_trust_remote_timestamp', type: 'boolean', default: false },
+];
+
+test('shared viewer authenticates via URL, displays stream details and sends edited options', async () => {
+    const ctx = setup();
+    assert.equal(ctx.sockets[0].url, 'wss://example.test/shared/screen/ws?token=token%2Btest');
+    ctx.sockets[0].onmessage({ data: JSON.stringify({
+        status: 'incomplete', guest_viewable_config: config, general_editable_config: schema
+    }) });
+    assert.equal(ctx.els['share-settings'].hidden, false);
+    const details = ctx.els['share-stream-info'].children.map(child => child.textContent);
+    assert.ok(details.includes('h264'));
+    assert.ok(details.includes('opus'));
+    assert.ok(details.includes('share_read, share_advanced'));
+    const fields = ctx.els['share-config-fields'].querySelectorAll();
+    assert.deepEqual(fields.map(field => field.name), ['protocol_transport', 'av_sync', 'dont_trust_remote_timestamp']);
+    fields[0].value = 'websocket';
+    fields[1].checked = true;
+    await ctx.form.listeners.submit({ preventDefault() {} });
+    const [socket, sentConfig, token] = ctx.calls[0];
+    assert.equal(socket, ctx.sockets[0]);
+    assert.equal(token, 'token+test');
+    assert.equal(sentConfig.protocol_transport, 'websocket');
+    assert.equal(sentConfig.av_sync, true);
+    assert.equal(sentConfig.dont_trust_remote_timestamp, false);
+    assert.equal(sentConfig.video_codec, 'h264');
+    assert.equal(sentConfig.audio_codec, 'opus');
+    assert.equal(ctx.els['share-setup'].hidden, true);
+    assert.equal(ctx.els['shared-viewer'].hidden, false);
+});
+
+test('invalid configuration and disconnected sockets do not permit joining', async () => {
+    const ctx = setup();
+    ctx.sockets[0].onmessage({ data: JSON.stringify({ guest_viewable_config: config, general_editable_config: [] }) });
+    assert.equal(ctx.els['share-status'].textContent, 'share_invalid_response');
+    assert.equal(ctx.sockets[0].readyState, 3);
+    await ctx.form.listeners.submit({ preventDefault() {} });
+    assert.equal(ctx.calls.length, 0);
+    const ctx2 = setup();
+    ctx2.sockets[0].onclose();
+    assert.equal(ctx2.els['share-status'].textContent, 'share_connection_closed');
+    assert.equal(ctx2.els['share-settings'].hidden, true);
+});
+
+test('share media worker uses the shared endpoint and includes the token', async () => {
+    let url;
+    class WebSocket { constructor(value) { url = value; } close() {} }
+    class VideoDecoder { configure() {} }
+    const self = { location: { protocol: 'https:', host: 'example.test' }, postMessage() {} };
+    const source = fs.readFileSync(path.join(__dirname, '../public/static/connection-worker.js'), 'utf8');
+    vm.runInNewContext(source, { self, WebSocket, VideoDecoder, URLSearchParams, console });
+    await self.onmessage({ data: { type: 'start-websocket', session_id: 'view id', shareToken: 'token+test', video_codec: 'h264', audio_codec: null } });
+    assert.equal(url, 'wss://example.test/shared/screen/ws?transport_for=view+id&token=token%2Btest');
+});
+
+test('shared WebRTC handshake sends master codecs and edited connection settings', async () => {
+    const sent = [];
+    const workerMessages = [];
+    const socket = { readyState: 1, send: message => sent.push(JSON.parse(message)) };
+    const source = fs.readFileSync(path.join(__dirname, '../public/static/connection.js'), 'utf8')
+        .replace(/^import .*$/gm, '')
+        .replace(/^export /gm, '');
+    const context = {
+        window: { location: { search: '' } },
+        document: { title: '' },
+        URLSearchParams, WebSocket: { OPEN: 1 },
+        Worker: class { postMessage(message) { workerMessages.push(message); } },
+        initAudioPipeline: async () => {},
+        SyncWebSRWithStreamWorker() {}, SyncOCRWithStreamWorker() {},
+        getRemoteCanvas: () => ({ transferControlToOffscreen: () => ({}) }),
+        SetupLocal: async () => 'local-sdp',
+        console,
+    };
+    vm.runInNewContext(`${source}\nglobalThis.startShared = StartSharedSession;`, context);
+    await context.startShared(socket, {
+        protocol_transport: 'webrtc', video_codec: 'h264', audio_codec: 'opus',
+        av_sync: true, dont_trust_remote_timestamp: true
+    }, 'share-token');
+    assert.deepEqual(sent, [{
+        protocol_transport: 'webrtc', video_codec: 'h264', audio_codec: 'opus',
+        dont_trust_remote_timestamp: true, extra: { sdp: 'local-sdp', av_sync: 'true' }
+    }]);
+    assert.equal(workerMessages[0].type, 'bind-2d-canvas');
+});

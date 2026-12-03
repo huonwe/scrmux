@@ -130,7 +130,6 @@ async function cleanup() {
 
 // ================= 4. WebSocket + WebCodecs 模式 =================
 async function startWebSocketMode(url, videoCodec, audioCodec = 'opus') {
-  console.log('Starting WebSocket mode with URL:', url);
   await cleanup();
 
   ws = new WebSocket(url);
@@ -355,11 +354,13 @@ self.onmessage = async (e) => {
       break;
 
     case 'start-websocket': {
-      console.log('Starting WebSocket mode with message:', msg);
-      const { session_id, video_codec, audio_codec = 'opus' } = msg;
+      const { session_id, video_codec, audio_codec = 'opus', shareToken } = msg;
       console.log('Starting WebSocket mode with sessionID:', session_id);
       const protocol = self.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${protocol}//${self.location.host}/screen/ws?transport_for=${session_id}`;
+      const params = new URLSearchParams({ transport_for: session_id });
+      if (shareToken) params.set('token', shareToken);
+      const path = shareToken ? '/shared/screen/ws' : '/screen/ws';
+      const url = `${protocol}//${self.location.host}${path}?${params}`;
       await startWebSocketMode(url, video_codec, audio_codec);
       break;
     }

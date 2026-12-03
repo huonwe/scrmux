@@ -9,7 +9,7 @@ import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
 
-document.title = sessionConfig.device_id || CONFIG.device_uuid;
+if (sessionConfig.device_id) document.title = sessionConfig.device_id;
 
 let streamWorker;
 let currentProtocol = sessionConfig.protocol_transport;
@@ -18,6 +18,31 @@ let wsConnection;
 let currentVideoResolution;
 let remoteCapabilities;
 let currentSessionID;
+let shareToken;
+
+export async function StartSharedSession(socket, config, token) {
+    Object.assign(sessionConfig, config);
+    currentProtocol = config.protocol_transport;
+    shareToken = token;
+    wsConnection = socket;
+    wsConnection.binaryType = 'arraybuffer';
+    wsConnection.onmessage = handleNexusHandshake;
+    initializeStreamWorker();
+
+    const extra = {};
+    if (currentProtocol === 'webrtc') {
+        extra.sdp = await SetupLocal();
+        extra.av_sync = String(config.av_sync);
+    }
+    if (socket.readyState !== WebSocket.OPEN) throw new Error('WebSocket connection closed');
+    socket.send(JSON.stringify({
+        protocol_transport: currentProtocol,
+        video_codec: config.video_codec,
+        audio_codec: config.audio_codec,
+        dont_trust_remote_timestamp: config.dont_trust_remote_timestamp,
+        extra
+    }));
+}
 
 export function GetSessionID() {
     return currentSessionID;
@@ -102,29 +127,32 @@ export async function StartSession() {
         wsConnection.send(JSON.stringify(sessionConfig));
         wsConnection.binaryType = "arraybuffer"
         wsConnection.onmessage = handleNexusHandshake;
-        const worker = new Worker('/static/connection-worker.js');
-        streamWorker = worker;
-        initAudioPipeline(worker)
-        SyncWebSRWithStreamWorker(worker);
-        SyncOCRWithStreamWorker(worker);
-        const canvas = getRemoteCanvas()
-        const offscreen = canvas.transferControlToOffscreen();
-        worker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
-
-        worker.onmessage = (event) => {
-            if (event.data.type === 'statistics') return;
-            if (event.data.type === 'audio') {
-                console.log("Audio frame shouldn't be here")
-            } else {
-                console.log("Worker message received:", event.data);
-            }
-            if (event.data.type === 'resolution') {
-                currentVideoResolution = event.data;
-                SyncOverlayPosition();
-                console.log("Video resolution received:", currentVideoResolution);
-            }
-        };
+        initializeStreamWorker();
     }
+}
+
+function initializeStreamWorker() {
+    const worker = new Worker('/static/connection-worker.js');
+    streamWorker = worker;
+    initAudioPipeline(worker).catch(err => {
+        console.error('Failed to initialize audio:', err);
+        ShowToast(err.message, 3000);
+    });
+    SyncWebSRWithStreamWorker(worker);
+    SyncOCRWithStreamWorker(worker);
+    const canvas = getRemoteCanvas();
+    const offscreen = canvas.transferControlToOffscreen();
+    worker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
+
+    worker.onmessage = (event) => {
+        if (event.data.type === 'statistics') return;
+        if (event.data.type === 'resolution') {
+            currentVideoResolution = event.data;
+            SyncOverlayPosition();
+        } else if (event.data.type === 'error' || (event.data.type === 'ws-status' && event.data.status === 'error')) {
+            ShowToast(event.data.message || 'Stream connection failed', 3000);
+        }
+    };
 }
 
 function handleNexusHandshake(event) {
@@ -144,11 +172,14 @@ function handleNexusHandshake(event) {
         if (data.status == "incomplete") {
             if (data.session_id) currentSessionID = data.session_id;
             if (data.session_id && currentProtocol == "websocket") {
-                SetupWebSocketTransport(data.session_id);
+                SetupWebSocketTransport(data.session_id, shareToken);
             }
             if (data.sdp && currentProtocol == "webrtc") {
                 console.log("SDP received:", data.sdp);
-                SetRemoteDescription(data.sdp);
+                SetRemoteDescription(data.sdp).catch(err => {
+                    console.error('Failed to apply WebRTC answer:', err);
+                    ShowToast(err.message, 3000);
+                });
             }
             if (data.capabilities) {
                 const remoteMeta = data.media_meta
@@ -156,7 +187,10 @@ function handleNexusHandshake(event) {
                 // currentVideoResolution = { width: remoteMeta.width, height: remoteMeta.height };
                 const remoteCaps = data.capabilities;
                 remoteCapabilities = remoteCaps;
-                updateUIBasedOnCapabilities(remoteCaps);
+                updateUIBasedOnCapabilities(remoteCaps).catch(err => {
+                    console.error('Failed to initialize stream controls:', err);
+                    ShowToast(err.message || 'Failed to initialize stream controls', 3000);
+                });
             }
         }
         if (data.status === "complete") {
@@ -178,7 +212,7 @@ async function updateUIBasedOnCapabilities(caps) {
     await loadScript('/static/connection-statistics.js');
     await loadScript('/static/connection-superresolution.js');
     await loadScript('/static/connection-translate.js');
-    await loadScript('/static/connection-share.js');
+    if (!shareToken) await loadScript('/static/connection-share.js');
 
     // Handle Control
     if (caps.can_control) {

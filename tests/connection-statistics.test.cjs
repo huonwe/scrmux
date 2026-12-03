@@ -222,7 +222,7 @@ test('WebSocket worker counts received payload, decoded frames, and separate ski
     const self = { location: { protocol: 'http:', host: 'localhost' }, postMessage: message => messages.push(message) };
     vm.runInNewContext(source('connection-worker.js'), {
         self, WebSocket, VideoDecoder, EncodedVideoChunk: class { constructor(value) { Object.assign(this, value); } },
-        performance: { now: () => now }, console, DataView, Uint8Array,
+        performance: { now: () => now }, console, DataView, Uint8Array, URLSearchParams,
     });
     await self.onmessage({ data: { type: 'start-websocket', session_id: 's', video_codec: 'h264', audio_codec: null } });
     const packet = key => {
