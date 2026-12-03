@@ -23,6 +23,7 @@ type WebMaster struct {
 	pin                  string
 	trustedIPs           []string
 	UnlockAttemptRecords map[string]UnlockAttemptRecord
+	pinMu                sync.RWMutex
 	jwtSecret            []byte
 	authService          *appauth.Service
 	authMu               sync.Mutex

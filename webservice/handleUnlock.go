@@ -33,6 +33,9 @@ func (wm *WebMaster) handleUnlock(c *gin.Context) {
 	}
 	sIP := c.ClientIP()
 	var record UnlockAttemptRecord
+	wm.pinMu.Lock()
+	defer wm.pinMu.Unlock()
+
 	record, ok := wm.UnlockAttemptRecords[sIP]
 	if ok {
 		if record.IsLocked {
