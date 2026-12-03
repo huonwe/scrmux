@@ -5,6 +5,8 @@
  * 与键盘/鼠标一样通过 HTTP API 调服务端执行（服务端再按部署形态
  * 决定走本机 su 还是 adb -s），不依赖 UHID 或 DataChannel。
  */
+// NOTE: This file comes from fork https://github.com/youyoudezhuzhu/webscreen
+
 import { addControlButton } from '../screen.js';
 // import { GetConfigValue } from '../connect-new.js';
 

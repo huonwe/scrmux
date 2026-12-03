@@ -1,5 +1,7 @@
 package webservice
 
+// NOTE: This file comes from fork https://github.com/youyoudezhuzhu/webscreen
+
 import (
 	"context"
 	"encoding/base64"
