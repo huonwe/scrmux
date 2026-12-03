@@ -97,7 +97,7 @@ func parseVideoBitrate(value string) (int, error) {
 }
 
 // 一个ScrcpyDriver对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
-func New(config map[string]string) (*ScrcpyDriver, error) {
+func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	var err error
 	da := &ScrcpyDriver{
 		VideoChan:   make(chan sdriver.AVBox, 2),
@@ -192,17 +192,15 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		return nil, err
 	}
 
-	setupOK := false
+	// Release everything acquired so far when New fails after this point.
 	defer func() {
-		if setupOK {
+		if retErr == nil {
 			return
 		}
-		if listener != nil {
-			listener.Close()
-		}
-		for _, c := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
-			if c != nil {
-				c.Close()
+		listener.Close()
+		for _, conn := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
+			if conn != nil {
+				conn.Close()
 			}
 		}
 		da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
@@ -366,7 +364,6 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		}
 	}
 
-	setupOK = true
 	return da, nil
 }
 

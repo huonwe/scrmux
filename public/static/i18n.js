@@ -220,7 +220,6 @@ const translations = {
     set_clipboard: { en: "Set Clipboard (Browser -> Device)", cn: "设置剪贴板 (浏览器 -> 设备)", jp: "クリップボード送信 (ブラウザ -> デバイス)" },
     uhid_mouse: { en: "UHID Mouse", cn: "UHID 鼠标", jp: "UHID マウスモード" },
     uhid_keyboard: { en: "UHID Keyboard", cn: "UHID 键盘", jp: "UHID キーボードモード" },
-    screen_off: { en: "Screen OFF (privacy)", cn: "息屏（隐私保护）", jp: "画面オフ（プライバシー保護）" },
     uhid_gamepad: { en: "UHID Gamepad", cn: "UHID 手柄", jp: "UHID ゲームパッドモード" },
     gamestream_touch_on: { en: "Touch mode enabled", cn: "触控模式已开启", jp: "タッチモードを有効にしました" },
     gamestream_touch_off: { en: "Touch mode disabled", cn: "触控模式已关闭", jp: "タッチモードを無効にしました" },

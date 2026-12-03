@@ -1,7 +1,5 @@
 import { addControlButton, addControlSeparator } from '../screen.js';
 import { SendPacket } from '../connection.js';
-import { UHIDKeyboardEnabled } from './state.js';
-import { UHIDVolumePress } from './button_uhid.js';
 
 const TYPE_KEY = 0x00; // key event
 const TYPE_KEY_ACTION_DOWN = 0;
@@ -21,11 +19,6 @@ function homeButton() {
 }
 
 function volumeUpButton() {
-    // 优先走内核 UHID 虚拟音量键（Consumer Control）——对系统而言等同真实
-    // 外接键盘，系统级界面也接受；不可用时回退到 scrcpy 按键注入。
-    if (UHIDKeyboardEnabled()) {
-        UHIDVolumePress('up')
-    }
     const KEYCODE_VOLUME_UP = 24;
     let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_VOLUME_UP);
     SendPacket(p);
@@ -34,9 +27,6 @@ function volumeUpButton() {
 }
 
 function volumeDownButton() {
-    if (UHIDKeyboardEnabled()) {
-        UHIDVolumePress('down');
-    }
     const KEYCODE_VOLUME_DOWN = 25;
     let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_VOLUME_DOWN);
     SendPacket(p);
