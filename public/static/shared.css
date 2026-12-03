@@ -1,0 +1,438 @@
+/* =========================================================
+ * Join Shared Stream Page (#share-setup - Material You Dark)
+ * ========================================================= */
+#share-setup[hidden],
+#share-setup [hidden] {
+    display: none !important;
+}
+
+#share-setup {
+    --m3-bg: #0f1013;
+    --m3-surface: #1e1f22;
+    --m3-surface-container: #27282c;
+    --m3-outline: #444746;
+    --m3-outline-subtle: rgba(255, 255, 255, 0.08);
+    --m3-primary: #a8c7fa;
+    --m3-primary-hover: #bed6fc;
+    --m3-on-primary: #062e6f;
+    --m3-text: #e3e3e3;
+    --m3-text-secondary: #c4c7c5;
+    --m3-text-muted: #8e918f;
+
+    color-scheme: dark;
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    overflow-y: auto;
+    padding: 28px 16px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--m3-bg);
+    color: var(--m3-text);
+    font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+#share-setup .share-setup-card {
+    width: min(500px, 100%);
+    margin: auto;
+    padding: 24px 24px 22px;
+    box-sizing: border-box;
+    border-radius: 24px;
+    background: var(--m3-surface);
+    border: 1px solid var(--m3-outline-subtle);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+/* 顶部标题 */
+#share-setup .share-setup-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+#share-setup .share-setup-icon {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    color: var(--m3-primary);
+    flex-shrink: 0;
+}
+
+#share-setup .share-setup-header h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--m3-text);
+}
+
+/* 状态提示条 */
+#share-setup #share-status {
+    margin: 0;
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.45;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#share-setup #share-status:empty {
+    display: none;
+}
+
+#share-setup #share-status[data-state="loading"] {
+    background: rgba(168, 199, 250, 0.12);
+    border: 1px solid rgba(168, 199, 250, 0.25);
+    color: var(--m3-primary);
+}
+
+#share-setup #share-status[data-state="loading"]::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(168, 199, 250, 0.3);
+    border-top-color: var(--m3-primary);
+    border-radius: 50%;
+    flex-shrink: 0;
+    animation: shareM3Spin 0.75s linear infinite;
+}
+
+#share-setup #share-status[data-state="error"] {
+    background: rgba(242, 184, 181, 0.12);
+    border: 1px solid rgba(242, 184, 181, 0.28);
+    color: #f2b8b5;
+}
+
+@keyframes shareM3Spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* 内容区 */
+#share-setup #share-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+#share-setup .share-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#share-setup .share-section-title {
+    margin: 0;
+    padding-left: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--m3-text-muted);
+}
+
+/* Stream information 卡片（覆盖 screen.css 网格防止窄列挤压） */
+#share-setup #share-stream-info {
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--m3-surface-container);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+}
+
+#share-setup .share-info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+#share-setup .share-info-item.is-full {
+    grid-column: 1 / -1;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+#share-setup .share-info-item dt {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--m3-text-muted);
+}
+
+#share-setup .share-info-item dd {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--m3-text);
+    word-break: break-word;
+}
+
+#share-setup .share-info-item dd.is-mono {
+    font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+
+/* 权限横向胶囊 */
+#share-setup .share-perm-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 3px;
+}
+
+#share-setup .share-perm-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.35;
+    background: rgba(168, 199, 250, 0.14);
+    color: #a8c7fa;
+}
+
+#share-setup .share-perm-badge.is-warn {
+    background: rgba(253, 214, 99, 0.14);
+    color: #fdd663;
+}
+
+/* Connection settings 分组面板 */
+#share-setup #share-config-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+#share-setup .share-settings-group {
+    border-radius: 16px;
+    background: var(--m3-surface-container);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* 下拉框 / 文本输入框（纵向全宽结构，对齐第二张图） */
+#share-setup .share-config-field.is-input {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+}
+
+#share-setup .share-config-field.is-input > label {
+    display: block;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--m3-text);
+}
+
+#share-setup .share-config-field.is-input > small {
+    display: block;
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--m3-text-muted);
+}
+
+#share-setup .share-select-wrap {
+    position: relative;
+    width: 100%;
+}
+
+#share-setup .share-select-wrap::after {
+    content: "";
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid var(--m3-text-secondary);
+    border-bottom: 1.5px solid var(--m3-text-secondary);
+    transform: translateY(-65%) rotate(45deg);
+    pointer-events: none;
+}
+
+#share-setup .share-config-field.is-input select,
+#share-setup .share-config-field.is-input input[type="text"],
+#share-setup .share-config-field.is-input input[type="number"] {
+    color-scheme: dark;
+    appearance: none;
+    width: 100%;
+    height: 40px;
+    box-sizing: border-box;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--m3-outline);
+    background-color: var(--m3-surface);
+    color: var(--m3-text);
+    font-size: 13.5px;
+    outline: none;
+    transition: border-color 0.15s;
+}
+
+#share-setup .share-config-field.is-input select {
+    padding-right: 36px;
+    cursor: pointer;
+}
+
+#share-setup .share-config-field.is-input select:hover,
+#share-setup .share-config-field.is-input input:hover {
+    border-color: #8e918f;
+}
+
+#share-setup .share-config-field.is-input select:focus,
+#share-setup .share-config-field.is-input input:focus {
+    border-color: var(--m3-primary);
+}
+
+#share-setup .share-config-field.is-input select option {
+    background-color: #1e1f22;
+    color: #e3e3e3;
+}
+
+/* 开关行（左标题说明 + 右 M3 宽体开关） */
+#share-setup .share-config-field.is-toggle {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+#share-setup .share-config-field.is-toggle + .share-config-field.is-toggle {
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+#share-setup .share-field-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+#share-setup .share-field-meta label {
+    display: block;
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--m3-text);
+    cursor: pointer;
+}
+
+#share-setup .share-field-meta small {
+    display: block;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--m3-text-muted);
+}
+
+/* Material 3 宽体滑动开关 */
+#share-setup .share-m3-switch {
+    position: relative;
+    display: inline-block;
+    width: 48px;
+    height: 28px;
+    margin: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+#share-setup .share-m3-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+#share-setup .share-m3-track {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: #33353a;
+    border: 2px solid #8e918f;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+#share-setup .share-m3-track::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #8e918f;
+    transform: translateY(-50%);
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), width 0.2s, height 0.2s, background-color 0.2s;
+}
+
+#share-setup .share-m3-switch input:checked + .share-m3-track {
+    background: var(--m3-primary);
+    border-color: var(--m3-primary);
+}
+
+#share-setup .share-m3-switch input:checked + .share-m3-track::before {
+    width: 20px;
+    height: 20px;
+    background: var(--m3-on-primary);
+    transform: translate(18px, -50%);
+}
+
+/* 底部右对齐胶囊按钮（对齐 Save Settings） */
+#share-setup .share-setup-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 2px;
+}
+
+#share-setup .share-join-btn {
+    height: 40px;
+    padding: 0 24px;
+    border: none;
+    border-radius: 999px;
+    background: var(--m3-primary);
+    color: var(--m3-on-primary);
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.1s, opacity 0.15s;
+}
+
+#share-setup .share-join-btn:hover:not(:disabled) {
+    background: var(--m3-primary-hover);
+}
+
+#share-setup .share-join-btn:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+#share-setup .share-join-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+    #share-setup .share-setup-card {
+        padding: 20px 18px;
+        border-radius: 20px;
+    }
+
+    #share-setup #share-stream-info {
+        grid-template-columns: 1fr;
+    }
+}

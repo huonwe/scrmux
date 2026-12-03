@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"scrmux/nexus"
 	"sync"
+	"time"
 )
 
 type ShareGrant struct {
@@ -21,8 +22,24 @@ type ShareManager struct {
 }
 
 func NewShareManager() *ShareManager {
-	return &ShareManager{
+	sm := &ShareManager{
 		grants: make(map[string]*ShareGrant),
+	}
+	go sm.cleanExpired()
+	return sm
+}
+
+func (sm *ShareManager) cleanExpired() {
+	for {
+		time.Sleep(1 * time.Minute)
+		sm.Lock()
+		now := time.Now().Unix()
+		for token, grant := range sm.grants {
+			if grant.expires_at > 0 && grant.expires_at <= now {
+				delete(sm.grants, token)
+			}
+		}
+		sm.Unlock()
 	}
 }
 

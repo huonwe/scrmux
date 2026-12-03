@@ -235,7 +235,7 @@ html, body {
     flex-shrink: 0;
 }
 
-.share-dialog {
+/* .share-dialog {
     width: min(400px, calc(100% - 32px));
     box-sizing: border-box;
     border: 1px solid #555;
@@ -288,4 +288,4 @@ html, body {
     font: inherit;
 }
 .share-setup button { cursor: pointer; margin-top: 16px; }
-.share-setup button:disabled { opacity: .5; cursor: default; }
+.share-setup button:disabled { opacity: .5; cursor: default; } */

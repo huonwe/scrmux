@@ -1,0 +1,450 @@
+.share-dialog {
+    --bg-surface: rgba(24, 24, 27, 0.94);
+    --bg-elevated: rgba(255, 255, 255, 0.045);
+    --bg-elevated-hover: rgba(255, 255, 255, 0.08);
+    --border-subtle: rgba(255, 255, 255, 0.1);
+    --text-primary: #f4f4f5;
+    --text-secondary: #a1a1aa;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --warn-soft: rgba(245, 158, 11, 0.12);
+    --warn-border: rgba(245, 158, 11, 0.35);
+
+    color-scheme: dark;
+    width: min(420px, calc(100vw - 32px));
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    background: var(--bg-surface);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    color: var(--text-primary);
+    box-shadow:
+        0 24px 48px -12px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+}
+
+.share-dialog[open] {
+    animation: shareDialogIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.share-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(3px);
+}
+
+@keyframes shareDialogIn {
+    from {
+        opacity: 0;
+        transform: scale(0.96) translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.share-dialog .share-form {
+    padding: 20px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* 顶部标题栏 */
+.share-dialog .share-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.share-dialog .share-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.share-dialog .share-icon-badge {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.25);
+}
+
+.share-dialog .share-header h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.share-dialog .share-icon-close {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.share-dialog .share-icon-close:hover {
+    background: var(--bg-elevated-hover);
+    color: var(--text-primary);
+}
+
+/* 说明提示条 */
+.share-dialog .share-warning {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    line-height: 1.45;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.share-dialog .share-warning svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #71717a;
+}
+
+/* 权限选择区（加上 .share-dialog 前缀覆盖原有 fieldset 和 label 样式） */
+.share-dialog fieldset.share-permissions {
+    border: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.share-dialog fieldset.share-permissions > legend {
+    padding: 0;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.share-dialog label.share-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--bg-elevated);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--text-primary);
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.share-dialog label.share-option:hover {
+    background: var(--bg-elevated-hover);
+}
+
+.share-dialog label.share-option input[type="checkbox"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* 自定义复选框 */
+.share-dialog .share-checkbox {
+    width: 17px;
+    height: 17px;
+    border-radius: 5px;
+    border: 1.5px solid #52525b;
+    background: rgba(0, 0, 0, 0.25);
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    transition: all 0.15s ease;
+}
+
+.share-dialog .share-checkbox::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(-45deg) scale(0);
+    margin-top: -2px;
+    transition: transform 0.12s ease;
+}
+
+.share-dialog label.share-option input:checked + .share-checkbox {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.share-dialog label.share-option input:checked + .share-checkbox::after {
+    transform: rotate(-45deg) scale(1);
+}
+
+.share-dialog label.share-option:has(input:checked) {
+    background: var(--accent-soft);
+    border-color: rgba(59, 130, 246, 0.35);
+}
+
+.share-dialog label.share-option--warn:has(input:checked) {
+    background: var(--warn-soft);
+    border-color: var(--warn-border);
+}
+
+.share-dialog label.share-option--warn input:checked + .share-checkbox {
+    background: #d97706;
+    border-color: #d97706;
+}
+
+/* 有效期行 & 深色下拉菜单修复 */
+.share-dialog .share-expiry-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 2px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.share-dialog .share-expiry-row > label {
+    display: inline-block;
+    margin: 0;
+}
+
+.share-dialog .share-select-wrap {
+    position: relative;
+}
+
+.share-dialog .share-select-wrap::after {
+    content: "";
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid var(--text-secondary);
+    border-bottom: 1.5px solid var(--text-secondary);
+    transform: translateY(-65%) rotate(45deg);
+    pointer-events: none;
+}
+
+.share-dialog .share-expiry-row select {
+    color-scheme: dark;
+    appearance: none;
+    background-color: #27272a;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-size: 13px;
+    padding: 6px 30px 6px 12px;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+.share-dialog .share-expiry-row select:hover {
+    background-color: #323236;
+}
+
+.share-dialog .share-expiry-row select:focus {
+    border-color: var(--accent);
+}
+
+.share-dialog .share-expiry-row select option {
+    background-color: #18181b;
+    color: #f4f4f5;
+}
+
+/* 生成结果区 */
+.share-dialog .share-result {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.share-dialog .share-result[hidden] {
+    display: none;
+}
+
+.share-dialog .share-result > label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.share-dialog .share-link-box {
+    display: flex;
+    align-items: center;
+    background: rgba(9, 9, 11, 0.75);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 4px 4px 4px 12px;
+    gap: 8px;
+    transition: border-color 0.15s;
+}
+
+.share-dialog .share-link-box:focus-within {
+    border-color: var(--accent);
+}
+
+.share-dialog .share-link-box input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: #e4e4e7;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    outline: none;
+}
+
+.share-dialog .share-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s;
+}
+
+.share-dialog .share-copy-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.share-dialog .share-copy-btn.is-copied {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.4);
+    color: #34d399;
+}
+
+/* 状态提示（错误 / 成功） */
+.share-dialog .share-status {
+    margin: 0;
+    padding: 8px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
+.share-dialog .share-status[hidden] {
+    display: none;
+}
+
+.share-dialog .share-status[data-type="error"] {
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+}
+
+.share-dialog .share-status[data-type="success"] {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #6ee7b7;
+}
+
+/* 底部操作栏 */
+.share-dialog .share-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 4px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.share-dialog .share-actions button {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: all 0.15s ease;
+}
+
+.share-dialog .share-actions .btn-secondary {
+    background: transparent;
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+}
+
+.share-dialog .share-actions .btn-secondary:hover {
+    background: var(--bg-elevated-hover);
+    color: var(--text-primary);
+}
+
+.share-dialog .share-actions .btn-primary {
+    background: var(--accent);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    box-shadow: 0 2px 10px rgba(59, 130, 246, 0.3);
+}
+
+.share-dialog .share-actions .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.share-dialog .share-actions button:disabled,
+.share-dialog label.share-option:has(input:disabled),
+.share-dialog .share-expiry-row select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.share-dialog .btn-spinner {
+    display: none;
+    width: 13px;
+    height: 13px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: shareSpin 0.7s linear infinite;
+}
+
+.share-dialog .btn-primary.is-loading .btn-spinner {
+    display: inline-block;
+}
+
+@keyframes shareSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+

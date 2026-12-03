@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>scrmux</title>
+    <link rel="icon" href="/static/favicon/favicon.ico">
+    <link rel="stylesheet" href="/static/screen.css">
+    <link rel="stylesheet" href="/static/shared.css">
+    <script type="importmap">
+    {
+      "imports": {
+        "@websr/websr": "https://esm.sh/@websr/websr"
+      }
+    }
+    </script>
+</head>
+<body>
+    <section id="share-setup" class="share-setup">
+        <form id="share-setup-form" class="share-setup-card">
+            <header class="share-setup-header">
+                <span class="share-setup-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                        <line x1="8" y1="21" x2="16" y2="21"></line>
+                        <line x1="12" y1="17" x2="12" y2="21"></line>
+                    </svg>
+                </span>
+                <h1 data-i18n="share_join_title">Join shared stream</h1>
+            </header>
+
+            <p id="share-status" role="status" aria-live="polite"></p>
+
+            <div id="share-settings" hidden>
+                <div class="share-section">
+                    <h2 class="share-section-title" data-i18n="share_stream_info">Stream information</h2>
+                    <dl id="share-stream-info"></dl>
+                </div>
+
+                <div class="share-section">
+                    <h2 class="share-section-title" data-i18n="share_connection_settings">Connection settings</h2>
+                    <div id="share-config-fields"></div>
+                </div>
+
+                <div class="share-setup-footer">
+                    <button type="submit" class="share-join-btn" data-i18n="join_stream">Join Stream</button>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    <div class="main-container" id="shared-viewer" hidden>
+        <div id="screen-container">
+            <canvas id="canvas-2d"></canvas>
+            <canvas id="canvas-sr"></canvas>
+        </div>
+        <div class="controls-container"></div>
+    </div>
+    <script type="module" src="/static/shared.js"></script>
+</body>
+</html>

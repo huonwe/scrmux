@@ -92,7 +92,7 @@ func (wm *WebMaster) setRouter() {
 	r.POST("/api/setup", wm.handleSetup)
 
 	r.GET("/shared/screen/:token", func(ctx *gin.Context) {
-		ctx.FileFromFS("share.html", http.FS(wm.staticFS))
+		ctx.FileFromFS("shared.html", http.FS(wm.staticFS))
 	})
 	r.GET("/shared/screen/ws", wm.handleSharedScreenWS)
 
