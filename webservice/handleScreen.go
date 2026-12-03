@@ -76,18 +76,24 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 		return
 	}
 
-	viewSession, err := wm.Nexus.NewViewSession(userID.(string), connectionConfig)
+	viewSession, err := wm.Nexus.NewViewSession(userID.(string), connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
 	if err != nil {
 		log.Println("Failed to create view session:", err)
 		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
 		return
 	}
-
+	viewSession.WSConn = conn
 	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBSOCKET {
-		viewSession.WSConn = conn
-		log.Println("set WSConnection to viewSession")
 		conn.WriteJSON(map[string]any{"status": "incomplete", "session_id": viewSession.SessionID})
 	}
+
+	err = viewSession.ConnectToNexus(wm.Nexus, connectionConfig)
+	if err != nil {
+		log.Println("Failed to connect view session to Nexus:", err)
+		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})
+		return
+	}
+
 	if connectionConfig.Protocol == consts.PROTOCOL_TYPE_WEBRTC {
 		finalSDP := viewSession.FinalSDP2Nexus
 		if finalSDP == "" {

@@ -90,7 +90,7 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 		return
 	}
 	for i := range views {
-		views[i].DeviceStreaming, _ = wm.Nexus.IsAlreadyStreaming(views[i].DeviceUUID)
+		views[i].DeviceStreaming, _ = wm.Nexus.GetStreamingConfigByRemoteUUID(views[i].DeviceUUID)
 	}
 	c.JSON(200, gin.H{"devices": views})
 }

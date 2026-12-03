@@ -18,7 +18,8 @@ import (
 )
 
 type WebMaster struct {
-	Nexus *nexus.Nexus
+	Nexus        *nexus.Nexus
+	ShareManager *ShareManager
 
 	pin                  string
 	trustedIPs           []string
@@ -47,6 +48,7 @@ func New(config WebMasterConfig, staticFS fs.FS) *WebMaster {
 		trustedIPs:           append([]string(nil), config.TrustedIPs...),
 		authService:          auth.NewService(config.JWTSecret),
 		Nexus:                nexus.NewNexus(config.MTU),
+		ShareManager:         NewShareManager(),
 	}
 	secret := config.JWTSecret
 	if secret == "" {
@@ -88,6 +90,12 @@ func (wm *WebMaster) setRouter() {
 	r.POST("/api/passkey/login/finish", wm.handlePasskeyLoginFinish)
 	r.GET("/setup", wm.handleSetupUI)
 	r.POST("/api/setup", wm.handleSetup)
+
+	r.GET("/shared/screen/:token", func(ctx *gin.Context) {
+		ctx.FileFromFS("share.html", http.FS(wm.staticFS))
+	})
+	r.GET("/shared/screen/ws", wm.handleSharedScreenWS)
+
 	r.Use(wm.HybridAuthMiddleware())
 	screen := r.Group("/screen")
 	{
@@ -95,6 +103,7 @@ func (wm *WebMaster) setRouter() {
 			ctx.FileFromFS("screen.html", http.FS(wm.staticFS))
 		})
 		screen.GET("/ws", wm.handleScreenWS)
+		screen.POST("/generate-share", wm.handleGenerateShare)
 	}
 
 	r.GET("/console", func(c *gin.Context) {
@@ -127,7 +136,6 @@ func (wm *WebMaster) setRouter() {
 		api.POST("/android/pushfile", wm.handleAndroidPushFile)
 		api.GET("/android/listfiles", wm.handleAndroidListFiles)
 		api.GET("/android/downloadfile", wm.handleAndroidDownloadFile)
-		// api.POST("/device/discovery", wm.handleListDevicesDiscoveried)
 
 		// 受控端背光（隐私保护：屏幕黑，但不锁屏，串流照常）
 		api.POST("/screen/backlight", wm.handleBacklight)

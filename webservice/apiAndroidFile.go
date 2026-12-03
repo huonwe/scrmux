@@ -26,37 +26,29 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 		return
 	}
 
-	binding, ok := wm.Nexus.GetRemoteBindingBySessionID(sessionID)
-	if !ok {
+	device_id, found, allowed := wm.Nexus.AndroidFileDevice(sessionID, userid.(string))
+	if !found {
 		abortWithError(ctx, 404, "Session not found")
 		return
 	}
-
-	log.Printf("MasterUserID: %v, CurrentUserID: %v", binding.GetMasterSession().UserID, userid)
-
-	if binding.GetMasterSession().UserID != userid.(string) {
+	if !allowed {
 		abortWithError(ctx, 403, "Forbidden")
 		return
 	}
+	if device_id == "" {
+		abortWithError(ctx, 400, "Missing device_id")
+		return
+	}
+
 	filename := ctx.Query("filename")
 	if filename == "" {
 		abortWithError(ctx, 400, "Missing filename")
 		return
 	}
-	check := ctx.Query("check")
-	if check == "1" {
-		ctx.JSON(200, gin.H{"msg": "OK"})
-		return
-	}
+
 	size := ctx.Request.ContentLength
 	if size <= 0 {
 		abortWithError(ctx, 400, "Invalid Content-Length")
-		return
-	}
-
-	device_id := binding.RemoteConfig["device_id"]
-	if device_id == "" {
-		abortWithError(ctx, 400, "Missing device_id")
 		return
 	}
 

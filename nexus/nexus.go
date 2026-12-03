@@ -55,38 +55,6 @@ func (n *Nexus) GetViewSession(sessionID string) (*ViewSession, bool) {
 	return v, exists
 }
 
-func (n *Nexus) GetRemoteBindingBySessionID(sessionID string) (*remoteBinding, bool) {
-	n.RLock()
-	defer n.RUnlock()
-	remoteUUID, ok := n.sessionToRemote[sessionID]
-	if !ok {
-		return nil, false
-	}
-	b, exists := n.bindings[remoteUUID]
-	return b, exists
-}
-
-// AndroidFileDevice authorizes file operations against the current binding and session.
-func (n *Nexus) AndroidFileDevice(sessionID, userID string) (deviceID string, found, allowed bool) {
-	n.RLock()
-	defer n.RUnlock()
-	remoteUUID, ok := n.sessionToRemote[sessionID]
-	if !ok {
-		return "", false, false
-	}
-	b := n.bindings[remoteUUID]
-	if b == nil {
-		return "", false, false
-	}
-	session := b.viewers[sessionID]
-	master := b.viewers[b.masterSessionID]
-	if session == nil || master == nil || session.UserID != userID || master.UserID != userID ||
-		b.sdriver == nil || !b.sdriver.Capabilities().IsAndroid || !b.sdriver.Capabilities().CanControl {
-		return "", true, false
-	}
-	return b.RemoteConfig["device_id"], true, true
-}
-
 // 只有在 Nexus 关闭时，才会调用该方法关闭所有
 // 运行中单个用户关闭使用 CloseViewSession 方法
 func (n *Nexus) Close() error {
@@ -217,37 +185,28 @@ func (n *Nexus) CloseViewSession(sessionID string) {
 	}
 }
 
-func (n *Nexus) NewViewSession(userID string, config ConnectionConfig) (*ViewSession, error) {
+func (n *Nexus) NewViewSession(userID string, videoCodec string, dontTrustRemoteTimestamp bool) (*ViewSession, error) {
 
-	packetizer, err := GeneratePacketizer(n.mtu, config.VideoCodec)
+	packetizer, err := GeneratePacketizer(n.mtu, videoCodec)
 	if err != nil {
 		return nil, err
 	}
-	if config.Protocol == consts.PROTOCOL_TYPE_WEBSOCKET {
-
-	}
 	sessionID := uuid.New().String()
 	viewSession := &ViewSession{
-		SessionID:        sessionID,
-		UserID:           userID,
-		videoTSMapper:    newVideoTimestampMapper(90000, config.DontTrustRemoteTimestamp),
-		audioTSMapper:    newAudioTimestampMapper(),
-		CanControl:       true,
-		ConnectionConfig: config,
-		cacheVideoCh:     make(chan sdriver.AVBox, 2),
-		cacheAudioCh:     make(chan sdriver.AVBox, 2),
-		cacheMsgCh:       make(chan sdriver.Event, 10),
-		done:             make(chan struct{}),
-		ShouldStart:      false,
-		ShouldClose:      false,
+		SessionID:     sessionID,
+		UserID:        userID,
+		videoTSMapper: newVideoTimestampMapper(90000, dontTrustRemoteTimestamp),
+		audioTSMapper: newAudioTimestampMapper(),
+		CanControl:    true,
+		cacheVideoCh:  make(chan sdriver.AVBox, 2),
+		cacheAudioCh:  make(chan sdriver.AVBox, 2),
+		cacheMsgCh:    make(chan sdriver.Event, 10),
+		done:          make(chan struct{}),
+		ShouldStart:   false,
+		ShouldClose:   false,
 
 		audioPacketizer: rtp.NewPacketizer(n.mtu, 0, 0, &codecs.OpusPayloader{}, rtp.NewRandomSequencer(), 48000),
 		videoPacketizer: packetizer,
-	}
-
-	err = viewSession.connectToNexus(n, config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to connect view session to Nexus: %v", err)
 	}
 
 	return viewSession, nil
@@ -256,29 +215,29 @@ func (n *Nexus) NewViewSession(userID string, config ConnectionConfig) (*ViewSes
 // Implement the logic to connect to the Nexus using the provided configuration.
 // This might involve setting up a WebRTC connection, WebSocket, or other protocols based on cfg.Protocol.
 // This is NOT going to connect to a remote device directly.
-func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
+func (v *ViewSession) ConnectToNexus(n *Nexus, config ConnectionConfig) error {
 	// if v.NexusConnected {
 	// 	log.Println("[scrmux] Viewer is already connected to Nexus")
 	// 	return nil
 	// }
-	switch cfg.Protocol {
+	switch config.Protocol {
 	case consts.PROTOCOL_TYPE_WEBRTC:
 		var err error
-		videoMimeType, err := getMimeTypeFromString(cfg.VideoCodec)
+		videoMimeType, err := getMimeTypeFromString(v.ConnectionConfig.VideoCodec)
 		if err != nil {
 			return err
 		}
-		sdp := cfg.Extra["sdp"]
+		sdp := v.ConnectionConfig.Extra["sdp"]
 		if sdp == "" {
 			return errors.New("SDP is required for WebRTC connection")
 		}
 
-		peerConnection, err := createPeerConnection(cfg)
+		peerConnection, err := createPeerConnection(v.ConnectionConfig)
 		if err != nil {
 			return fmt.Errorf("failed to create PeerConnection: %v", err)
 		}
 
-		videoTrack, audioTrack := createAVTrack(videoMimeType, cfg.Extra["av_sync"] == "true")
+		videoTrack, audioTrack := createAVTrack(videoMimeType, v.ConnectionConfig.Extra["av_sync"] == "true")
 
 		// 2. Add SHARED tracks to PeerConnection
 		rtpSenderVideo, err := peerConnection.AddTrack(videoTrack)
@@ -320,7 +279,7 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 		// 阻塞等待 ICE 收集完成 (通常几百毫秒)
 		<-gatherComplete
 		v.FinalSDP2Nexus = peerConnection.LocalDescription().SDP
-		v.ConnectionConfig = cfg
+		v.ConnectionConfig = config
 		v.audioTrack = audioTrack
 		v.videoTrack = videoTrack
 		// rtpSenderVideo = rtpSenderVideo
@@ -395,7 +354,7 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 	case consts.PROTOCOL_TYPE_WEBTRANSPORT:
 		// Implement WebTransport connection logic here
 	case consts.PROTOCOL_TYPE_WEBSOCKET:
-		v.WSConn = cfg.WSConn
+		v.WSConn = config.WSConn
 		if v.WSConn == nil {
 			return errors.New("WebSocket connection is not established")
 		}
@@ -424,7 +383,7 @@ func (v *ViewSession) connectToNexus(n *Nexus, cfg ConnectionConfig) error {
 			v.readWebSocketControlMessages(n)
 		}()
 	default:
-		return errors.New("Unsupported protocol: " + cfg.Protocol)
+		return errors.New("Unsupported protocol: " + config.Protocol)
 	}
 
 	n.Lock()
@@ -529,19 +488,4 @@ func (n *Nexus) GetRemoteMediaMeta(remoteUUID string) sdriver.MediaMeta {
 		return sdriver.MediaMeta{}
 	}
 	return b.sdriver.MediaMeta()
-}
-
-// 如果存在master session，返回设备是否正在串流。如果存在master session，同时返回master session的串流配置
-func (n *Nexus) IsAlreadyStreaming(remoteUUID string) (bool, RemoteConfig) {
-	n.RLock()
-	b, exists := n.bindings[remoteUUID]
-	n.RUnlock()
-	if !exists || b == nil {
-		return false, RemoteConfig{}
-	}
-
-	if b.masterSessionID != "" && b.sdriver != nil {
-		return true, b.RemoteConfig
-	}
-	return false, RemoteConfig{}
 }
