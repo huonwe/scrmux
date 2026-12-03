@@ -182,12 +182,10 @@ function handleNexusHandshake(event) {
                 });
             }
             if (data.capabilities) {
-                const remoteMeta = data.media_meta
-                console.log("Remote media meta:", remoteMeta);
-                // currentVideoResolution = { width: remoteMeta.width, height: remoteMeta.height };
                 const remoteCaps = data.capabilities;
+                const permission = data.permission;
                 remoteCapabilities = remoteCaps;
-                updateUIBasedOnCapabilities(remoteCaps).catch(err => {
+                updateUIBasedOnCapabilities(remoteCaps, permission).catch(err => {
                     console.error('Failed to initialize stream controls:', err);
                     ShowToast(err.message || 'Failed to initialize stream controls', 3000);
                 });
@@ -206,8 +204,8 @@ function handleNexusHandshake(event) {
 
 }
 
-async function updateUIBasedOnCapabilities(caps) {
-    if (!caps) return;
+async function updateUIBasedOnCapabilities(caps, permission) {
+    if (!caps || permission === undefined) return;
 
     await loadScript('/static/connection-statistics.js');
     await loadScript('/static/connection-superresolution.js');
@@ -215,7 +213,7 @@ async function updateUIBasedOnCapabilities(caps) {
     if (!shareToken) await loadScript('/static/connection-share.js');
 
     // Handle Control
-    if (caps.can_control) {
+    if (caps.can_control && (permission & 0b010 /* PERMISSION_CONTROL */)) {
         // Load control scripts
         try {
             if (caps.is_linux) {

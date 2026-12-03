@@ -88,6 +88,9 @@ func (v *ViewSession) handleWebSocketControlMessage(message []byte) error {
 	if v.controlEventHandler == nil {
 		return fmt.Errorf("WebSocket control handler is not available")
 	}
+	if v.Permission&PERMISSION_CONTROL == 0 {
+		return nil
+	}
 	return v.controlEventHandler(message)
 }
 
@@ -185,6 +188,10 @@ func isKeyFrameVideo(payload []byte, codec string) bool {
 func (v *ViewSession) PushingAVM() {
 	if v.cacheVideoCh == nil || v.cacheAudioCh == nil || v.cacheMsgCh == nil {
 		log.Printf("[nexus] PushPacket: videoCh or audioCh is nil, reject to pushing")
+		return
+	}
+	if v.Permission&PERMISSION_READ == 0 {
+		log.Printf("[nexus] ViewSession %s does not have read permission, cannot push AV", v.SessionID)
 		return
 	}
 	log.Println("[nexus] ViewSession PushingAVBox started, sessionID:", v.SessionID, "protocol:", v.ConnectionConfig.Protocol)

@@ -4,6 +4,16 @@ import "github.com/gorilla/websocket"
 
 type Permission uint8
 
+const (
+	PERMISSION_READ     Permission = 0b100
+	PERMISSION_CONTROL  Permission = 0b010
+	PERMISSION_ADVANCED Permission = 0b001
+)
+
+// 0b100 : read (watch)
+// 0b010 : write (control)
+// 0b001 : advanced functions (advanced features like accessing or transferring files)
+
 type ConnectionConfig struct {
 	Protocol string `json:"protocol_transport"`
 	// Video codec should be the same as how remote connect to the nexus
