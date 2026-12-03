@@ -1,6 +1,7 @@
 package webservice
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"time"
 
@@ -13,72 +14,87 @@ type UnlockAttemptRecord struct {
 	LockUntil time.Time
 }
 
-// User need to enter correct PIN to unlock the web access
+const (
+	maxUnlockAttempts = 5
+	lockDuration      = 10 * time.Minute
+)
+
 func (wm *WebMaster) handleUnlock(c *gin.Context) {
-	if !wm.isTrustedIP(c.ClientIP()) {
+	sIP := c.ClientIP()
+	if !wm.isTrustedIP(sIP) {
 		c.JSON(http.StatusForbidden, gin.H{"result": "error", "message": "PIN login is only available from trusted IPs"})
 		return
 	}
+
+	var req struct {
+		PIN string `json:"pin" binding:"required"`
+	}
+	// 使用 ShouldBindJSON 避免重复写 Header
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"result": "error", "message": "Invalid request"})
+		return
+	}
+
+	wm.pinMu.Lock()
+	defer wm.pinMu.Unlock()
+
 	if wm.pin == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"result": "error", "message": "PIN login is not enabled"})
 		return
 	}
 
-	var req struct {
-		PIN string `json:"pin"`
-	}
-	if err := c.BindJSON(&req); err != nil {
-		c.JSON(400, gin.H{"result": "error", "message": "Invalid request"})
-		return
-	}
-	sIP := c.ClientIP()
-	var record UnlockAttemptRecord
-	wm.pinMu.Lock()
-	defer wm.pinMu.Unlock()
+	now := time.Now()
+	record := wm.UnlockAttemptRecords[sIP]
 
-	record, ok := wm.UnlockAttemptRecords[sIP]
-	if ok {
-		if record.IsLocked {
-			if time.Now().Before(record.LockUntil) {
-				c.JSON(200, gin.H{"result": "failed", "message": "Too many attempts, please try again later", "leftTries": 0, "lockUntil": record.LockUntil})
-				return
-			} else {
-				// Unlock the record
-				record.IsLocked = false
-				record.Attempts = 0
-				wm.UnlockAttemptRecords[sIP] = record
-			}
-		}
-		if record.Attempts >= 5 {
-			record.IsLocked = true
-			record.LockUntil = time.Now().Add(10 * time.Minute)
-			wm.UnlockAttemptRecords[sIP] = record
-
-			c.JSON(200, gin.H{"result": "failed", "message": "Too many attempts, please try again later", "leftTries": 0, "lockUntil": record.LockUntil})
+	// 1. 检查锁定状态
+	if record.IsLocked {
+		if now.Before(record.LockUntil) {
+			c.JSON(http.StatusOK, gin.H{
+				"result":    "failed",
+				"message":   "Too many attempts, please try again later",
+				"leftTries": 0,
+				"lockUntil": record.LockUntil,
+			})
 			return
 		}
-	} else {
-		record = UnlockAttemptRecord{
-			Attempts:  0,
-			IsLocked:  false,
-			LockUntil: time.Time{},
-		}
-		wm.UnlockAttemptRecords[sIP] = record
+		// 锁定已过期，重置状态
+		record = UnlockAttemptRecord{}
 	}
 
-	if req.PIN != wm.pin {
-		c.JSON(200, gin.H{"result": "failed", "message": "Incorrect PIN", "leftTries": 5 - record.Attempts})
+	// 2. 常量时间比对 PIN，防时序攻击
+	if subtle.ConstantTimeCompare([]byte(req.PIN), []byte(wm.pin)) != 1 {
 		record.Attempts++
+		if record.Attempts >= maxUnlockAttempts {
+			record.IsLocked = true
+			record.LockUntil = now.Add(lockDuration)
+			wm.UnlockAttemptRecords[sIP] = record
+
+			c.JSON(http.StatusOK, gin.H{
+				"result":    "failed",
+				"message":   "Too many attempts, please try again later",
+				"leftTries": 0,
+				"lockUntil": record.LockUntil,
+			})
+			return
+		}
+
 		wm.UnlockAttemptRecords[sIP] = record
+		c.JSON(http.StatusOK, gin.H{
+			"result":    "failed",
+			"message":   "Incorrect PIN",
+			"leftTries": maxUnlockAttempts - record.Attempts,
+		})
 		return
 	}
 
+	// 3. 验证成功
 	token, err := wm.GenerateTokenForPIN()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Token Generation Failed"})
+		c.JSON(http.StatusInternalServerError, gin.H{"result": "error", "message": "Token Generation Failed"})
 		return
 	}
-	c.SetCookie("auth_token", token, 3600*2, "/", "", false, true)
-	c.JSON(200, gin.H{"result": "success", "message": "Unlocked", "token": token})
+
 	delete(wm.UnlockAttemptRecords, sIP)
+	c.SetCookie("auth_token", token, 3600*2, "/", "", false, true)
+	c.JSON(http.StatusOK, gin.H{"result": "success", "message": "Unlocked", "token": token})
 }
