@@ -3,6 +3,7 @@ tls: true
 domain: localhost
 # Secret key for JWT authentication
 jwt_secret: change_before_use
+mcp_secret: change_before_use
 # Allowed IP addresses for PIN authentication
 trusted_ips:
 - 127.0.0.1
