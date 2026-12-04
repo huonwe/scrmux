@@ -18,7 +18,7 @@
 
 > **The unified, zero-client streaming hub for all your screens—built for both humans and AI agents.**
 
-Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Engineered for sub-10ms latency in a single binary, it delivers native-like control in your browser and native MCP (Model Context Protocol) endpoints for autonomous agents—complete with client-side AI super resolution, LLM translation, and passkey security.
+Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Engineered for low latency and accessibility in a single binary, it delivers native-like control in your browser and native MCP (Model Context Protocol) endpoints for autonomous agents—complete with client-side AI super resolution, LLM translation, and passkey security.
 
 > [!NOTE]
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
