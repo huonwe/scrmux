@@ -85,7 +85,7 @@ Depending on which backends you plan to host, prepare the corresponding environm
 
 ```bash
 # 1. Install minimal dependency for Android streaming:
-sudo apt update && sudo apt install -y adb
+sudo apt update && sudo apt install -y adb ffmpeg
 
 # Optional: Install dependencies for Linux headless virtual desktop (Xorg / Sway):
 # sudo apt install -y xvfb ffmpeg xfce4 sway wf-recorder seatd
