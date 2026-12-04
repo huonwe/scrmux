@@ -199,6 +199,7 @@ services:
 - `tls`：真偽値。内蔵 TLS を有効にするかどうか。
 - `domain`：文字列。TLS 証明書に含めるドメイン。
 - `jwt_secret`：文字列。
+- `mcp_secret`：MCP 専用の強力な秘密トークン。`/mcp` へのアクセスには `Authorization: Bearer <mcp_secret>` が必要です。新規設定では自動生成されますが、既存設定には手動で追加してください。空の場合 MCP は利用できません。ネットワーク経由では HTTPS を使用してください。
 - `trusted_ips`：文字列のリスト。これらの IP からのアクセスでは PIN 解除を利用できます。
 - `pin`：文字列。6桁の数字を指定します。
 - `mtu`、`udp_range_start`、`udp_range_end`：整数。

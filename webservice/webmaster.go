@@ -85,7 +85,7 @@ func (wm *WebMaster) setRouter() {
 		ctx.FileFromFS("unlock.html", http.FS(wm.staticFS))
 	})
 	r.POST("/api/unlock", wm.handleUnlock)
-	r.Any("/mcp", gin.WrapH(wm.MCPManager.HttpHandler))
+	r.Any("/mcp", wm.mcpAuthMiddleware(), gin.WrapH(wm.MCPManager.HttpHandler))
 	// err := wm.MCPManager.StartViewSession(wm.Nexus, "88df05c6-83bf-4670-abcd-c3a8bf93aded")
 	// if err != nil {
 	// 	log.Printf("failed to start mcp view session: %v", err)

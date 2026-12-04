@@ -201,6 +201,7 @@ services:
 - `tls`：布尔值，是否启用内置 TLS。
 - `domain`：字符串，包含在 TLS 证书中的域名。
 - `jwt_secret`：字符串。
+- `mcp_secret`：MCP 专用的高强度私密令牌，访问 `/mcp` 时须携带 `Authorization: Bearer <mcp_secret>`。新建配置会自动生成；已有配置需自行设置，留空时 MCP 不可用。通过网络访问时请使用 HTTPS。
 - `trusted_ips`：字符串列表，来自这些 IP 的访问可以使用 PIN 解锁。
 - `pin`：字符串，必须为 6 位数字。
 - `mtu`、`udp_range_start`、`udp_range_end`：整数。

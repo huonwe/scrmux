@@ -27,6 +27,7 @@ type WebMasterConfig struct {
 	Domain string `yaml:"domain"`
 
 	JWTSecret  string   `yaml:"jwt_secret"`
+	MCPSecret  string   `yaml:"mcp_secret"`
 	TrustedIPs []string `yaml:"trusted_ips"`
 	PIN        string   `yaml:"pin"`
 	MTU        uint16   `yaml:"mtu"`
@@ -42,6 +43,7 @@ func LoadConfig(path string) (WebMasterConfig, error) {
 		Domain:     "localhost",
 		Listen:     "127.0.0.1:8081",
 		JWTSecret:  "",
+		MCPSecret:  "",
 		TrustedIPs: []string{"127.0.0.1", "::1"},
 		PIN:        "000000",
 		MTU:        1400,
@@ -56,11 +58,12 @@ func LoadConfig(path string) (WebMasterConfig, error) {
 		if os.IsNotExist(err) {
 			// 首次运行：生成随机密钥并写入 config.yml
 			defaultConfig.JWTSecret = GenerateJWTSecret()
+			defaultConfig.MCPSecret = GenerateJWTSecret()
 			if err := SaveConfig(path, defaultConfig); err != nil {
 				log.Printf("Failed to save default config: %v\n", err)
 				return defaultConfig, err
 			}
-			log.Printf("Created default config with generated JWT secret at %s\n", path)
+			log.Printf("Created default config with generated JWT and MCP secrets at %s\n", path)
 			consts.UDP_RANGE_START = defaultConfig.UDP_RANGE_START
 			consts.UDP_RANGE_END = defaultConfig.UDP_RANGE_END
 			consts.ICE_SERVERS = defaultConfig.ICE_SERVERS
