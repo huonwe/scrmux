@@ -58,8 +58,8 @@ func parseConfig(cfg map[string]string) (*streamConfig, error) {
 	if c.codec == "" {
 		c.codec = consts.CODEC_TYPE_H264
 	}
-	if c.codec != consts.CODEC_TYPE_H264 && c.codec != consts.CODEC_TYPE_H265 {
-		return nil, fmt.Errorf("gamestream: video_codec must be h264 or h265")
+	if c.codec != consts.CODEC_TYPE_H264 && c.codec != consts.CODEC_TYPE_H265 && c.codec != consts.CODEC_TYPE_AV1 {
+		return nil, fmt.Errorf("gamestream: video_codec must be h264, h265 or av1")
 	}
 	var err error
 	if c.port, err = positiveInt(cfg["device_port"], 47989, "port"); err != nil {

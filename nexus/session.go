@@ -209,7 +209,7 @@ func (v *ViewSession) PushingAVM() {
 			}
 			select {
 			case box := <-v.cacheVideoCh:
-				frame := makeWebSocketMediaFrame(0, isKeyFrameVideo(box.Data, v.ConnectionConfig.VideoCodec), box.PTS, box.Data)
+				frame := makeWebSocketMediaFrame(0, box.IsKeyFrame || isKeyFrameVideo(box.Data, v.ConnectionConfig.VideoCodec), box.PTS, box.Data)
 				// log.Printf("[nexus ws] ViewSession %s pushing video frame: PTS=%d, size=%d bytes", v.SessionID, box.PTS, len(box.Data))
 				if err := v.WSConnTransport.WriteMessage(websocket.BinaryMessage, frame); err != nil {
 					log.Printf("[nexus] ViewSession %s video WriteMessage failed: %v", v.SessionID, err)

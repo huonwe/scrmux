@@ -2,6 +2,7 @@ package scrcpy
 
 import (
 	"log"
+	"scrmux/consts"
 	"scrmux/sdriver"
 	"time"
 )
@@ -80,6 +81,18 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 }
 
 func (sd *ScrcpyDriver) RequestIDR(firstTime bool) {
+	if sd.mediaMeta.VideoCodec == consts.CODEC_TYPE_AV1 {
+		sd.cacheMutex.Lock()
+		shouldRequest := firstTime || time.Since(sd.lastAV1IDRRequest) >= 500*time.Millisecond
+		if shouldRequest {
+			sd.lastAV1IDRRequest = time.Now()
+		}
+		sd.cacheMutex.Unlock()
+		if shouldRequest {
+			sd.sendKeyFrameRequest()
+		}
+		return
+	}
 	if len(sd.LastSPS) == 0 && len(sd.LastPPS) == 0 && len(sd.LastVPS) == 0 && len(sd.LastIDR) == 0 {
 		sd.sendKeyFrameRequest()
 		return

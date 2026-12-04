@@ -103,6 +103,9 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 	var completedBlockFrame uint32
 	var completedBlockNum int
 	var hasCompletedBlock bool
+	var frameIsKey bool
+	var frameLastPayloadLen int
+	var haveFrameHeader bool
 	waitingForIDR := true
 
 	resetFrame := func() {
@@ -111,6 +114,9 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 		}
 		curFrameInit = false
 		curFrameCorrupt = false
+		frameIsKey = false
+		frameLastPayloadLen = 0
+		haveFrameHeader = false
 	}
 
 	flushFrame := func(frameIdx uint32, expectedLastBlock int) {
@@ -131,6 +137,7 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 				frameBuf = append(frameBuf, p...)
 			}
 		}
+		isKey := frameIsKey
 		resetFrame()
 		if len(frameBuf) == 0 {
 			return
@@ -138,9 +145,13 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 		if hasEmittedFrame && int32(frameIdx-lastEmittedFrameIdx) <= 0 {
 			return
 		}
+		if hasEmittedFrame && frameIdx-lastEmittedFrameIdx > 1 {
+			waitingForIDR = true
+			d.RequestIDR(false)
+		}
 		lastEmittedFrameIdx = frameIdx
 		hasEmittedFrame = true
-		d.emitVideoFrame(frameBuf, frameIdx, &waitingForIDR, videoBuffer, videoBufferSize)
+		d.emitVideoFrame(frameBuf, frameIdx, isKey, &waitingForIDR, videoBuffer, videoBufferSize)
 	}
 
 	completeBlock := func(blk *fecBlock) {
@@ -186,11 +197,19 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 			}
 		}
 
+		markCorrupt := func(reason string) {
+			log.Printf("[gamestream] video frame %d block %d: %s; requesting IDR", blk.frameIndex, blk.blockNumber, reason)
+			curFrameCorrupt = true
+			waitingForIDR = true
+			d.RequestIDR(false)
+		}
+
 		// Extract payloads from data shards
 		payloads := make([][]byte, 0, blk.dataShards)
 		for i := 0; i < blk.dataShards; i++ {
 			pkt := blk.shards[i]
 			if !blk.present[i] || len(pkt) == 0 {
+				markCorrupt("missing data shard")
 				continue
 			}
 			hdrLen := rtpHeaderSize
@@ -198,6 +217,7 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 				hdrLen += 4
 			}
 			if len(pkt) < hdrLen+nvVideoPacketSize {
+				markCorrupt("short packet header")
 				continue
 			}
 			payloadStart := hdrLen + nvVideoPacketSize
@@ -206,15 +226,41 @@ func (d *Driver) videoLoop(conn *net.UDPConn, remoteAddr *net.UDPAddr, rtsp *rts
 				end = blk.rawLengths[i]
 			}
 			if payloadStart >= end {
+				markCorrupt("empty packet payload")
 				continue
 			}
 			payload := pkt[payloadStart:end]
 			if i == 0 && blk.blockNumber == 0 {
 				hdrSize := frameHeaderSize(payload)
-				if hdrSize >= len(payload) {
+				if hdrSize > len(payload) || (hdrSize == len(payload) && d.meta.VideoCodec != consts.CODEC_TYPE_AV1) {
+					markCorrupt("short frame header")
 					continue
 				}
+				if d.meta.VideoCodec == consts.CODEC_TYPE_AV1 &&
+					(payload[0] != 0x01 && payload[0] != 0x81 ||
+						(payload[3] != 1 && payload[3] != 2 && payload[3] != 4 && payload[3] != 5)) {
+					markCorrupt("invalid AV1 frame header")
+					continue
+				}
+				if len(payload) >= 6 {
+					frameIsKey = payload[3] == 2
+					frameLastPayloadLen = int(binary.LittleEndian.Uint16(payload[4:6]))
+					haveFrameHeader = true
+				}
+				if d.meta.VideoCodec == consts.CODEC_TYPE_AV1 && blk.blockNumber == blk.lastBlock && i == blk.dataShards-1 {
+					if !haveFrameHeader || frameLastPayloadLen <= hdrSize || frameLastPayloadLen > len(payload) {
+						markCorrupt("invalid AV1 final payload length")
+						continue
+					}
+					payload = payload[:frameLastPayloadLen]
+				}
 				payload = payload[hdrSize:]
+			} else if d.meta.VideoCodec == consts.CODEC_TYPE_AV1 && blk.blockNumber == blk.lastBlock && i == blk.dataShards-1 {
+				if !haveFrameHeader || frameLastPayloadLen <= 0 || frameLastPayloadLen > len(payload) {
+					markCorrupt("invalid AV1 final payload length")
+					continue
+				}
+				payload = payload[:frameLastPayloadLen]
 			}
 			payloads = append(payloads, payload)
 		}
@@ -361,8 +407,30 @@ func frameHeaderSize(payload []byte) int {
 
 var annexBStartCode = []byte{0x00, 0x00, 0x00, 0x01}
 
-func (d *Driver) emitVideoFrame(annexB []byte, frameIdx uint32, waitingForIDR *bool, videoBuffer *comm.LinearBuffer, videoBufferSize int) bool {
+func (d *Driver) emitVideoFrame(annexB []byte, frameIdx uint32, frameIsKey bool, waitingForIDR *bool, videoBuffer *comm.LinearBuffer, videoBufferSize int) bool {
 	ptsUs := uint64(time.Since(d.startTime).Microseconds())
+	if d.meta.VideoCodec == consts.CODEC_TYPE_AV1 {
+		if *waitingForIDR && !frameIsKey {
+			d.RequestIDR(false)
+			return false
+		}
+		if len(annexB) == 0 {
+			return false
+		}
+		var out []byte
+		if len(annexB) <= videoBufferSize {
+			out = videoBuffer.Get(len(annexB))
+			copy(out, annexB)
+		} else {
+			out = append([]byte(nil), annexB...)
+		}
+		*waitingForIDR = false
+		select {
+		case d.videoChan <- sdriver.AVBox{Data: out, PTS: ptsUs, Type: 0, IsKeyFrame: frameIsKey}:
+		case <-d.done:
+		}
+		return frameIsKey
+	}
 	isIDR := false
 
 	// Split Annex-B stream into NALs (stripping AUD/SEI), keeping track of config NALs and slices.
@@ -448,9 +516,10 @@ func (d *Driver) emitVideoFrame(annexB []byte, frameIdx uint32, waitingForIDR *b
 	}
 
 	box := sdriver.AVBox{
-		Data: out,
-		PTS:  ptsUs,
-		Type: 0,
+		Data:       out,
+		PTS:        ptsUs,
+		Type:       0,
+		IsKeyFrame: isIDR,
 	}
 	select {
 	case d.videoChan <- box:
@@ -486,7 +555,7 @@ func (d *Driver) updateConfigOrCheckIDR(nal []byte, isIDR *bool) bool {
 			return false
 		}
 		d.mu.Unlock()
-		if nalType >= 19 && nalType <= 21 {
+		if nalType >= 16 && nalType <= 21 {
 			*isIDR = true
 		}
 		return true

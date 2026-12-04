@@ -21,6 +21,7 @@ type AVBox struct {
 	PTS        uint64 // 相对开始时间的 PTS (Presentation Timestamp)
 	Type       int    // 0: video, 1: audio
 	NoDuration bool   // 是否不占用时间轴（如某些特殊的配置帧）
+	IsKeyFrame bool   // 由驱动确认的完整视频关键帧
 }
 
 type MediaMeta struct {

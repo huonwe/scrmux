@@ -85,7 +85,7 @@ function resolveVideoCodec(codec) {
     case 'hevc':
       return 'hev1.1.6.L93.B0';
     case 'av1':
-      return 'av01.0.04M.08';
+      return 'av01.0.13M.08';
     default:
       return codec; // 若主线程已传完整字符串（如 avc1.640028）则原样透传
   }

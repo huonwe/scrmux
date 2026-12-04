@@ -29,6 +29,7 @@ const (
 
 	encryptedRTSPBit    = uint32(0x80000000)
 	encRTSPHeaderLength = 24 // 4B typeAndLength + 4B seq + 16B tag
+	maxRTSPBodyLength   = 1024 * 1024
 )
 
 type rtspResult struct {
@@ -155,6 +156,12 @@ func performRTSPHandshake(hs *httpSession, cfg *streamConfig) (*rtspResult, erro
 		return nil, fmt.Errorf("rtsp DESCRIBE failed: err=%v status=%v", err, statusOf(descResp))
 	}
 	log.Printf("[gamestream] RTSP DESCRIBE ok (sdpLen=%d)", len(descResp.body))
+	if cfg.codec == consts.CODEC_TYPE_AV1 && strings.TrimSpace(descResp.body) == "" {
+		return nil, fmt.Errorf("gamestream: RTSP DESCRIBE returned an empty SDP")
+	}
+	if cfg.codec == consts.CODEC_TYPE_AV1 && !supportsAV1Main8(descResp.body, hs.codecModes) {
+		return nil, fmt.Errorf("gamestream: host does not advertise AV1 Main 8-bit support")
+	}
 
 	encSupported := parseSDPAttrUint(descResp.body, "x-ss-general.encryptionSupported")
 	encRequested := parseSDPAttrUint(descResp.body, "x-ss-general.encryptionRequested")
@@ -309,11 +316,10 @@ func (rc *rtspClient) do(method, target string, headers []rtspHeader, body strin
 		if err != nil {
 			return nil, err
 		}
-		return parseRTSPResponse(bytes.NewReader(plain))
+		return parseRTSPResponse(bytes.NewReader(plain), method == "DESCRIBE")
 	}
 
-	// 2. 明文模式：直接从 conn 流式读取 Header + Content-Length Body，不等待 EOF
-	resp, err := parseRTSPResponse(conn)
+	resp, err := parseRTSPResponse(conn, method == "DESCRIBE")
 	if err != nil {
 		log.Printf("[gamestream] RTSP %s %s read failed: %v", method, target, err)
 		return nil, err
@@ -384,7 +390,7 @@ func readEncryptedRTSPFrame(r io.Reader) ([]byte, error) {
 	return raw, nil
 }
 
-func parseRTSPResponse(r io.Reader) (*rtspMessage, error) {
+func parseRTSPResponse(r io.Reader, describe bool) (*rtspMessage, error) {
 	br := bufio.NewReader(r)
 
 	statusLine, err := br.ReadString('\n')
@@ -422,8 +428,11 @@ func parseRTSPResponse(r io.Reader) (*rtspMessage, error) {
 	var bodyStr string
 	if clStr, ok := hdrs["content-length"]; ok {
 		cl, err := strconv.Atoi(clStr)
-		if err != nil || cl < 0 {
+		if err != nil {
 			return nil, fmt.Errorf("invalid Content-Length %q: %w", clStr, err)
+		}
+		if cl < 0 || cl > maxRTSPBodyLength {
+			return nil, fmt.Errorf("invalid Content-Length %q: must be between 0 and %d", clStr, maxRTSPBodyLength)
 		}
 		if cl > 0 {
 			bodyBuf := make([]byte, cl)
@@ -432,6 +441,16 @@ func parseRTSPResponse(r io.Reader) (*rtspMessage, error) {
 			}
 			bodyStr = string(bodyBuf)
 		}
+	} else if describe && code == 200 {
+		// Wolf may omit Content-Length and terminate the DESCRIBE response with EOF.
+		body, err := io.ReadAll(io.LimitReader(br, maxRTSPBodyLength+1))
+		if err != nil {
+			return nil, fmt.Errorf("read rtsp body until EOF: %w", err)
+		}
+		if len(body) > maxRTSPBodyLength {
+			return nil, fmt.Errorf("rtsp body exceeds %d bytes", maxRTSPBodyLength)
+		}
+		bodyStr = string(body)
 	}
 
 	return &rtspMessage{
@@ -455,6 +474,11 @@ func parseServerPort(transport string) int {
 		}
 	}
 	return 0
+}
+
+func supportsAV1Main8(sdp string, codecModes int) bool {
+	return strings.Contains(strings.ToUpper(sdp), "AV1/90000") &&
+		(codecModes == 0 || codecModes&0x00010000 != 0)
 }
 
 func parseSDPAttrUint(sdp, key string) uint32 {
@@ -540,7 +564,9 @@ func buildAnnounceSDP(hs *httpSession, cfg *streamConfig, res *rtspResult) strin
 	attr("x-nv-general.enableRecoveryMode", "0")
 	attr("x-nv-video[0].videoEncoderSlicesPerFrame", "1")
 
-	if cfg.codec == consts.CODEC_TYPE_H265 {
+	if cfg.codec == consts.CODEC_TYPE_AV1 {
+		attr("x-nv-vqos[0].bitStreamFormat", "2")
+	} else if cfg.codec == consts.CODEC_TYPE_H265 {
 		attr("x-nv-clientSupportHevc", "1")
 		attr("x-nv-vqos[0].bitStreamFormat", "1")
 	} else {

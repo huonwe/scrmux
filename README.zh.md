@@ -58,11 +58,13 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 | 后端 | 音视频支持 | 输入与控制 | 附加特性 |
 | --- | --- | --- | --- |
 | **Android (`scrcpy`)** | 低延迟 H.264 / H.265 + 音频 | 多点触控（支持压感）、UHID 鼠标 / 键盘 / 手柄 | 双向文件传输、剪贴板同步 |
-| **GameStream (`Sunshine` / `Wolf`)** | 低延迟 H.264 / H.265 + 音频 | 鼠标、键盘、触控、手柄 | - |
+| **GameStream (`Sunshine` / `Wolf`)** | 低延迟 H.264 / H.265 / AV1 + 音频 | 鼠标、键盘、触控、手柄 | AV1 需要主机和浏览器支持 |
 | **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（Xorg/Sway 支持 GPU 硬件加速） | 鼠标、键盘、触控（`uinput` / `seatd`） | - |
 | **RK3588 (`rk3588-hdmirx`)** | 通过 RKMPP 硬件编码采集 HDMI-in | 仅观看 | 已在 OrangePi 5 Plus Armbian 厂商内核上测试通过 |
 
 串流页面的统计按钮可开关浮层，约每秒更新一次。浮层分别显示源分辨率和启用时超分输出画布的尺寸及完成渲染帧率，以及视频载荷码率和解码帧率（两种帧率均不是屏幕显示帧率）。WebRTC 在浏览器支持时还显示 RTT、RTP 丢包率及抖动；WebSocket 显示解码队列、开启浮层以来客户端跳过的包数，以及浏览器到 scrmux 控制连接的应用层 RTT（不是到远端设备的 RTT）。不可用的值显示为 `—`。
+
+使用 GameStream AV1 时，请在设备单独的视频编码设置中选择 AV1。主机须声明支持 AV1 Main 8-bit，浏览器也须支持所选 WebRTC 或 WebSocket 传输方式下的 AV1。
 
 ## 🛠️ 环境准备
 

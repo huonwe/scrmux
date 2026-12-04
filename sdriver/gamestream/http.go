@@ -50,6 +50,7 @@ type httpSession struct {
 	httpsPort  int
 	appVersion [4]int
 	isSunshine bool
+	codecModes int
 	client     *http.Client
 	rikey      [16]byte
 	rikeyID    uint32
@@ -134,6 +135,7 @@ func newHTTPSession(cfg *streamConfig, store *authStore) (*httpSession, error) {
 	if secInfo.AppVersion != "" {
 		hs.appVersion = parseAppVersion(secInfo.AppVersion)
 	}
+	hs.codecModes = secInfo.ServerCodecModeSupport
 	info.CurrentGame = secInfo.CurrentGame
 
 	if _, err := rand.Read(hs.rikey[:]); err != nil {

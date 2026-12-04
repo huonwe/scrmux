@@ -29,6 +29,9 @@ func createPeerConnection(cfg ConnectionConfig) (*webrtc.PeerConnection, error) 
 		log.Printf("[scrmux] browser SDP does not offer H.265 (HEVC)")
 		return nil, errors.New("This browser does not support H.265 (HEVC); streaming with H.264 instead.")
 	}
+	if cfg.VideoCodec == consts.CODEC_TYPE_AV1 && !strings.Contains(strings.ToLower(sdp), "av1/90000") {
+		return nil, errors.New("WebRTC: browser does not offer AV1")
+	}
 
 	videoMimeType, err := getMimeTypeFromString(cfg.VideoCodec)
 	if err != nil {

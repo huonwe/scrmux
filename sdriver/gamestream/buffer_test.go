@@ -206,6 +206,77 @@ func TestVideoLoopFECAndEncryption(t *testing.T) {
 	}
 }
 
+func TestAV1VideoLoopRecovery(t *testing.T) {
+	receiver, sender := testUDP(t)
+	d := &Driver{
+		cfg:       &streamConfig{bitrate: 10000},
+		videoChan: make(chan sdriver.AVBox, 8),
+		done:      make(chan struct{}),
+		startTime: time.Now(),
+		meta:      sdriver.MediaMeta{VideoCodec: consts.CODEC_TYPE_AV1},
+	}
+	finished := make(chan struct{})
+	go func() {
+		d.videoLoop(receiver, sender.LocalAddr().(*net.UDPAddr), &rtspResult{videoPacketSize: 64}, [16]byte{})
+		close(finished)
+	}()
+	t.Cleanup(func() {
+		close(d.done)
+		receiver.Close()
+		<-finished
+	})
+	send := func(packet []byte) {
+		t.Helper()
+		if _, err := sender.Write(packet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	frame := func(index uint32, headerSize int, frameType byte, data []byte, length int) []byte {
+		header := make([]byte, headerSize)
+		header[0], header[1], header[3] = 1, 2, frameType
+		if headerSize == 44 {
+			header[0] = 0x81
+		}
+		binary.LittleEndian.PutUint16(header[4:6], uint16(length))
+		return videoPacket(index, 0, 0, 0, 0, append(header, data...))
+	}
+	check := func(want []byte, key bool) {
+		t.Helper()
+		box := receiveBox(t, d.videoChan)
+		if !bytes.Equal(box.Data, want) || box.IsKeyFrame != key {
+			t.Fatalf("got frame %x key=%v; want %x key=%v", box.Data, box.IsKeyFrame, want, key)
+		}
+	}
+
+	// Byte 1 is latency, not frame type: this P-frame must not start playback.
+	send(frame(1, 8, 1, []byte{1}, 9))
+	send(frame(2, 8, 2, []byte{2, 3, 0, 0}, 10))
+	check([]byte{2, 3}, true)
+	send(frame(3, 44, 1, []byte{4, 5}, 46))
+	check([]byte{4, 5}, false)
+
+	// An entirely missing frame invalidates subsequent inter frames.
+	send(frame(5, 8, 1, []byte{5}, 9))
+	send(frame(6, 8, 2, []byte{6}, 9))
+	check([]byte{6}, true)
+
+	// Invalid lengths must discard the frame and require a new keyframe.
+	send(frame(7, 8, 2, []byte{7}, 20))
+	send(frame(8, 8, 1, []byte{8}, 9))
+	send(frame(9, 8, 2, []byte{9}, 9))
+	check([]byte{9}, true)
+
+	// Recover a padded final packet from parity after a header-only first block.
+	header := make([]byte, 8)
+	header[0], header[3], header[4] = 1, 2, 2
+	send(videoPacket(10, 0, 1, 0, 0, header))
+	send(videoPacket(10, 1, 1, 1, 100, []byte{10, 11, 0, 0}))
+	// A subsequent frame causes completion of the parity-only block.
+	send(frame(11, 8, 1, []byte{12}, 9))
+	check([]byte{10, 11}, true)
+	check([]byte{12}, false)
+}
+
 func TestVideoBufferSizeAndOversizedFrame(t *testing.T) {
 	for _, tt := range []struct{ bitrate, size int }{
 		{0, minVideoBufferSize},
@@ -228,7 +299,7 @@ func TestVideoBufferSizeAndOversizedFrame(t *testing.T) {
 	waiting := false
 	buffer := comm.NewLinearBuffer(1)
 	frame := []byte{0, 0, 0, 1, 0x41, 0x42}
-	d.emitVideoFrame(frame, 1, &waiting, buffer, 1)
+	d.emitVideoFrame(frame, 1, false, &waiting, buffer, 1)
 	box := <-d.videoChan
 	buffer.Get(1)[0] = 0xff
 	if !bytes.Equal(box.Data, frame) {

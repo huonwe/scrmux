@@ -222,6 +222,12 @@ export async function openDeviceConfigModal(device, { universalSchema = null, on
         fetchDriverSchema(device.device_type, device.device_id),
     ]);
 
+    const deviceUniversalSchema = resolvedUniversalSchema;
+    // .map(param =>
+    //     (device.device_type === 'gamestream' || device.device_type === 'android') && param.name === 'video_codec'
+    //         ? { ...param, options: [...(param.options || []).filter(option => option !== 'av1'), 'av1'] }
+    //         : param
+    // );
     const entry = getDeviceConfigEntry(device_uuid);
     const globalFallbackValues = {};
     resolvedUniversalSchema.forEach((param) => {
@@ -231,7 +237,7 @@ export async function openDeviceConfigModal(device, { universalSchema = null, on
     const universalContainer = modal.query('#devUniversalContainer');
     const driverContainer = modal.query('#devDriverContainer');
 
-    renderSchemaFields(universalContainer, resolvedUniversalSchema, entry.universal || {}, {
+    renderSchemaFields(universalContainer, deviceUniversalSchema, entry.universal || {}, {
         prefix: 'dev_uni_',
         allowEmptyInherit: true,
         globalFallbackValues,
@@ -246,7 +252,7 @@ export async function openDeviceConfigModal(device, { universalSchema = null, on
         for (const input of modal.queryAll('input[data-slider-value]')) {
             if (!input.reportValidity()) return;
         }
-        const nextUniversal = collectSchemaValues(universalContainer, resolvedUniversalSchema, {
+        const nextUniversal = collectSchemaValues(universalContainer, deviceUniversalSchema, {
             prefix: 'dev_uni_',
             omitEmpty: true,
             booleanAsString: false,

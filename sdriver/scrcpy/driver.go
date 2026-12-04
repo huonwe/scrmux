@@ -55,6 +55,7 @@ type ScrcpyDriver struct {
 	LastIDR            []byte
 	LastPTS            uint64
 	LastIDRRequestTime time.Time
+	lastAV1IDRRequest  time.Time
 }
 
 type videoLinearBuffer struct {
@@ -191,7 +192,7 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 
 	// da.adbClient.cancel()
 	log.Printf("[scrcpy] driver config: %v", config)
-	video_codec_options_webrtc := config["video_codec_options_webrtc"]
+	// video_codec_options_webrtc := "max-bframes=0"
 	max_size, err := strconv.Atoi(config["max_size"])
 	if err != nil {
 		max_size = 3840
@@ -221,11 +222,12 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	// 	video_codec_options_webrtc = video_codec_options_user
 	// 	log.Printf("Using user-provided video codec options: %s", video_codec_options_user)
 	// }
+	video_codec_options_webrtc := "max-bframes=0"
 	if config["intra_refresh"] == "true" {
 		// if strings.HasSuffix(video_codec_options_webrtc, ",") {
 		// 	video_codec_options_webrtc += "intra-refresh-period=120,i-frame-interval=-1"
 		// }
-		video_codec_options_webrtc += "intra-refresh-period=120,i-frame-interval=-1"
+		video_codec_options_webrtc += ",intra-refresh-period=120,i-frame-interval=-1"
 		// video_codec_options_webrtc = strings.TrimPrefix(video_codec_options_webrtc, ",")
 		log.Printf("Enabling intra refresh for the video stream: %s", video_codec_options_webrtc)
 	}
@@ -458,6 +460,9 @@ func readCodecID(conn net.Conn) string {
 		return ""
 	}
 
+	if string(codecBuf) == "\x00av1" {
+		return consts.CODEC_TYPE_AV1
+	}
 	return string(codecBuf)
 }
 
