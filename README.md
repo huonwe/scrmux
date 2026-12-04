@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 | :--- | :--- | :--- | :--- |
 | **Android (`scrcpy`)** | Low-latency H.264 / H.265 + Audio | Multi-touch (pressure), UHID Mouse / Keyboard / Gamepad | Bidirectional File Transfer, Clipboard Sync |
 | **GameStream (`Sunshine` / `Wolf`)** | Low-latency H.264 / H.265 + Audio | Mouse, Keyboard, Touch, Gamepad | AV1 requires host and browser support |
-| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | - |
+| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | Need to be maintained |
 | **RK3588 (`rk3588-hdmirx`)** | HDMI-in via RKMPP hardware encoding | View-only | Tested on OrangePi 5 Plus Armbian vendor kernel |
 
 In the stream view, the statistics button toggles an overlay updated approximately once per second. It shows source resolution and, when active, the super-resolution output canvas size and completed render FPS, as well as video payload bitrate and decoded FPS (neither FPS is display FPS). WebRTC also shows RTT, RTP loss and jitter when the browser provides them; WebSocket shows its decoder queue, client-side skips since the overlay was enabled, and application-level RTT over the browser-to-scrmux control connection (not to the remote device). Unavailable values appear as `—`.
