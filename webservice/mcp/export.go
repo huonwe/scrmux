@@ -291,3 +291,51 @@ func (m *Manager) KeyPressAll(androidKeyCode uint32, durationMs uint32) error {
 func (m *Manager) TextAllOnce(text string) error {
 	return m.forAll(func(s *nexus.ViewSession) error { return s.TextOnce(text) })
 }
+
+func (m *Manager) AbsMove(x, y uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsMove(x, y) })
+}
+
+func (m *Manager) AbsDrag(x1, y1, x2, y2, buttons, durationMs uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsDrag(x1, y1, x2, y2, buttons, durationMs) })
+}
+
+func (m *Manager) MouseWheel(dx, dy int16, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseWheel(dx, dy) })
+}
+
+func (m *Manager) RelativeMove(dx, dy int16, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseMove(dx, dy) })
+}
+
+func (m *Manager) RelativeClick(buttons uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseClick(buttons) })
+}
+
+func (m *Manager) RelativeDrag(dx, dy int16, buttons, durationMs uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseDrag(dx, dy, buttons, durationMs) })
+}
+
+func (m *Manager) AbsMoveAll(x, y uint32) error {
+	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsMove(x, y) })
+}
+
+func (m *Manager) AbsDragAll(x1, y1, x2, y2, buttons, durationMs uint32) error {
+	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsDrag(x1, y1, x2, y2, buttons, durationMs) })
+}
+
+func (m *Manager) MouseWheelAll(dx, dy int16) error {
+	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseWheel(dx, dy) })
+}
+
+func (m *Manager) RelativeMoveAll(dx, dy int16) error {
+	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseMove(dx, dy) })
+}
+
+func (m *Manager) RelativeClickAll(buttons uint32) error {
+	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseClick(buttons) })
+}
+
+func (m *Manager) RelativeDragAll(dx, dy int16, buttons, durationMs uint32) error {
+	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseDrag(dx, dy, buttons, durationMs) })
+}

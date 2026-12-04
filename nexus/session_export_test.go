@@ -116,7 +116,7 @@ func TestPressDoesNotDeadlock(t *testing.T) {
 	}
 }
 
-func TestAbsClickSendsDownUp(t *testing.T) {
+func TestAbsClickHoversThenClicks(t *testing.T) {
 	s := &ViewSession{Permission: PERMISSION_CONTROL, done: make(chan struct{})}
 	var events []*sdriver.AbsMouseEvent
 	s.inputEventHandler = func(event sdriver.Event) error {
@@ -126,10 +126,34 @@ func TestAbsClickSendsDownUp(t *testing.T) {
 	if err := s.AbsClickOnce(100, 200, 0); err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 2 || events[0].Action != sdriver.INPUT_ACTION_DOWN || events[1].Action != sdriver.INPUT_ACTION_UP || events[0].Buttons != sdriver.BUTTON_PRIMARY {
+	if len(events) != 3 || events[0].Action != sdriver.INPUT_ACTION_MOVE || events[1].Action != sdriver.INPUT_ACTION_DOWN ||
+		events[2].Action != sdriver.INPUT_ACTION_UP || events[1].Buttons != sdriver.BUTTON_PRIMARY {
 		t.Fatalf("events=%+v", events)
 	}
 	if err := s.AbsClickOnce(70000, 0, 0); err == nil {
 		t.Fatal("expected coordinate error")
+	}
+}
+
+func TestRelativeMouseDragSendsIncrements(t *testing.T) {
+	s := &ViewSession{Permission: PERMISSION_CONTROL, done: make(chan struct{})}
+	var events []*sdriver.MouseEvent
+	s.inputEventHandler = func(event sdriver.Event) error {
+		events = append(events, event.(*sdriver.MouseEvent))
+		return nil
+	}
+	if err := s.RelativeMouseDrag(-100, 50, 0, 100); err != nil {
+		t.Fatal(err)
+	}
+	var sumX, sumY int32
+	for _, e := range events {
+		if e.Action == sdriver.INPUT_ACTION_MOVE {
+			sumX += int32(e.DX)
+			sumY += int32(e.DY)
+		}
+	}
+	first, last := events[0], events[len(events)-1]
+	if sumX != -100 || sumY != 50 || first.Action != sdriver.INPUT_ACTION_DOWN || last.Action != sdriver.INPUT_ACTION_UP || first.Buttons != sdriver.BUTTON_PRIMARY {
+		t.Fatalf("sum=(%d,%d) first=%+v last=%+v", sumX, sumY, first, last)
 	}
 }

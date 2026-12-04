@@ -58,7 +58,10 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 	case *sdriver.TouchEvent:
 		return sd.SendTouchEvent(e)
 	case *sdriver.AbsMouseEvent:
-		// A click on a touch device is a tap.
+		// A click on a touch device is a tap; hovering (a move with no button held) has no touch equivalent.
+		if e.Action == sdriver.INPUT_ACTION_MOVE && e.Buttons == 0 {
+			return nil
+		}
 		return sd.SendTouchEvent(&sdriver.TouchEvent{Action: e.Action, PosX: e.PosX, PosY: e.PosY, Pressure: 65535})
 	case *sdriver.MouseEvent:
 		sd.SendMouseEvent(e)

@@ -26,7 +26,8 @@ Workflow:
 5. After each action, call 'screenshot' again to verify the result before the next step.
 6. To enter text, tap the input field first, then use 'input_text'. Text injection depends on the device and may not support all characters.
 7. Key codes are Android key codes (for example 4 Back, 3 Home, 66 Enter, 187 Recent apps). Desktop GameStream devices support only mapped keys; 'input_text' works there for printable ASCII only (typed as keystrokes).
-8. Some GameStream hosts (for example the Wolf main container / its launcher UI) ignore touch input and can only be navigated with the keyboard. If 'tap' has no visible effect on a GameStream device, try 'mouse_click' first; if that also fails, do not keep retrying it: navigate with 'press_key' using arrow/DPAD keys (19 Up, 20 Down, 21 Left, 22 Right), 66 Enter to confirm and 4 Back to cancel, and screenshot after each key.`,
+8. Some GameStream hosts (for example the Wolf main container / its launcher UI) ignore touch input and can only be navigated with the keyboard. If 'tap' has no visible effect on a GameStream device, try 'mouse_click' first; if that also fails, do not keep retrying it: navigate with 'press_key' using arrow/DPAD keys (19 Up, 20 Down, 21 Left, 22 Right), 66 Enter to confirm and 4 Back to cancel, and screenshot after each key.
+9. Desktop devices (GameStream, Linux) are driven with the mouse: 'mouse_click' (left/right/middle), 'mouse_move' (hover), 'mouse_drag', 'scroll'. Use 'relative_mouse' only when the pointer is captured by a game or remote-desktop window. On Android these map to touch where possible; use 'slide' to scroll.`,
 	})
 
 	m := &MCPManager{

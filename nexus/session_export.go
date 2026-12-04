@@ -61,22 +61,89 @@ func (s *ViewSession) AbsClickOnce(posX, posY, buttons uint32) error {
 	}
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
+	// Games and remote UIs need the pointer to hover for a few frames before they accept a press.
+	if err := s.sendControl(&sdriver.AbsMouseEvent{
+		Action: sdriver.INPUT_ACTION_MOVE, PosX: posX, PosY: posY,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(120 * time.Millisecond)
 	if err := s.sendControl(&sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Buttons: buttons,
 	}); err != nil {
 		return err
 	}
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond)
 	return s.sendControl(&sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY, Buttons: buttons,
 	})
 }
 
+// AbsMove moves the pointer to a normalized screen coordinate (0-65535) without clicking.
+func (s *ViewSession) AbsMove(posX, posY uint32) error {
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	return s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: posX, PosY: posY})
+}
+
+// AbsDrag presses a button at the start point, moves to the end point and releases it.
+func (s *ViewSession) AbsDrag(posX1, posY1, posX2, posY2, buttons, durationMs uint32) error {
+	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
+		return err
+	}
+	if buttons == 0 {
+		buttons = sdriver.BUTTON_PRIMARY
+	}
+	if durationMs == 0 {
+		durationMs = 500
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: posX1, PosY: posY1}); err != nil {
+		return err
+	}
+	time.Sleep(50 * time.Millisecond)
+	if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_DOWN, PosX: posX1, PosY: posY1, Buttons: buttons}); err != nil {
+		return err
+	}
+	steps, stepDuration := dragSteps(durationMs)
+	currX, currY := posX1, posY1
+	for i := 1; i <= steps; i++ {
+		time.Sleep(stepDuration)
+		progress := float64(i) / float64(steps)
+		currX = uint32(math.Round(float64(posX1) + (float64(posX2)-float64(posX1))*progress))
+		currY = uint32(math.Round(float64(posY1) + (float64(posY2)-float64(posY1))*progress))
+		if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: currX, PosY: currY, Buttons: buttons}); err != nil {
+			releaseErr := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_UP, PosX: currX, PosY: currY, Buttons: buttons})
+			return errors.Join(err, releaseErr)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	return s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_UP, PosX: posX2, PosY: posY2, Buttons: buttons})
+}
+
+func dragSteps(durationMs uint32) (int, time.Duration) {
+	duration := time.Duration(durationMs) * time.Millisecond
+	steps := int(duration / (16 * time.Millisecond))
+	if steps < 2 {
+		steps = 2
+	}
+	return steps, duration / time.Duration(steps)
+}
+
+// mouseDelta encodes a signed relative delta in the uint32 fields of sdriver.MouseEvent.
+func mouseDelta(v int32) uint32 { return uint32(v) }
+
+// RelativeMouseWheel scrolls the wheel. Positive deltaY scrolls down, positive deltaX scrolls right.
+// The wheel has no dedicated action: any action other than DOWN/UP (here MOVE with zero motion) only scrolls.
 func (s *ViewSession) RelativeMouseWheel(wheelDeltaX, wheelDeltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	return s.sendControl(&sdriver.MouseEvent{
-		Action: sdriver.INPUT_ACTION_WHEEL, WheelDeltaX: wheelDeltaX, WheelDeltaY: wheelDeltaY,
+		Action: sdriver.INPUT_ACTION_MOVE, WheelDeltaX: wheelDeltaX, WheelDeltaY: wheelDeltaY,
 	})
 }
 
@@ -97,47 +164,50 @@ func (s *ViewSession) RelativeMouseClick(buttons uint32) error {
 	})
 }
 
-func (s *ViewSession) RelativeMouseMove(deltaX, deltaY uint32) error {
+// RelativeMouseMove moves the pointer by a signed delta in pixels.
+func (s *ViewSession) RelativeMouseMove(deltaX, deltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	return s.sendControl(&sdriver.MouseEvent{
-		Action: sdriver.INPUT_ACTION_MOVE, DX: deltaX, DY: deltaY,
+		Action: sdriver.INPUT_ACTION_MOVE, DX: mouseDelta(int32(deltaX)), DY: mouseDelta(int32(deltaY)),
 	})
 }
 
-func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY uint32, durationMs uint32) error {
+// RelativeMouseDrag holds a button while moving the pointer by a total signed delta, spread over durationMs.
+func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int16, buttons, durationMs uint32) error {
+	if buttons == 0 {
+		buttons = sdriver.BUTTON_PRIMARY
+	}
+	if durationMs == 0 {
+		durationMs = 500
+	}
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	if err := s.sendControl(&sdriver.MouseEvent{
-		Action: sdriver.INPUT_ACTION_DOWN, DX: 0, DY: 0,
-	}); err != nil {
+	if err := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_DOWN, Buttons: buttons}); err != nil {
 		return err
 	}
-	duration := time.Duration(durationMs) * time.Millisecond
-	steps := int(duration / (16 * time.Millisecond))
-	if steps < 2 {
-		steps = 2
-	}
-	stepDuration := duration / time.Duration(steps)
-	currX, currY := uint32(0), uint32(0)
+	steps, stepDuration := dragSteps(durationMs)
+	// Each MOVE carries the increment since the previous step, not the running total.
+	var sentX, sentY int32
 	for i := 1; i <= steps; i++ {
 		time.Sleep(stepDuration)
 		progress := float64(i) / float64(steps)
-		currX = uint32(math.Round(float64(deltaX) * progress))
-		currY = uint32(math.Round(float64(deltaY) * progress))
+		targetX := int32(math.Round(float64(deltaX) * progress))
+		targetY := int32(math.Round(float64(deltaY) * progress))
+		stepX, stepY := targetX-sentX, targetY-sentY
+		sentX, sentY = targetX, targetY
+		if stepX == 0 && stepY == 0 {
+			continue
+		}
 		if err := s.sendControl(&sdriver.MouseEvent{
-			Action: sdriver.INPUT_ACTION_MOVE, DX: currX, DY: currY,
+			Action: sdriver.INPUT_ACTION_MOVE, DX: mouseDelta(stepX), DY: mouseDelta(stepY),
 		}); err != nil {
-			releaseErr := s.sendControl(&sdriver.MouseEvent{
-				Action: sdriver.INPUT_ACTION_UP, DX: currX, DY: currY,
-			})
+			releaseErr := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: buttons})
 			return errors.Join(err, releaseErr)
 		}
 	}
 	time.Sleep(50 * time.Millisecond)
-	return s.sendControl(&sdriver.MouseEvent{
-		Action: sdriver.INPUT_ACTION_UP, DX: currX, DY: currY,
-	})
+	return s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: buttons})
 }
 
 // SlideOnce swipes between normalized screen coordinates (0-65535).

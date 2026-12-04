@@ -2,7 +2,9 @@ package scrmcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"scrmux/sdriver"
 	"strings"
@@ -31,6 +33,39 @@ type MouseClickArgs struct {
 	X         uint32 `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the click target"`
 	Y         uint32 `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the click target"`
 	Button    string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right or middle"`
+	SessionID string `json:"session_id,omitempty" jsonschema:"Target session ID, omit if only one session is active, or \"all\" for every session"`
+}
+
+type MouseMoveArgs struct {
+	X         uint32 `json:"x" jsonschema:"Normalized X coordinate (0-1000) to move the pointer to"`
+	Y         uint32 `json:"y" jsonschema:"Normalized Y coordinate (0-1000) to move the pointer to"`
+	SessionID string `json:"session_id,omitempty" jsonschema:"Target session ID, omit if only one session is active, or \"all\" for every session"`
+}
+
+type MouseDragArgs struct {
+	X1        uint32 `json:"x1" jsonschema:"Start X (0-1000)"`
+	Y1        uint32 `json:"y1" jsonschema:"Start Y (0-1000)"`
+	X2        uint32 `json:"x2" jsonschema:"End X (0-1000)"`
+	Y2        uint32 `json:"y2" jsonschema:"End Y (0-1000)"`
+	Button    string `json:"button,omitempty" jsonschema:"Mouse button held during the drag: left (default), right or middle"`
+	Duration  uint32 `json:"duration_ms,omitempty" jsonschema:"Drag duration in milliseconds, default 500, max 10000"`
+	SessionID string `json:"session_id,omitempty" jsonschema:"Target session ID, omit if only one session is active, or \"all\" for every session"`
+}
+
+type ScrollArgs struct {
+	Direction string  `json:"direction" jsonschema:"Scroll direction: up, down, left or right"`
+	Amount    int     `json:"amount,omitempty" jsonschema:"Number of wheel notches, default 3, max 50"`
+	X         *uint32 `json:"x,omitempty" jsonschema:"Optional X (0-1000) to point at before scrolling, so the right pane/list receives the wheel"`
+	Y         *uint32 `json:"y,omitempty" jsonschema:"Optional Y (0-1000) to point at before scrolling; must be given together with x"`
+	SessionID string  `json:"session_id,omitempty" jsonschema:"Target session ID, omit if only one session is active, or \"all\" for every session"`
+}
+
+type RelativeMouseArgs struct {
+	Action    string `json:"action" jsonschema:"move: shift the pointer by dx,dy pixels; click: click the button at the current pointer; drag: hold the button while shifting by dx,dy"`
+	DX        int    `json:"dx,omitempty" jsonschema:"Horizontal pixels, positive is right (move and drag)"`
+	DY        int    `json:"dy,omitempty" jsonschema:"Vertical pixels, positive is down (move and drag)"`
+	Button    string `json:"button,omitempty" jsonschema:"left (default), right or middle (click and drag)"`
+	Duration  uint32 `json:"duration_ms,omitempty" jsonschema:"Drag duration in milliseconds, default 500, max 10000"`
 	SessionID string `json:"session_id,omitempty" jsonschema:"Target session ID, omit if only one session is active, or \"all\" for every session"`
 }
 
@@ -90,6 +125,27 @@ func validateCoords(coords ...uint32) error {
 func validateDuration(ms uint32) error {
 	if ms > maxDurationMs {
 		return fmt.Errorf("duration %dms exceeds the %dms limit", ms, maxDurationMs)
+	}
+	return nil
+}
+
+func parseButton(name string) (uint32, error) {
+	switch strings.ToLower(name) {
+	case "", "left":
+		return sdriver.BUTTON_PRIMARY, nil
+	case "right":
+		return sdriver.BUTTON_SECONDARY, nil
+	case "middle":
+		return sdriver.BUTTON_TERTIARY, nil
+	}
+	return 0, fmt.Errorf("unknown button %q, expected left, right or middle", name)
+}
+
+func validateDelta(vals ...int) error {
+	for _, v := range vals {
+		if v < math.MinInt16 || v > math.MaxInt16 {
+			return fmt.Errorf("delta %d is outside %d..%d", v, math.MinInt16, math.MaxInt16)
+		}
 	}
 	return nil
 }
@@ -212,22 +268,134 @@ func (m *MCPManager) InitTools() {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
 			}
-			var buttons uint32
-			switch strings.ToLower(a.Button) {
-			case "", "left":
-				buttons = sdriver.BUTTON_PRIMARY
-			case "right":
-				buttons = sdriver.BUTTON_SECONDARY
-			case "middle":
-				buttons = sdriver.BUTTON_TERTIARY
-			default:
-				return "", fmt.Errorf("unknown button %q, expected left, right or middle", a.Button)
+			buttons, err := parseButton(a.Button)
+			if err != nil {
+				return "", err
 			}
 			x, y := rawCoord(a.X), rawCoord(a.Y)
-			err := route(a.SessionID,
+			err = route(a.SessionID,
 				func(ids ...string) error { return m.manager.AbsClick(x, y, buttons, ids...) },
 				func() error { return m.manager.AbsClickAll(x, y, buttons) })
 			return fmt.Sprintf("Clicked at (%d, %d).", a.X, a.Y), err
+		})
+
+	addAction(m, "mouse_move",
+		"Move the mouse pointer to normalized coordinates (0-1000) without clicking. Use it to hover (tooltips, hover menus) on desktop devices. No effect on Android. "+sessionIDDesc,
+		func(a MouseMoveArgs) (string, error) {
+			if err := validateCoords(a.X, a.Y); err != nil {
+				return "", err
+			}
+			x, y := rawCoord(a.X), rawCoord(a.Y)
+			err := route(a.SessionID,
+				func(ids ...string) error { return m.manager.AbsMove(x, y, ids...) },
+				func() error { return m.manager.AbsMoveAll(x, y) })
+			return fmt.Sprintf("Pointer moved to (%d, %d).", a.X, a.Y), err
+		})
+
+	addAction(m, "mouse_drag",
+		"Press a mouse button at the start point, drag to the end point (normalized 0-1000) and release. Use it for selecting text, moving windows, sliders, or drag-and-drop on desktop devices. On Android it behaves like 'slide'. "+sessionIDDesc,
+		func(a MouseDragArgs) (string, error) {
+			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
+				return "", err
+			}
+			if err := validateDuration(a.Duration); err != nil {
+				return "", err
+			}
+			buttons, err := parseButton(a.Button)
+			if err != nil {
+				return "", err
+			}
+			x1, y1, x2, y2 := rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2)
+			err = route(a.SessionID,
+				func(ids ...string) error { return m.manager.AbsDrag(x1, y1, x2, y2, buttons, a.Duration, ids...) },
+				func() error { return m.manager.AbsDragAll(x1, y1, x2, y2, buttons, a.Duration) })
+			return fmt.Sprintf("Dragged from (%d, %d) to (%d, %d).", a.X1, a.Y1, a.X2, a.Y2), err
+		})
+
+	addAction(m, "scroll",
+		"Scroll the mouse wheel up/down/left/right on desktop devices (GameStream/Wolf, Linux). Optionally pass x and y to point at the area to scroll first. On Android use 'slide' instead (swipe up to scroll down). "+sessionIDDesc,
+		func(a ScrollArgs) (string, error) {
+			amount := a.Amount
+			if amount == 0 {
+				amount = 3
+			}
+			if amount < 0 || amount > 50 {
+				return "", fmt.Errorf("amount %d is outside 1-50", a.Amount)
+			}
+			var dx, dy int16
+			switch strings.ToLower(a.Direction) {
+			case "down":
+				dy = int16(amount)
+			case "up":
+				dy = -int16(amount)
+			case "right":
+				dx = int16(amount)
+			case "left":
+				dx = -int16(amount)
+			default:
+				return "", fmt.Errorf("unknown direction %q, expected up, down, left or right", a.Direction)
+			}
+			if (a.X == nil) != (a.Y == nil) {
+				return "", errors.New("x and y must be given together")
+			}
+			var x, y uint32
+			if a.X != nil {
+				if err := validateCoords(*a.X, *a.Y); err != nil {
+					return "", err
+				}
+				x, y = rawCoord(*a.X), rawCoord(*a.Y)
+			}
+			err := route(a.SessionID,
+				func(ids ...string) error {
+					if a.X != nil {
+						if err := m.manager.AbsMove(x, y, ids...); err != nil {
+							return err
+						}
+					}
+					return m.manager.MouseWheel(dx, dy, ids...)
+				},
+				func() error {
+					if a.X != nil {
+						if err := m.manager.AbsMoveAll(x, y); err != nil {
+							return err
+						}
+					}
+					return m.manager.MouseWheelAll(dx, dy)
+				})
+			return fmt.Sprintf("Scrolled %s by %d.", strings.ToLower(a.Direction), amount), err
+		})
+
+	addAction(m, "relative_mouse",
+		"Relative mouse control for desktop devices where the pointer is captured (games, remote-desktop apps, 3D viewports) and absolute coordinates do not work. action=move shifts the pointer by dx,dy pixels; action=click clicks at the current pointer; action=drag holds a button while shifting by dx,dy. Otherwise prefer 'mouse_click' and 'mouse_drag'. "+sessionIDDesc,
+		func(a RelativeMouseArgs) (string, error) {
+			if err := validateDelta(a.DX, a.DY); err != nil {
+				return "", err
+			}
+			if err := validateDuration(a.Duration); err != nil {
+				return "", err
+			}
+			buttons, err := parseButton(a.Button)
+			if err != nil {
+				return "", err
+			}
+			dx, dy := int16(a.DX), int16(a.DY)
+			switch strings.ToLower(a.Action) {
+			case "move":
+				err = route(a.SessionID,
+					func(ids ...string) error { return m.manager.RelativeMove(dx, dy, ids...) },
+					func() error { return m.manager.RelativeMoveAll(dx, dy) })
+			case "click":
+				err = route(a.SessionID,
+					func(ids ...string) error { return m.manager.RelativeClick(buttons, ids...) },
+					func() error { return m.manager.RelativeClickAll(buttons) })
+			case "drag":
+				err = route(a.SessionID,
+					func(ids ...string) error { return m.manager.RelativeDrag(dx, dy, buttons, a.Duration, ids...) },
+					func() error { return m.manager.RelativeDragAll(dx, dy, buttons, a.Duration) })
+			default:
+				return "", fmt.Errorf("unknown action %q, expected move, click or drag", a.Action)
+			}
+			return "Relative mouse " + strings.ToLower(a.Action) + " done.", err
 		})
 
 	addAction(m, "long_press",

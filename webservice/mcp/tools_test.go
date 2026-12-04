@@ -39,7 +39,7 @@ func TestToolsRegisteredAndReportErrors(t *testing.T) {
 		names[tool.Name] = true
 	}
 	for _, name := range []string{"list_devices", "list_sessions", "start_session", "stop_session", "stop_all_sessions",
-		"screenshot", "tap", "long_press", "slide", "mouse_click", "press_key", "hold_key", "input_text"} {
+		"screenshot", "tap", "long_press", "slide", "mouse_click", "mouse_move", "mouse_drag", "scroll", "relative_mouse", "press_key", "hold_key", "input_text"} {
 		if !names[name] {
 			t.Errorf("tool %s is not registered", name)
 		}
@@ -56,6 +56,13 @@ func TestToolsRegisteredAndReportErrors(t *testing.T) {
 		{"slide", SlideArgs{X1: 1, Y1: 2, X2: 3, Y2: 4}},
 		{"mouse_click", MouseClickArgs{X: 1, Y: 2}},
 		{"mouse_click", MouseClickArgs{X: 1, Y: 2, Button: "side"}},
+		{"mouse_move", MouseMoveArgs{X: 1, Y: 2}},
+		{"mouse_drag", MouseDragArgs{X1: 1, Y1: 2, X2: 3, Y2: 4}},
+		{"scroll", ScrollArgs{Direction: "down"}},
+		{"scroll", ScrollArgs{Direction: "sideways"}},
+		{"relative_mouse", RelativeMouseArgs{Action: "move", DX: 5}},
+		{"relative_mouse", RelativeMouseArgs{Action: "jump"}},
+		{"relative_mouse", RelativeMouseArgs{Action: "move", DX: 70000}},
 		{"press_key", PressKeyArgs{Key: 66}},
 		{"hold_key", HoldKeyArgs{Key: 66}},
 		{"input_text", InputTextArgs{Text: "hello", SessionID: "missing"}},
