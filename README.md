@@ -30,9 +30,11 @@ Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf
 
 ---
 
+<p align="center">
+  <a href="https://youtu.be/hNfykNFMD6Y?si=xaAcji4US5-Tu41F">see full video</a>
+</p>
 
 https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
-
 
 <img width="4971" height="2555" alt="showcase" src="https://github.com/user-attachments/assets/26454a97-8094-45e2-b255-1d5346ad9949" />
 
