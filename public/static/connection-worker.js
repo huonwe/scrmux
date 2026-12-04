@@ -137,6 +137,7 @@ async function startWebSocketMode(url, videoCodec, audioCodec = 'opus', shareTok
 
 
   // 1. 初始化视频解码器
+  try {
   videoDecoder = new VideoDecoder({
     output: (frame) => emitFrame(frame),
     error: (err) => {
@@ -148,6 +149,10 @@ async function startWebSocketMode(url, videoCodec, audioCodec = 'opus', shareTok
     codec: resolveVideoCodec(videoCodec),
     optimizeForLatency: true
   });
+  } catch (err) {
+    console.error('Failed to initialize VideoDecoder:', err, "Usually It's because you didn't turn on TLS.");
+    self.postMessage({ type: 'error', source: 'video-decoder', message: err.message + " Usually It's because you didn't turn on TLS." });
+  }
 
   // 2. 初始化 Opus 音频解码器（Worker 无 AudioContext，解码出的 AudioData 零拷贝转给主线程播放）
   if (audioCodec) {
