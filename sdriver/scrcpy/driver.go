@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"os"
+	"os/exec"
 	"scrmux/consts"
 	"scrmux/sdriver"
 	"scrmux/sdriver/comm"
@@ -38,6 +40,9 @@ type ScrcpyDriver struct {
 	videoConn   net.Conn
 	audioConn   net.Conn
 	controlConn net.Conn
+
+	audioTranscoderPath string
+	audioTranscoderDone chan struct{}
 
 	options map[string]string
 
@@ -120,6 +125,16 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 
 	applyStreamDefaults(config)
 
+	if config["audio"] == "true" {
+		supportOpus, err := da.adbClient.SupportOpusAudio()
+		if err != nil {
+			return nil, err
+		}
+		if err := da.configureAudio(config, supportOpus); err != nil {
+			return nil, err
+		}
+	}
+
 	data, err := scrcpyServerData.ReadFile(SCRCPY_EMBED_PATH)
 	if err != nil {
 		log.Printf("[scrcpy] read scrcpy-server failed: %v", err)
@@ -129,17 +144,6 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	localPort := SCRCPY_PROXY_PORT_DEFAULT
 	scrcpyServerPath := SCRCPY_SERVER_ANDROID_DST
 
-	// if da.localMode {
-	// 	// Running on the device itself: no adb, no reverse tunnel and no push.
-	// 	// The scrcpy server is started locally and listens on an abstract
-	// 	// socket that we connect to directly.
-	// 	scrcpyServerPath, err = writeLocalScrcpyServer(data)
-	// 	if err != nil {
-	// 		log.Printf("[scrcpy] store scrcpy-server failed: %v", err)
-	// 		return nil, err
-	// 	}
-	// 	log.Printf("[scrcpy] on-device mode (root, no adb), scrcpy-server stored at %s", scrcpyServerPath)
-	// } else {
 	SCRCPY_SERVER_LOCAL_PATH := os.TempDir() + "/scrcpy-server"
 	err = os.WriteFile(SCRCPY_SERVER_LOCAL_PATH, data, 0755)
 	if err != nil {
@@ -163,12 +167,6 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	}
 	os.Remove(SCRCPY_SERVER_LOCAL_PATH)
 	// }
-
-	if !da.adbClient.SupportOpusAudio() {
-		config["audio"] = "false"
-		log.Println("[scrcpy] Device does not support Opus audio encoding, disabling audio.")
-		da.MsgChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] Device does not support Opus audio encoding, disabling audio."}
-	}
 
 	listener, err := net.Listen("tcp", ":"+localPort)
 	if err != nil {
@@ -251,6 +249,13 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 		"log_level": "info",
 
 		"video_encoder": config["video_encoder"],
+		"audio_codec":   consts.CODEC_TYPE_OPUS,
+	}
+	// For test
+	da.audioTranscoderPath, _ = exec.LookPath("ffmpeg")
+
+	if da.audioTranscoderPath != "" {
+		options["audio_codec"] = "aac"
 	}
 	if config["video_encoder"] != "" {
 		options["video_encoder"] = config["video_encoder"]
@@ -307,11 +312,27 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 			da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
 			return nil, fmt.Errorf("failed to accept connection from scrcpy-server: %v", err)
 		}
-		codecID := readCodecID(conn)
 		da.audioConn = conn
-		da.capabilities.CanAudio = true
-		da.mediaMeta.AudioCodec = codecID
-		log.Println("Scrcpy Audio Connection Established")
+		codecID := readCodecID(conn)
+		if codecID == "\x00\x00\x00\x00" {
+			conn.Close()
+			da.audioConn = nil
+			config["audio"] = "false"
+			msg := "[scrcpy] Device could not capture audio; audio is disabled."
+			log.Print(msg)
+			da.MsgChan <- sdriver.TextMsgEvent{Msg: msg}
+		} else {
+			if da.audioTranscoderPath != "" && codecID == "\x00aac" {
+				codecID = consts.CODEC_TYPE_OPUS
+			} else if codecID != consts.CODEC_TYPE_OPUS {
+				return nil, fmt.Errorf("unsupported scrcpy audio codec ID %q", codecID)
+			} else if da.audioTranscoderPath != "" {
+				return nil, fmt.Errorf("scrcpy returned Opus when AAC was requested")
+			}
+			da.capabilities.CanAudio = true
+			da.mediaMeta.AudioCodec = codecID
+			log.Println("Scrcpy Audio Connection Established")
+		}
 	}
 	if options["control"] == "true" {
 		conn, err := listener.Accept()
@@ -334,6 +355,27 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	tuneReadBuffer(da.audioConn, audioSocketBuffer)
 
 	return da, nil
+}
+
+func (da *ScrcpyDriver) configureAudio(config map[string]string, supportOpus bool) error {
+	config["audio_codec"] = consts.CODEC_TYPE_OPUS
+	if supportOpus {
+		return nil
+	}
+	path, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			return fmt.Errorf("find ffmpeg for AAC transcoding: %w", err)
+		}
+		config["audio"] = "false"
+		msg := "[scrcpy] Device has no Opus encoder and ffmpeg was not found; audio is disabled."
+		log.Print(msg)
+		da.MsgChan <- sdriver.TextMsgEvent{Msg: msg}
+		return nil
+	}
+	da.audioTranscoderPath = path
+	log.Println("[scrcpy] Device has no Opus encoder; transcoding AAC to Opus with ffmpeg.")
+	return nil
 }
 
 const (

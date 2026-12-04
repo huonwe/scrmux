@@ -277,7 +277,10 @@ func (da *ScrcpyDriver) convertAudioFrame() {
 		payloadBuf := da.audioBuffer.Get(frameSize)
 
 		// read frame payload
-		_, _ = io.ReadFull(da.audioConn, payloadBuf)
+		if _, err := io.ReadFull(da.audioConn, payloadBuf); err != nil {
+			log.Println("Failed to read scrcpy audio frame payload:", err)
+			return
+		}
 		if header.IsConfig {
 			log.Printf("[scrcpy] skipping audio config frame, size=%d", frameSize)
 			continue

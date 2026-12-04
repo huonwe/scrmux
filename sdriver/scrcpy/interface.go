@@ -17,7 +17,14 @@ func (sd *ScrcpyDriver) Start() error {
 		go sd.convertVideoFrame()
 	}
 	if sd.audioConn != nil {
-		go sd.convertAudioFrame()
+		if sd.audioTranscoderPath != "" {
+			if err := sd.startAACTranscoder(); err != nil {
+				sd.Stop()
+				return err
+			}
+		} else {
+			go sd.convertAudioFrame()
+		}
 	}
 	if sd.controlConn != nil {
 		go sd.transferControlMsg()
@@ -130,6 +137,7 @@ func (sd *ScrcpyDriver) MediaMeta() sdriver.MediaMeta {
 }
 
 func (sd *ScrcpyDriver) Stop() {
+	sd.cancel()
 	if sd.videoConn != nil {
 		sd.videoConn.Close()
 	}
@@ -145,6 +153,8 @@ func (sd *ScrcpyDriver) Stop() {
 	// } else {
 	sd.adbClient.Stop()
 	// }
-	sd.cancel()
+	if sd.audioTranscoderDone != nil {
+		<-sd.audioTranscoderDone
+	}
 	log.Println("ScrcpyDriver: Stop called, all connections closed and driver stopped")
 }

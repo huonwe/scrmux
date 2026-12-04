@@ -18,7 +18,7 @@ func ConfigDescription() []ConfigParamDescription {
 			Type:        "string",
 			Required:    true,
 			Default:     consts.CODEC_TYPE_H264,
-			Options:     []string{consts.CODEC_TYPE_H264, consts.CODEC_TYPE_H265},
+			Options:     []string{consts.CODEC_TYPE_H264, consts.CODEC_TYPE_H265, consts.CODEC_TYPE_AV1},
 			Description: "Video codec to use for the connection.",
 		},
 		{

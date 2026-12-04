@@ -58,13 +58,11 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 | バックエンド | 映像・音声 | 入力・操作 | 追加機能 |
 | --- | --- | --- | --- |
 | **Android (`scrcpy`)** | 低遅延 H.264 / H.265 + 音声 | マルチタッチ（筆圧対応）、UHID マウス / キーボード / ゲームパッド | 双方向ファイル転送、クリップボード同期 |
-| **GameStream (`Sunshine` / `Wolf`)** | 低遅延 H.264 / H.265 / AV1 + 音声 | マウス、キーボード、タッチ、ゲームパッド | AV1 にはホストとブラウザーの対応が必要 |
+| **GameStream (`Sunshine` / `Wolf`)** | 低遅延 H.264 / H.265 + 音声 | マウス、キーボード、タッチ、ゲームパッド | AV1 にはホストとブラウザーの対応が必要 |
 | **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（Xorg/Sway では GPU アクセラレーション対応） | マウス、キーボード、タッチ（`uinput` / `seatd`） | - |
 | **RK3588 (`rk3588-hdmirx`)** | RKMPP ハードウェアエンコードによる HDMI-in 入力 | 視聴のみ（View-only） | OrangePi 5 Plus Armbian ベンダーカーネルで動作確認済み |
 
 配信画面の統計ボタンで表示を切り替えられ、約1秒ごとに更新されます。ソース解像度、超解像が有効な場合の出力キャンバスサイズと描画完了 FPS、映像ペイロードのビットレートとデコード FPS を表示します（どちらの FPS も画面の表示 FPS ではありません）。WebRTC ではブラウザーが提供する場合に RTT、RTP 損失率、ジッターも表示します。WebSocket ではデコーダーキュー、統計表示を有効にしてからのクライアント側スキップ数、およびブラウザーと scrmux 間の制御接続におけるアプリケーションレベルの RTT（遠隔デバイスまでの RTT ではありません）を表示します。取得できない値は `—` と表示されます。
-
-GameStream で AV1 を使用するには、デバイス個別の映像コーデック設定で AV1 を選択してください。ホストが AV1 Main 8-bit の対応を通知し、ブラウザーも選択した WebRTC または WebSocket 接続で AV1 に対応している必要があります。
 
 ## 🛠️ 動作要件・事前準備
 
@@ -84,7 +82,7 @@ scrmux は **ブラウザ（視聴側）** ↔ **scrmux サーバー（中継/�
 | ターゲットバックエンド | サーバー側の要件 |
 | --- | --- |
 | **GameStream (`Sunshine` / `Wolf`)** | **追加の依存関係なし** —— 単一の scrmux バイナリのみでそのまま動作します。 |
-| **Android (`scrcpy`)** | `PATH` に `adb`（`android-tools`）が含まれていること。*（見つからない場合、scrmux が自動的にダウンロードを試みます。）* |
+| **Android (`scrcpy`)** | `PATH` に `adb`（`android-tools`）が含まれていること。*（見つからない場合、scrmux が自動的にダウンロードを試みます。）* Opus エンコーダーのない端末には、AAC デコードと `libopus` エンコードに対応した `ffmpeg` も `PATH` に必要です。ない場合は音声が無効になります。AAC フォールバックは 48 kHz ステレオの AAC-LC に対応します。 |
 | **Linux 仮想デスクトップ** | `xvfb`、`ffmpeg`、`xfce4`、`sway`、`wf-recorder`、および `seatd`（加えてマウス/キーボード入力エミュレーション用の `uinput` 権限）。 |
 | **RK3588 HDMI-in** | `rk3588-hdmirx` が有効化された Armbian/ベンダーカーネル、RKMPP 対応の FFmpeg（例：`/usr/lib/jellyfin-ffmpeg/ffmpeg`）、`v4l-utils`、および `sudo chmod 666 /dev/mpp_service` の実行。 |
 

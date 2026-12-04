@@ -128,13 +128,12 @@ func (c *ADBClient) grepMediaCodecs(pattern, flag string) (string, error) {
 	return string(out), err
 }
 
-func (c *ADBClient) SupportOpusAudio() bool {
+func (c *ADBClient) SupportOpusAudio() (bool, error) {
 	out, err := c.grepMediaCodecs("opus.encoder", "-i")
 	if err != nil {
-		log.Printf("Failed to check audio encoders: %v", err)
-		return false
+		return false, fmt.Errorf("check audio encoders: %w", err)
 	}
-	return strings.Contains(out, "opus.encoder")
+	return strings.Contains(strings.ToLower(out), "opus.encoder"), nil
 }
 
 func (c *ADBClient) SupportedVideoEncoderList() []string {
