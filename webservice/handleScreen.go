@@ -76,7 +76,7 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 		return
 	}
 
-	var permission nexus.Permission = 0b000
+	var permission nexus.Permission = 0b111
 
 	viewSession, err := wm.Nexus.NewViewSession(userID.(string), permission, connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
 	if err != nil {
