@@ -39,10 +39,15 @@ func (m *Manager) ListOwnedSessions() []sessionInfo {
 	defer m.RUnlock()
 	sessions := make([]sessionInfo, 0, len(m.ownedSessions))
 	for remoteUUID, session := range m.ownedSessions {
-		sessions = append(sessions, sessionInfo{
-			RemoteUUID: remoteUUID,
-			SessionID:  session.SessionID,
-		})
+		if m.nexus.SessionExists(session.SessionID) {
+			sessions = append(sessions, sessionInfo{
+				RemoteUUID: remoteUUID,
+				SessionID:  session.SessionID,
+			})
+		} else {
+			delete(m.ownedSessions, session.SessionID)
+			delete(m.remoteUUID2sessionID, remoteUUID)
+		}
 	}
 	return sessions
 }
@@ -50,9 +55,9 @@ func (m *Manager) ListOwnedSessions() []sessionInfo {
 func (m *Manager) StartSession(remoteUUID string) error {
 	m.Lock()
 	defer m.Unlock()
-	if sessionID := m.remoteUUID2sessions[remoteUUID]; sessionID != "" {
+	if sessionID := m.remoteUUID2sessionID[remoteUUID]; sessionID != "" {
 		m.nexus.CloseViewSession(sessionID)
-		delete(m.remoteUUID2sessions, remoteUUID)
+		delete(m.remoteUUID2sessionID, remoteUUID)
 		delete(m.ownedSessions, sessionID)
 	}
 
@@ -79,19 +84,19 @@ func (m *Manager) StartSession(remoteUUID string) error {
 	}
 	go session.PushingAVMMCP()
 	m.ownedSessions[session.SessionID] = session
-	m.remoteUUID2sessions[remoteUUID] = session.SessionID
+	m.remoteUUID2sessionID[remoteUUID] = session.SessionID
 	return nil
 }
 
 func (m *Manager) StopSession(remoteUUID string) error {
 	m.Lock()
 	defer m.Unlock()
-	sessionID := m.remoteUUID2sessions[remoteUUID]
+	sessionID := m.remoteUUID2sessionID[remoteUUID]
 	if sessionID == "" {
 		return errors.New("no session found for remote UUID")
 	}
 	m.nexus.CloseViewSession(sessionID)
-	delete(m.remoteUUID2sessions, remoteUUID)
+	delete(m.remoteUUID2sessionID, remoteUUID)
 	delete(m.ownedSessions, sessionID)
 	return nil
 }
@@ -99,10 +104,10 @@ func (m *Manager) StopSession(remoteUUID string) error {
 func (m *Manager) StopAllSessions() error {
 	m.Lock()
 	defer m.Unlock()
-	for remoteUUID, sessionID := range m.remoteUUID2sessions {
+	for remoteUUID, sessionID := range m.remoteUUID2sessionID {
 		m.nexus.CloseViewSession(sessionID)
 		delete(m.ownedSessions, sessionID)
-		delete(m.remoteUUID2sessions, remoteUUID)
+		delete(m.remoteUUID2sessionID, remoteUUID)
 	}
 	return nil
 }

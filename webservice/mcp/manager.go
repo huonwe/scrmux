@@ -18,8 +18,8 @@ type Manager struct {
 	nexus *nexus.Nexus
 	// RemotesInfo []DeviceInfo
 	// RemoteUUID to ViewSession mapping
-	ownedSessions       map[string]*nexus.ViewSession
-	remoteUUID2sessions map[string]string
+	ownedSessions        map[string]*nexus.ViewSession
+	remoteUUID2sessionID map[string]string
 }
 
 type sessionInfo struct {
@@ -30,9 +30,9 @@ type sessionInfo struct {
 
 func NewManager(n *nexus.Nexus) *Manager {
 	return &Manager{
-		nexus:               n,
-		ownedSessions:       make(map[string]*nexus.ViewSession),
-		remoteUUID2sessions: make(map[string]string),
+		nexus:                n,
+		ownedSessions:        make(map[string]*nexus.ViewSession),
+		remoteUUID2sessionID: make(map[string]string),
 	}
 }
 
