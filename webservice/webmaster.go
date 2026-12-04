@@ -136,10 +136,6 @@ func (wm *WebMaster) setRouter() {
 		api.POST("/android/pushfile", wm.handleAndroidPushFile)
 		api.GET("/android/listfiles", wm.handleAndroidListFiles)
 		api.GET("/android/downloadfile", wm.handleAndroidDownloadFile)
-
-		// 受控端背光（隐私保护：屏幕黑，但不锁屏，串流照常）
-		api.POST("/screen/backlight", wm.handleBacklight)
-
 	}
 
 	wm.router = r

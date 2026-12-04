@@ -245,7 +245,6 @@ async function updateUIBasedOnCapabilities(caps, permission) {
                 await loadScript('/static/capabilities/touch.js');
                 await loadScript('/static/capabilities/scroll.js');
                 await loadScript('/static/capabilities/buttons_android.js');
-                await loadScript('/static/capabilities/backlight.js');
                 
                 // Handle UHID
                 if (caps.can_uhid) {

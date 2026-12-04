@@ -220,7 +220,6 @@ const translations = {
     set_clipboard: { en: "Set Clipboard (Browser -> Device)", cn: "设置剪贴板 (浏览器 -> 设备)", jp: "クリップボード送信 (ブラウザ -> デバイス)" },
     uhid_mouse: { en: "UHID Mouse", cn: "UHID 鼠标", jp: "UHID マウスモード" },
     uhid_keyboard: { en: "UHID Keyboard", cn: "UHID 键盘", jp: "UHID キーボードモード" },
-    screen_off: { en: "Screen OFF (privacy)", cn: "息屏（隐私保护）", jp: "画面オフ（プライバシー保護）" },
     uhid_gamepad: { en: "UHID Gamepad", cn: "UHID 手柄", jp: "UHID ゲームパッドモード" },
     gamestream_touch_on: { en: "Touch mode enabled", cn: "触控模式已开启", jp: "タッチモードを有効にしました" },
     gamestream_touch_off: { en: "Touch mode disabled", cn: "触控模式已关闭", jp: "タッチモードを無効にしました" },
@@ -254,65 +253,62 @@ const translations = {
 };
 
 const languageLocales = { en: 'en', zh: 'cn', ja: 'jp' };
+const STORAGE_KEY = 'scrmux_lang';
+const ACTIVE_LANG_CLASSES = ['active', 'text-[var(--md-sys-color-primary)]', 'font-bold'];
+
+function pickInitialLang() {
+    const supported = Object.keys(languageLocales);
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (supported.includes(stored)) return stored;
+    const browser = (navigator.language || '').slice(0, 2);
+    return supported.includes(browser) ? browser : 'en';
+}
 
 class I18n {
     constructor() {
-        const saved = localStorage.getItem('scrmux_lang');
-        const browserLang = (navigator.language || 'en').slice(0, 2);
-        this.lang = ['en', 'zh', 'ja'].includes(saved)
-            ? saved
-            : (['en', 'zh', 'ja'].includes(browserLang) ? browserLang : 'en');
+        this.lang = pickInitialLang();
     }
 
     setLang(lang) {
-        if (!['en', 'zh', 'ja'].includes(lang)) return;
+        if (!Object.hasOwn(languageLocales, lang)) return;
         this.lang = lang;
-        localStorage.setItem('scrmux_lang', lang);
+        localStorage.setItem(STORAGE_KEY, lang);
         this.apply();
     }
 
-    t(key, params = {}) {
-        const locale = languageLocales[this.lang];
-        let str = translations[key]?.[locale] || translations[key]?.en || key;
-        if (params && typeof params === 'object') {
-            Object.keys(params).forEach((k) => {
-                str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(params[k]));
-            });
-        }
-        return str;
+    // Look up `key` in the current locale, fall back to English, then to the key
+    // itself; `{name}` placeholders are filled from `params`.
+    t(key, params) {
+        const entry = translations[key] || {};
+        const text = entry[languageLocales[this.lang]] || entry.en || key;
+        if (!params || typeof params !== 'object') return text;
+        return text.replace(/\{(\w+)\}/g, (match, name) =>
+            Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match);
     }
 
     apply() {
         document.documentElement.lang = this.lang === 'zh' ? 'zh-CN' : this.lang;
 
-        document.querySelectorAll('[data-i18n]').forEach((el) => {
-            const key = el.getAttribute('data-i18n');
+        for (const el of document.querySelectorAll('[data-i18n]')) {
+            const text = this.t(el.getAttribute('data-i18n'));
             if (el.tagName === 'INPUT' && el.hasAttribute('placeholder')) {
-                el.setAttribute('placeholder', this.t(key));
+                el.placeholder = text;
             } else {
-                el.textContent = this.t(key);
+                el.textContent = text;
             }
-        });
+        }
+        for (const el of document.querySelectorAll('[data-i18n-placeholder]')) {
+            el.placeholder = this.t(el.getAttribute('data-i18n-placeholder'));
+        }
+        for (const el of document.querySelectorAll('[data-i18n-title]')) {
+            el.title = this.t(el.getAttribute('data-i18n-title'));
+        }
 
-        document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-            const key = el.getAttribute('data-i18n-placeholder');
-            el.setAttribute('placeholder', this.t(key));
-        });
-
-        document.querySelectorAll('[data-i18n-title]').forEach((el) => {
-            const key = el.getAttribute('data-i18n-title');
-            el.setAttribute('title', this.t(key));
-        });
-
-        document.querySelectorAll('.lang-btn').forEach((btn) => {
-            if (btn.dataset.lang === this.lang) {
-                btn.classList.add('active', 'text-[var(--md-sys-color-primary)]', 'font-bold');
-                btn.classList.remove('text-gray-400');
-            } else {
-                btn.classList.remove('active', 'text-[var(--md-sys-color-primary)]', 'font-bold');
-                btn.classList.add('text-gray-400');
-            }
-        });
+        for (const btn of document.querySelectorAll('.lang-btn')) {
+            const selected = btn.dataset.lang === this.lang;
+            btn.classList.toggle('text-gray-400', !selected);
+            ACTIVE_LANG_CLASSES.forEach((cls) => btn.classList.toggle(cls, selected));
+        }
     }
 }
 
@@ -324,3 +320,4 @@ if (document.readyState === 'loading') {
 } else {
     i18n.apply();
 }
+

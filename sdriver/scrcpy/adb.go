@@ -93,83 +93,56 @@ func (c *ADBClient) adb(args ...string) error {
 	return ExecADB(c.ctx, append([]string{"-s", c.deviceSerial}, args...)...)
 }
 
-func (c *ADBClient) SupportOpusAudio() bool {
-	// 1. 构造 shell 命令
-	cmdStr := "grep -i 'opus.encoder' " +
-		"/system/etc/media_codecs*.xml " +
-		"/system_ext/etc/media_codecs*.xml " +
-		"/vendor/etc/media_codecs*.xml " + //常见安卓真机
-		"/vendor/odm/etc/media_codecs*.xml " +
-		"/odm/etc/media_codecs*.xml " +
-		"/product/etc/media_codecs*.xml " +
-		"/apex/com.android.media.swcodec/etc/media_codecs*.xml " + //通用
-		"/apex/com.android.media/etc/media_codecs*.xml " +
-		" 2>/dev/null || true"
-	//扩展路径，编码器的参数文件路径不同设备不同，不添加"||true" 会导致返回状态码2无法正常返回stdout
+// Directories that may hold the device's media codec definitions; the exact
+// location differs between vendors and Android versions.
+var mediaCodecDirs = []string{
+	"/system/etc",
+	"/system_ext/etc",
+	"/vendor/etc",
+	"/vendor/odm/etc",
+	"/odm/etc",
+	"/product/etc",
+	"/apex/com.android.media.swcodec/etc",
+	"/apex/com.android.media/etc",
+}
 
-	// 2. 准备 adb 参数
-	var args []string
-	if c.deviceSerial != "" {
-		args = append(args, "-s", c.deviceSerial)
+// grepMediaCodecs greps every media_codecs*.xml on the device for pattern and
+// returns the matching lines. The trailing "|| true" is required: grep exits
+// with 2 when some globs match nothing, which would otherwise discard stdout.
+func (c *ADBClient) grepMediaCodecs(pattern, flag string) (string, error) {
+	globs := make([]string, len(mediaCodecDirs))
+	for i, dir := range mediaCodecDirs {
+		globs[i] = dir + "/media_codecs*.xml"
 	}
-	args = append(args, "shell", cmdStr)
+	script := fmt.Sprintf("grep %s '%s' %s 2>/dev/null || true", flag, pattern, strings.Join(globs, " "))
 
-	// 3. 执行命令并捕获输出
-	// 使用 c.ctx 以便在父 Context 取消时能够中止命令
+	args := []string{"shell", script}
+	if c.deviceSerial != "" {
+		args = append([]string{"-s", c.deviceSerial}, args...)
+	}
 	adbPath, err := utils.GetADBPath()
 	if err != nil {
-		log.Printf("Failed to get ADB path: %v", err)
-		return false
+		return "", fmt.Errorf("locate adb: %w", err)
 	}
-	cmd := exec.CommandContext(c.ctx, adbPath, args...)
+	out, err := exec.CommandContext(c.ctx, adbPath, args...).CombinedOutput()
+	return string(out), err
+}
 
-	output, err := cmd.CombinedOutput() // 同时获取 stdout 和 stderr
+func (c *ADBClient) SupportOpusAudio() bool {
+	out, err := c.grepMediaCodecs("opus.encoder", "-i")
 	if err != nil {
-		// 命令执行失败（可能是 adb 没连接，或者 app_process 报错）
 		log.Printf("Failed to check audio encoders: %v", err)
 		return false
 	}
-
-	// 4. 检查输出中是否包含 "opus.encoder"
-	outputStr := string(output)
-
-	// 调试日志：可选，查看设备实际返回了什么
-	log.Printf("opus Encoder : %s", outputStr)
-
-	return strings.Contains(outputStr, "opus.encoder")
+	return strings.Contains(out, "opus.encoder")
 }
 
 func (c *ADBClient) SupportedVideoEncoderList() []string {
-	// 1. 构造 shell 命令
-	cmdStr := "grep -E '<MediaCodec name=\"[^\"]*encoder[^\"]*\"' " +
-		"/system/etc/media_codecs*.xml " +
-		"/system_ext/etc/media_codecs*.xml " +
-		"/vendor/etc/media_codecs*.xml " +
-		"/vendor/odm/etc/media_codecs*.xml " +
-		"/odm/etc/media_codecs*.xml " +
-		"/product/etc/media_codecs*.xml " +
-		"/apex/com.android.media.swcodec/etc/media_codecs*.xml " +
-		"/apex/com.android.media/etc/media_codecs*.xml " +
-		" 2>/dev/null || true"
-
-	var args []string
-	if c.deviceSerial != "" {
-		args = append(args, "-s", c.deviceSerial)
-	}
-	args = append(args, "shell", cmdStr)
-	adbPath, err := utils.GetADBPath()
-	if err != nil {
-		log.Printf("Failed to get ADB path: %v", err)
-		return []string{}
-	}
-	cmd := exec.CommandContext(c.ctx, adbPath, args...)
-	output, err := cmd.CombinedOutput()
+	outputStr, err := c.grepMediaCodecs(`<MediaCodec name="[^"]*encoder[^"]*"`, "-E")
 	if err != nil {
 		log.Printf("Failed to get supported encoders: %v", err)
 		return []string{}
 	}
-
-	outputStr := string(output)
 	var encoders []string
 	lines := strings.Split(outputStr, "\n")
 	for _, line := range lines {

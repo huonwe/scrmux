@@ -97,7 +97,7 @@ func parseVideoBitrate(value string) (int, error) {
 }
 
 // 一个ScrcpyDriver对应一个scrcpy实例，通过本地端口建立三个连接：视频、音频、控制
-func New(config map[string]string) (*ScrcpyDriver, error) {
+func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	var err error
 	da := &ScrcpyDriver{
 		VideoChan:   make(chan sdriver.AVBox, 2),
@@ -117,22 +117,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	// da.localMode = utils.IsLocalRootMode()
 	da.adbClient = NewADBClient(config["device_id"], da.scid, da.ctx)
 
-	// scrcpy defaults video/audio/control to true. The web UI omits them
-	// entirely for a device that was never configured, which would leave the
-	// server waiting for stream sockets that we never open, so apply the same
-	// defaults here and always pass every flag explicitly.
-	if config["video"] == "" {
-		config["video"] = "true"
-	}
-	if config["audio"] == "" {
-		config["audio"] = "true"
-	}
-	if config["control"] == "" {
-		config["control"] = "true"
-	}
-	if config["video_codec"] == "" {
-		config["video_codec"] = consts.CODEC_TYPE_H264
-	}
+	applyStreamDefaults(config)
 
 	data, err := scrcpyServerData.ReadFile(SCRCPY_EMBED_PATH)
 	if err != nil {
@@ -184,25 +169,21 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		da.MsgChan <- sdriver.TextMsgEvent{Msg: "[scrcpy] Device does not support Opus audio encoding, disabling audio."}
 	}
 
-	var listener net.Listener
-
-	listener, err = net.Listen("tcp", ":"+localPort)
+	listener, err := net.Listen("tcp", ":"+localPort)
 	if err != nil {
-		log.Printf("[scrcpy] Listen port failed: %v", err)
+		log.Printf("[scrcpy] cannot listen on port %s: %v", localPort, err)
 		return nil, err
 	}
 
-	setupOK := false
+	// Release everything acquired so far when New fails after this point.
 	defer func() {
-		if setupOK {
+		if retErr == nil {
 			return
 		}
-		if listener != nil {
-			listener.Close()
-		}
-		for _, c := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
-			if c != nil {
-				c.Close()
+		listener.Close()
+		for _, conn := range []net.Conn{da.videoConn, da.audioConn, da.controlConn} {
+			if conn != nil {
+				conn.Close()
 			}
 		}
 		da.adbClient.ReverseRemove(fmt.Sprintf("localabstract:scrcpy_%s", da.scid))
@@ -229,12 +210,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 		return nil, fmt.Errorf("invalid video bit rate: %v", err)
 	}
 	if video_bit_rate <= 0 {
-		// An empty/zero bit rate would be forwarded to scrcpy and the encoder
-		// would not produce any frame (this is what the web UI sends when the
-		// device was never configured), so fall back to a sane default.
-		log.Printf("[scrcpy] invalid video bit rate %q, falling back to 4M", video_bit_rate_str)
-		video_bit_rate = 4_000_000
-		config["video_bit_rate"] = "4M"
+		video_bit_rate = fallbackBitrate(config)
 	}
 	if err := da.UpdateBitrate(video_bit_rate); err != nil {
 		return nil, err
@@ -300,9 +276,7 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 	// 设置一个总的超时时间，如果在这个时间内没有建立所有连接，就认为失败
 	// scrcpy-server 启动失败通常会很快退出，或者根本连不上
 	timeout := time.Second * 5
-	if tcpListener, ok := listener.(*net.TCPListener); ok {
-		tcpListener.SetDeadline(time.Now().Add(timeout))
-	}
+	setAcceptDeadline(listener, timeout)
 
 	if options["video"] == "true" {
 		conn, err := listener.Accept()
@@ -354,22 +328,54 @@ func New(config map[string]string) (*ScrcpyDriver, error) {
 
 	listener.Close()
 
-	// 甜点值
-	if da.videoConn != nil {
-		if tcpConn, ok := da.videoConn.(*net.TCPConn); ok {
-			tcpConn.SetReadBuffer(4 * 1024 * 1024)
-		}
-	}
-	if da.audioConn != nil {
-		if tcpConn, ok := da.audioConn.(*net.TCPConn); ok {
-			tcpConn.SetReadBuffer(64 * 1024)
-		}
-	}
+	tuneReadBuffer(da.videoConn, videoSocketBuffer)
+	tuneReadBuffer(da.audioConn, audioSocketBuffer)
 
-	setupOK = true
 	return da, nil
 }
 
+const (
+	defaultVideoBitrate = 4_000_000
+	videoSocketBuffer   = 4 << 20
+	audioSocketBuffer   = 64 << 10
+)
+
+// applyStreamDefaults fills in the stream switches the web UI leaves out for
+// never-configured devices; scrcpy-server would otherwise wait for sockets
+// that are never opened.
+func applyStreamDefaults(config map[string]string) {
+	defaults := map[string]string{
+		"video":       "true",
+		"audio":       "true",
+		"control":     "true",
+		"video_codec": consts.CODEC_TYPE_H264,
+	}
+	for key, val := range defaults {
+		if config[key] == "" {
+			config[key] = val
+		}
+	}
+}
+
+// fallbackBitrate replaces a zero or negative bitrate, which would make the
+// encoder emit no frames, with the default and records it in config.
+func fallbackBitrate(config map[string]string) int {
+	log.Printf("[scrcpy] bitrate %q is not usable, using %d bps", config["video_bit_rate"], defaultVideoBitrate)
+	config["video_bit_rate"] = "4M"
+	return defaultVideoBitrate
+}
+
+func setAcceptDeadline(l net.Listener, d time.Duration) {
+	if dl, ok := l.(interface{ SetDeadline(time.Time) error }); ok {
+		dl.SetDeadline(time.Now().Add(d))
+	}
+}
+
+func tuneReadBuffer(c net.Conn, size int) {
+	if buf, ok := c.(interface{ SetReadBuffer(int) error }); ok {
+		buf.SetReadBuffer(size)
+	}
+}
 func (da *ScrcpyDriver) ShowDeviceInfo() {
 	log.Printf("[scrcpy] Device Name: %s", da.deviceName)
 	log.Printf("[scrcpy] media Meta: %v", da.mediaMeta)
