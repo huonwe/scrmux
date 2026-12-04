@@ -252,7 +252,7 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 		"audio_codec":   consts.CODEC_TYPE_OPUS,
 	}
 	// For test
-	da.audioTranscoderPath, _ = exec.LookPath("ffmpeg")
+	// da.audioTranscoderPath, _ = exec.LookPath("ffmpeg")
 
 	if da.audioTranscoderPath != "" {
 		options["audio_codec"] = "aac"
