@@ -2,15 +2,18 @@ package scrcpy
 
 import (
 	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
 	"log"
 	"math"
 	"scrmux/sdriver"
+	"unicode/utf8"
 )
 
-func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) {
+func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) error {
 	if da.controlConn == nil {
-		// log.Println("Control connection is nil, cannot send touch event")
-		return
+		return errors.New("scrcpy control connection is not available")
 	}
 	// log.Printf("sending touch event: %v\n", e)
 	// log.Printf("current video width height: %vx%v", da.VideoMeta.Width, da.VideoMeta.Height)
@@ -19,7 +22,7 @@ func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) {
 	buf := make([]byte, 32)
 	if uint8(e.Type()) != TYPE_INJECT_TOUCH_EVENT {
 		log.Printf("Mismatch Event Type: %d\n", e.Type())
-		return
+		return fmt.Errorf("mismatched touch event type: %d", e.Type())
 	}
 	normX := float64(e.PosX)
 	normY := float64(e.PosY)
@@ -27,31 +30,28 @@ func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) {
 	realX := uint32(math.Round((normX / 65535.0) * float64(da.mediaMeta.Width)))
 	realY := uint32(math.Round((normY / 65535.0) * float64(da.mediaMeta.Height)))
 	// 2. 使用 Put 系列函数直接填充内存，速度极快
-	buf[0] = byte(e.Type())                            // Type
-	buf[1] = e.Action                                  // Action
-	binary.BigEndian.PutUint64(buf[2:10], e.PointerID) // PointerID (8 bytes)
-	binary.BigEndian.PutUint32(buf[10:14], realX)      // PosX (4 bytes)
-	binary.BigEndian.PutUint32(buf[14:18], realY)      // PosY (4 bytes)
-	binary.BigEndian.PutUint16(buf[18:20], e.Width)    // Width (2 bytes)
-	binary.BigEndian.PutUint16(buf[20:22], e.Height)   // Height (2 bytes)
-	binary.BigEndian.PutUint16(buf[22:24], e.Pressure) // Pressure (2 bytes)
-	binary.BigEndian.PutUint32(buf[24:28], e.Buttons)  // Buttons (4 bytes)
-	binary.BigEndian.PutUint32(buf[28:32], e.Buttons)  // Buttons (4 bytes)
+	buf[0] = byte(e.Type())                                             // Type
+	buf[1] = e.Action                                                   // Action
+	binary.BigEndian.PutUint64(buf[2:10], e.PointerID)                  // PointerID (8 bytes)
+	binary.BigEndian.PutUint32(buf[10:14], realX)                       // PosX (4 bytes)
+	binary.BigEndian.PutUint32(buf[14:18], realY)                       // PosY (4 bytes)
+	binary.BigEndian.PutUint16(buf[18:20], uint16(da.mediaMeta.Width))  // Width (2 bytes)
+	binary.BigEndian.PutUint16(buf[20:22], uint16(da.mediaMeta.Height)) // Height (2 bytes)
+	binary.BigEndian.PutUint16(buf[22:24], e.Pressure)                  // Pressure (2 bytes)
+	binary.BigEndian.PutUint32(buf[24:28], e.Buttons)                   // Buttons (4 bytes)
+	binary.BigEndian.PutUint32(buf[28:32], e.Buttons)                   // Buttons (4 bytes)
 
 	// 3. 一次性发送
-	_, err := da.controlConn.Write(buf)
-	if err != nil {
-		log.Printf("Error sending touch event: %v\n", err)
-	}
+	return da.writeControl(buf)
 }
 
 func (da *ScrcpyDriver) SendMouseEvent(e *sdriver.MouseEvent) {
 	log.Println("Android can't handle mouse events directly. This event will be ignored.")
 }
 
-func (da *ScrcpyDriver) SendKeyEvent(e *sdriver.KeyEvent) {
+func (da *ScrcpyDriver) SendKeyEvent(e *sdriver.KeyEvent) error {
 	if da.controlConn == nil {
-		return
+		return errors.New("scrcpy control connection is not available")
 	}
 
 	buf := make([]byte, 14)
@@ -62,10 +62,49 @@ func (da *ScrcpyDriver) SendKeyEvent(e *sdriver.KeyEvent) {
 	binary.BigEndian.PutUint32(buf[6:10], 0)        // Repeat (4 bytes)
 	binary.BigEndian.PutUint32(buf[10:14], 0)       // Meta (4 bytes)
 
-	_, err := da.controlConn.Write(buf)
-	if err != nil {
-		log.Printf("Error sending key event: %v\n", err)
+	return da.writeControl(buf)
+}
+
+func (da *ScrcpyDriver) writeControl(buf []byte) error {
+	if da.controlConn == nil {
+		return errors.New("scrcpy control connection is not available")
 	}
+	n, err := da.controlConn.Write(buf)
+	if err != nil {
+		return fmt.Errorf("scrcpy control write: %w", err)
+	}
+	if n != len(buf) {
+		return io.ErrShortWrite
+	}
+	return nil
+}
+
+func (da *ScrcpyDriver) SendTextEvent(e *sdriver.TextEvent) error {
+	const maxTextBytes = 300
+	if !utf8.ValidString(e.Text) {
+		return errors.New("text is not valid UTF-8")
+	}
+	if da.controlConn == nil {
+		return errors.New("scrcpy control connection is not available")
+	}
+	var messages []byte
+	text := e.Text
+	for len(text) > 0 {
+		end := min(len(text), maxTextBytes)
+		for end < len(text) && !utf8.RuneStart(text[end]) {
+			end--
+		}
+		offset := len(messages)
+		messages = append(messages, make([]byte, 5+end)...)
+		messages[offset] = TYPE_INJECT_TEXT
+		binary.BigEndian.PutUint32(messages[offset+1:offset+5], uint32(end))
+		copy(messages[offset+5:], text[:end])
+		text = text[end:]
+	}
+	if len(messages) == 0 {
+		return nil
+	}
+	return da.writeControl(messages)
 }
 
 // 	_, err := da.controlConn.Write(buf)
@@ -111,8 +150,8 @@ func (da *ScrcpyDriver) SendScrollEvent(e *sdriver.ScrollEvent) {
 	buf[0] = TYPE_INJECT_SCROLL_EVENT
 	binary.BigEndian.PutUint32(buf[1:5], realX)
 	binary.BigEndian.PutUint32(buf[5:9], realY)
-	binary.BigEndian.PutUint16(buf[9:11], e.Width)
-	binary.BigEndian.PutUint16(buf[11:13], e.Height)
+	binary.BigEndian.PutUint16(buf[9:11], uint16(da.mediaMeta.Width))
+	binary.BigEndian.PutUint16(buf[11:13], uint16(da.mediaMeta.Height))
 	binary.BigEndian.PutUint16(buf[13:15], e.HScroll)
 	binary.BigEndian.PutUint16(buf[15:17], e.VScroll)
 	binary.BigEndian.PutUint32(buf[17:21], e.Buttons)

@@ -3,6 +3,7 @@ package linuxDriver
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"scrmux/sdriver"
 )
 
@@ -20,6 +21,9 @@ func (d *LinuxDriver) SendEvent(event sdriver.Event) error {
 	)
 
 	switch v := event.(type) {
+
+	case *sdriver.TextEvent, sdriver.TextEvent:
+		return errors.New("text input is not supported by the Linux driver")
 
 	case *sdriver.MouseEvent:
 		buf.WriteByte(PacketTypeMouse) // Header: 0x01

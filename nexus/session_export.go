@@ -1,0 +1,233 @@
+package nexus
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"scrmux/sdriver"
+	"time"
+)
+
+func (s *ViewSession) sendControl(event sdriver.Event) error {
+	select {
+	case <-s.done:
+		return errors.New("session is closed")
+	default:
+	}
+	if s.Permission&PERMISSION_CONTROL == 0 {
+		return errors.New("session does not have control permission")
+	}
+	if s.inputEventHandler == nil {
+		return errors.New("input handler is not available")
+	}
+	return s.inputEventHandler(event)
+}
+
+func validateCoordinates(coords ...uint32) error {
+	for _, coord := range coords {
+		if coord > 65535 {
+			return fmt.Errorf("coordinate %d is outside 0-65535", coord)
+		}
+	}
+	return nil
+}
+
+// TouchOnce taps a normalized screen coordinate (0-65535).
+func (s *ViewSession) TouchOnce(posX, posY uint32) error {
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.TouchEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Pressure: 65535,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(30 * time.Millisecond)
+	return s.sendControl(&sdriver.TouchEvent{
+		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY,
+	})
+}
+
+// AbsClick clicks at a normalized screen coordinate (0-65535) with the given
+// sdriver.BUTTON_* mask. Touch-only drivers such as scrcpy treat it as a tap.
+func (s *ViewSession) AbsClickOnce(posX, posY, buttons uint32) error {
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
+	if buttons == 0 {
+		buttons = sdriver.BUTTON_PRIMARY
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.AbsMouseEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Buttons: buttons,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(50 * time.Millisecond)
+	return s.sendControl(&sdriver.AbsMouseEvent{
+		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY, Buttons: buttons,
+	})
+}
+
+func (s *ViewSession) RelativeMouseWheel(wheelDeltaX, wheelDeltaY int16) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	return s.sendControl(&sdriver.MouseEvent{
+		Action: sdriver.INPUT_ACTION_WHEEL, WheelDeltaX: wheelDeltaX, WheelDeltaY: wheelDeltaY,
+	})
+}
+
+func (s *ViewSession) RelativeMouseClick(buttons uint32) error {
+	if buttons == 0 {
+		buttons = sdriver.BUTTON_PRIMARY
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.MouseEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, Buttons: buttons,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(50 * time.Millisecond)
+	return s.sendControl(&sdriver.MouseEvent{
+		Action: sdriver.INPUT_ACTION_UP, Buttons: buttons,
+	})
+}
+
+func (s *ViewSession) RelativeMouseMove(deltaX, deltaY uint32) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	return s.sendControl(&sdriver.MouseEvent{
+		Action: sdriver.INPUT_ACTION_MOVE, DX: deltaX, DY: deltaY,
+	})
+}
+
+func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY uint32, durationMs uint32) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.MouseEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, DX: 0, DY: 0,
+	}); err != nil {
+		return err
+	}
+	duration := time.Duration(durationMs) * time.Millisecond
+	steps := int(duration / (16 * time.Millisecond))
+	if steps < 2 {
+		steps = 2
+	}
+	stepDuration := duration / time.Duration(steps)
+	currX, currY := uint32(0), uint32(0)
+	for i := 1; i <= steps; i++ {
+		time.Sleep(stepDuration)
+		progress := float64(i) / float64(steps)
+		currX = uint32(math.Round(float64(deltaX) * progress))
+		currY = uint32(math.Round(float64(deltaY) * progress))
+		if err := s.sendControl(&sdriver.MouseEvent{
+			Action: sdriver.INPUT_ACTION_MOVE, DX: currX, DY: currY,
+		}); err != nil {
+			releaseErr := s.sendControl(&sdriver.MouseEvent{
+				Action: sdriver.INPUT_ACTION_UP, DX: currX, DY: currY,
+			})
+			return errors.Join(err, releaseErr)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	return s.sendControl(&sdriver.MouseEvent{
+		Action: sdriver.INPUT_ACTION_UP, DX: currX, DY: currY,
+	})
+}
+
+// SlideOnce swipes between normalized screen coordinates (0-65535).
+func (s *ViewSession) Slide(posX1, posY1, posX2, posY2 uint32, durationMs uint32) error {
+	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
+		return err
+	}
+	if durationMs == 0 {
+		durationMs = 300
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.TouchEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX1, PosY: posY1, Pressure: 65535,
+	}); err != nil {
+		return err
+	}
+
+	duration := time.Duration(durationMs) * time.Millisecond
+	steps := int(duration / (16 * time.Millisecond))
+	if steps < 2 {
+		steps = 2
+	}
+	stepDuration := duration / time.Duration(steps)
+	startX, startY := float64(posX1), float64(posY1)
+	deltaX, deltaY := float64(posX2)-startX, float64(posY2)-startY
+	currX, currY := posX1, posY1
+	for i := 1; i <= steps; i++ {
+		time.Sleep(stepDuration)
+		progress := float64(i) / float64(steps)
+		currX = uint32(math.Round(startX + deltaX*progress))
+		currY = uint32(math.Round(startY + deltaY*progress))
+		if err := s.sendControl(&sdriver.TouchEvent{
+			Action: sdriver.INPUT_ACTION_MOVE, PosX: currX, PosY: currY, Pressure: 65535,
+		}); err != nil {
+			releaseErr := s.sendControl(&sdriver.TouchEvent{
+				Action: sdriver.INPUT_ACTION_UP, PosX: currX, PosY: currY,
+			})
+			return errors.Join(err, releaseErr)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	return s.sendControl(&sdriver.TouchEvent{
+		Action: sdriver.INPUT_ACTION_UP, PosX: posX2, PosY: posY2,
+	})
+}
+
+func (s *ViewSession) Press(posX, posY, durationMs uint32) error {
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
+	if durationMs == 0 {
+		durationMs = 300
+	}
+	return s.Slide(posX, posY, posX, posY, durationMs)
+}
+
+func (s *ViewSession) KeyOnce(androidKeyCode uint32) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.KeyEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, KeyCode: androidKeyCode,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(30 * time.Millisecond)
+	return s.sendControl(&sdriver.KeyEvent{
+		Action: sdriver.INPUT_ACTION_UP, KeyCode: androidKeyCode,
+	})
+}
+
+func (s *ViewSession) KeyPress(androidKeyCode uint32, durationMs uint32) error {
+	if durationMs == 0 {
+		durationMs = 300
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.KeyEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, KeyCode: androidKeyCode,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(time.Duration(durationMs) * time.Millisecond)
+	return s.sendControl(&sdriver.KeyEvent{
+		Action: sdriver.INPUT_ACTION_UP, KeyCode: androidKeyCode,
+	})
+}
+
+func (s *ViewSession) TextOnce(text string) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	return s.sendControl(&sdriver.TextEvent{Text: text})
+}

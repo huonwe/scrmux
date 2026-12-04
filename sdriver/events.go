@@ -36,6 +36,7 @@ const (
 	EVENT_TYPE_OPEN_HARD_KEYBOARD_SETTINGS EventType = 0x0F
 	EVENT_TYPE_RESET_VIDEO                 EventType = 0x10
 	EVENT_TYPE_GAMEPAD                     EventType = 0x11
+	EVENT_TYPE_TEXT                        EventType = 0x12
 
 	EVENT_TYPE_REQ_IDR EventType = EVENT_TYPE_RESET_VIDEO
 	// -> Web Toast Message
@@ -50,9 +51,10 @@ const (
 
 // 鼠标动作枚举
 const (
-	TOUCH_ACTION_MOVE = 0
-	TOUCH_ACTION_DOWN = 1
-	TOUCH_ACTION_UP   = 2
+	INPUT_ACTION_DOWN   uint8 = 0
+	INPUT_ACTION_UP     uint8 = 1
+	INPUT_ACTION_MOVE   uint8 = 2
+	INPUT_ACTION_CANCEL uint8 = 3
 )
 
 const (
@@ -70,14 +72,14 @@ const (
 )
 
 type TouchEvent struct {
-	Action    byte
+	Action    uint8
 	PointerID uint64
 	PosX      uint32
 	PosY      uint32
-	Width     uint16
-	Height    uint16
-	Pressure  uint16
-	Buttons   uint32
+	// Width     uint16
+	// Height    uint16
+	Pressure uint16
+	Buttons  uint32
 }
 
 func (e TouchEvent) Type() EventType {
@@ -85,7 +87,7 @@ func (e TouchEvent) Type() EventType {
 }
 
 type MouseEvent struct {
-	Action      byte
+	Action      uint8
 	DX          uint32
 	DY          uint32
 	Buttons     uint32
@@ -97,8 +99,21 @@ func (e MouseEvent) Type() EventType {
 	return EVENT_TYPE_MOUSE
 }
 
+// AbsMouseEvent positions the pointer at a normalized (0-65535) coordinate.
+// Action DOWN/UP additionally presses/releases Buttons; MOVE only moves.
+type AbsMouseEvent struct {
+	Action  uint8
+	PosX    uint32
+	PosY    uint32
+	Buttons uint32
+}
+
+func (e AbsMouseEvent) Type() EventType {
+	return EVENT_TYPE_MOUSE
+}
+
 type KeyEvent struct {
-	Action  byte
+	Action  uint8
 	KeyCode uint32
 }
 
@@ -106,11 +121,19 @@ func (e KeyEvent) Type() EventType {
 	return EVENT_TYPE_KEY
 }
 
+type TextEvent struct {
+	Text string
+}
+
+func (e TextEvent) Type() EventType {
+	return EVENT_TYPE_TEXT
+}
+
 type ScrollEvent struct {
-	PosX    uint32
-	PosY    uint32
-	Width   uint16
-	Height  uint16
+	PosX uint32
+	PosY uint32
+	// Width   uint16
+	// Height  uint16
 	HScroll uint16
 	VScroll uint16
 	Buttons uint32

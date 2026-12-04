@@ -2,8 +2,13 @@ package gamestream
 
 import (
 	"encoding/binary"
+	"errors"
+	"fmt"
+	"log"
 	"math"
 	"scrmux/sdriver"
+	"strings"
+	"time"
 )
 
 const (
@@ -29,11 +34,15 @@ const (
 
 func (d *Driver) SendEvent(event sdriver.Event) error {
 	if d.ctrl == nil {
-		return nil
+		return errors.New("GameStream control connection is not available")
 	}
 	// log.Println("[gamestream] sending event:", event, "type:", fmt.Sprintf("%T", event))
 
 	switch e := event.(type) {
+	case *sdriver.TextEvent:
+		return d.sendTextEvent(e.Text)
+	case sdriver.TextEvent:
+		return d.sendTextEvent(e.Text)
 	case *sdriver.KeyEvent:
 		return d.sendKeyEvent(e)
 	case sdriver.KeyEvent:
@@ -42,6 +51,10 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 		return d.sendMouseEvent(e)
 	case sdriver.MouseEvent:
 		return d.sendMouseEvent(&e)
+	case *sdriver.AbsMouseEvent:
+		return d.sendAbsMouse(e)
+	case sdriver.AbsMouseEvent:
+		return d.sendAbsMouse(&e)
 	case *sdriver.ScrollEvent:
 		return d.sendScrollEvent(e)
 	case sdriver.ScrollEvent:
@@ -63,17 +76,22 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 }
 
 func (d *Driver) sendKeyEvent(e *sdriver.KeyEvent) error {
+	log.Printf("[gamestream] sending key event: %v\n", e)
 	vk := androidKeyToVK(e.KeyCode)
 	if vk == 0 {
-		return nil
+		return fmt.Errorf("Android key code %d is not supported by the GameStream driver", e.KeyCode)
 	}
+	return d.sendVK(vk, e.Action == 0)
+}
+
+func (d *Driver) sendVK(vk uint16, down bool) error {
 	magic := magicKeyDown
-	if e.Action != 0 {
+	if !down {
 		magic = magicKeyUp
 	}
 
 	d.inputMu.Lock()
-	d.updateModifierState(vk, e.Action == 0)
+	d.updateModifierState(vk, down)
 	mods := d.modifiers
 	d.inputMu.Unlock()
 
@@ -155,8 +173,18 @@ func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
 	return nil
 }
 
-func (d *Driver) sendAbsMouse(x, y, width, height int16) error {
+func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
 	// NV_ABS_MOUSE_MOVE_PACKET: size(4 BE=14) + magic(4 LE=0x05) + x(2 BE) + y(2 BE) + unused(2) + width(2 BE) + height(2 BE) = 18 bytes
+	width, height := d.meta.Width, d.meta.Height
+	if width < 1 || height < 1 || width > math.MaxInt16 || height > math.MaxInt16 {
+		return fmt.Errorf("invalid GameStream video size %dx%d for absolute mouse", width, height)
+	}
+	if e.PosX > 65535 || e.PosY > 65535 {
+		return fmt.Errorf("absolute mouse position (%d, %d) is outside 0-65535", e.PosX, e.PosY)
+	}
+	x := int(math.Round(float64(e.PosX) / 65535.0 * float64(width-1)))
+	y := int(math.Round(float64(e.PosY) / 65535.0 * float64(height-1)))
+
 	pkt := make([]byte, 18)
 	binary.BigEndian.PutUint32(pkt[0:4], 14)
 	binary.LittleEndian.PutUint32(pkt[4:8], magicMouseAbs)
@@ -165,7 +193,23 @@ func (d *Driver) sendAbsMouse(x, y, width, height int16) error {
 	// pkt[12:14] = 0 (unused)
 	binary.BigEndian.PutUint16(pkt[14:16], uint16(width))
 	binary.BigEndian.PutUint16(pkt[16:18], uint16(height))
-	return d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelMouse, true)
+	if err := d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelMouse, true); err != nil {
+		return err
+	}
+
+	btn := mapMouseButton(e.Buttons)
+	if btn == 0 || (e.Action != sdriver.INPUT_ACTION_DOWN && e.Action != sdriver.INPUT_ACTION_UP) {
+		return nil
+	}
+	magic := magicMouseBtnDown
+	if e.Action == sdriver.INPUT_ACTION_UP {
+		magic = magicMouseBtnUp
+	}
+	bp := make([]byte, 9) // size(4) + magic(4) + button(1)
+	binary.BigEndian.PutUint32(bp[0:4], 5)
+	binary.LittleEndian.PutUint32(bp[4:8], magic)
+	bp[8] = btn
+	return d.ctrl.send(ctrlTypeInputData, bp, ctrlChannelMouse, true)
 }
 
 func (d *Driver) sendScrollEvent(e *sdriver.ScrollEvent) error {
@@ -205,14 +249,14 @@ func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
 	var evType byte = 0x03 // LI_TOUCH_EVENT_MOVE
 	evType = toSunshineTouchEvent(e.Action)
 	// log.Println("[gamestream] touch event:", e)
-	w := float32(e.Width)
-	if w <= 0 {
-		w = float32(d.meta.Width)
-	}
-	h := float32(e.Height)
-	if h <= 0 {
-		h = float32(d.meta.Height)
-	}
+	// w := float32(e.Width)
+	// if w <= 0 {
+	// w := float32(d.meta.Width)
+	// }
+	// h := float32(e.Height)
+	// if h <= 0 {
+	// h := float32(d.meta.Height)
+	// }
 	nx := float32(e.PosX) / 65535.0
 	ny := float32(e.PosY) / 65535.0
 
@@ -399,4 +443,73 @@ func androidKeyToVK(code uint32) uint16 {
 	default:
 		return 0
 	}
+}
+
+// sendTextEvent types text as US-layout key presses, since GameStream has no text channel.
+func (d *Driver) sendTextEvent(text string) error {
+	for _, r := range text {
+		if _, _, ok := runeToVK(r); !ok {
+			return fmt.Errorf("character %q cannot be typed on a GameStream device (only printable ASCII, newline and tab are supported)", r)
+		}
+	}
+	for _, r := range text {
+		vk, shift, _ := runeToVK(r)
+		if shift {
+			if err := d.sendVK(0xA0, true); err != nil {
+				return err
+			}
+		}
+		err := d.sendVK(vk, true)
+		if err == nil {
+			err = d.sendVK(vk, false)
+		}
+		if shift {
+			if upErr := d.sendVK(0xA0, false); err == nil {
+				err = upErr
+			}
+		}
+		if err != nil {
+			return err
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return nil
+}
+
+func runeToVK(r rune) (vk uint16, shift bool, ok bool) {
+	switch {
+	case r >= 'a' && r <= 'z':
+		return uint16('A' + (r - 'a')), false, true
+	case r >= 'A' && r <= 'Z':
+		return uint16(r), true, true
+	case r >= '0' && r <= '9':
+		return uint16(r), false, true
+	case r == ' ':
+		return 0x20, false, true
+	case r == '\n':
+		return 0x0D, false, true
+	case r == '\t':
+		return 0x09, false, true
+	}
+	const shifted = ")!@#$%^&*("
+	if i := strings.IndexRune(shifted, r); i >= 0 {
+		return uint16('0' + i), true, true
+	}
+	type key struct {
+		vk    uint16
+		plain rune
+		shift rune
+	}
+	for _, k := range []key{
+		{0xC0, '`', '~'}, {0xBD, '-', '_'}, {0xBB, '=', '+'}, {0xDB, '[', '{'}, {0xDD, ']', '}'},
+		{0xDC, '\\', '|'}, {0xBA, ';', ':'}, {0xDE, '\'', '"'}, {0xBC, ',', '<'}, {0xBE, '.', '>'}, {0xBF, '/', '?'},
+	} {
+		if r == k.plain {
+			return k.vk, false, true
+		}
+		if r == k.shift {
+			return k.vk, true, true
+		}
+	}
+	return 0, false, false
 }

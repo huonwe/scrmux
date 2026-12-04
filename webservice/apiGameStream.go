@@ -30,9 +30,9 @@ func updateGameStreamStatuses(ctx context.Context, devices []deviceView) error {
 		go func(device *deviceView) {
 			defer wg.Done()
 			defer func() { <-limit }()
-			device.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
+			device.DeviceAvailability = consts.DEVICE_AVAILABILITY_OFFLINE
 			if device.DeviceIP == "" && device.DeviceIPv6 == "" {
-				device.DeviceAvailability = DEVICE_AVAILABILITY_UNKNOWN
+				device.DeviceAvailability = consts.DEVICE_AVAILABILITY_UNKNOWN
 			}
 			for _, ip := range []string{device.DeviceIP, device.DeviceIPv6} {
 				if ip == "" {
@@ -40,13 +40,13 @@ func updateGameStreamStatuses(ctx context.Context, devices []deviceView) error {
 				}
 				err := gamestream.CheckHostOnline(ctx, ip, device.DevicePort)
 				if err == nil {
-					device.DeviceAvailability = DEVICE_AVAILABILITY_ONLINE
+					device.DeviceAvailability = consts.DEVICE_AVAILABILITY_ONLINE
 					return
 				}
 				log.Printf("[device-list] GameStream host %s:%d status check failed: %v", ip, device.DevicePort, err)
 				var networkError *net.OpError
 				if !errors.As(err, &networkError) && !errors.Is(err, context.DeadlineExceeded) {
-					device.DeviceAvailability = DEVICE_AVAILABILITY_UNKNOWN
+					device.DeviceAvailability = consts.DEVICE_AVAILABILITY_UNKNOWN
 				}
 			}
 		}(&devices[i])

@@ -220,14 +220,16 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	// 	video_codec_options_webrtc = video_codec_options_user
 	// 	log.Printf("Using user-provided video codec options: %s", video_codec_options_user)
 	// }
-	video_codec_options_webrtc := "max-bframes=0"
+	video_codec_options := "max-bframes=0"
 	if config["intra_refresh"] == "true" {
 		// if strings.HasSuffix(video_codec_options_webrtc, ",") {
 		// 	video_codec_options_webrtc += "intra-refresh-period=120,i-frame-interval=-1"
 		// }
-		video_codec_options_webrtc += ",intra-refresh-period=120,i-frame-interval=-1"
-		// video_codec_options_webrtc = strings.TrimPrefix(video_codec_options_webrtc, ",")
-		log.Printf("Enabling intra refresh for the video stream: %s", video_codec_options_webrtc)
+		video_codec_options += ",intra-refresh-period=300,i-frame-interval=-1"
+		// video_codec_options = strings.TrimPrefix(video_codec_options, ",")
+		log.Printf("Enabling intra refresh for the video stream: %s", video_codec_options)
+	} else {
+		video_codec_options += ",i-frame-interval=10"
 	}
 
 	options := map[string]string{
@@ -239,7 +241,7 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 		"video":               config["video"],
 		"video_bit_rate":      strconv.Itoa(video_bit_rate),
 		"video_codec":         config["video_codec"],
-		"video_codec_options": video_codec_options_webrtc, // bitrate-mode=2 to enable CBR
+		"video_codec_options": video_codec_options, // bitrate-mode=2 to enable CBR
 		"audio":               config["audio"],
 		// "audio_bit_rate":      config["audio_bit_rate"],
 		// "audio_codec_options": "durationUs=10000", // 10ms

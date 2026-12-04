@@ -124,7 +124,7 @@ func (n *Nexus) BindViewSessionToRemote(sessionID, remoteUUID string) error {
 	b.refreshSnapshot() // 原子更新快照
 	n.sessionToRemote[sessionID] = remoteUUID
 	driver := b.sdriver
-	v.controlEventHandler = b.HandleControlEvent
+	v.inputEventHandler = driver.SendEvent
 	n.Unlock()
 
 	// 锁外请求关键帧：新观众中途加入时立刻能看到画面，无需等待下一个 GOP
@@ -193,18 +193,19 @@ func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, vide
 	}
 	sessionID := uuid.New().String()
 	viewSession := &ViewSession{
-		SessionID:     sessionID,
-		UserID:        userID,
-		Permission:    defaultPermission,
-		videoTSMapper: newVideoTimestampMapper(90000, dontTrustRemoteTimestamp),
-		audioTSMapper: newAudioTimestampMapper(),
-		CanControl:    true,
-		cacheVideoCh:  make(chan sdriver.AVBox, 2),
-		cacheAudioCh:  make(chan sdriver.AVBox, 2),
-		cacheMsgCh:    make(chan sdriver.Event, 10),
-		done:          make(chan struct{}),
-		ShouldStart:   false,
-		ShouldClose:   false,
+		SessionID:      sessionID,
+		UserID:         userID,
+		Permission:     defaultPermission,
+		isMCP:          false,
+		videoTSMapper:  newVideoTimestampMapper(90000, dontTrustRemoteTimestamp),
+		audioTSMapper:  newAudioTimestampMapper(),
+		cacheVideoCh:   make(chan sdriver.AVBox, 2),
+		cacheAudioCh:   make(chan sdriver.AVBox, 2),
+		cacheMsgCh:     make(chan sdriver.Event, 10),
+		done:           make(chan struct{}),
+		captureRequest: make(chan chan captureResult),
+		ShouldStart:    false,
+		ShouldClose:    false,
 
 		audioPacketizer: rtp.NewPacketizer(n.mtu, 0, 0, &codecs.OpusPayloader{}, rtp.NewRandomSequencer(), 48000),
 		videoPacketizer: packetizer,
@@ -213,14 +214,24 @@ func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, vide
 	return viewSession, nil
 }
 
+func (v *ViewSession) ConnectToNexusMCP(n *Nexus) {
+	if v.isMCP {
+		n.Lock()
+		n.sessions[v.SessionID] = v
+		n.Unlock()
+		log.Printf("[nexus] ViewSession %s is an MCP session. MCP session don't need to connect to Nexus", v.SessionID)
+	} else {
+		log.Fatal("NON-MCP SESSION")
+	}
+}
+
 // Implement the logic to connect to the Nexus using the provided configuration.
 // This might involve setting up a WebRTC connection, WebSocket, or other protocols based on cfg.Protocol.
 // This is NOT going to connect to a remote device directly.
 func (v *ViewSession) ConnectToNexus(n *Nexus, config ConnectionConfig, wsConn *websocket.Conn) error {
-	// if v.NexusConnected {
-	// 	log.Println("[scrmux] Viewer is already connected to Nexus")
-	// 	return nil
-	// }
+	if v.isMCP {
+		log.Fatal("MCP SESSION")
+	}
 	v.ConnectionConfig = config
 	switch config.Protocol {
 	case consts.PROTOCOL_TYPE_WEBRTC:
@@ -306,19 +317,15 @@ func (v *ViewSession) ConnectToNexus(n *Nexus, config ConnectionConfig, wsConn *
 			case "control-ordered":
 				v.dataChannelOrdered = d
 				d.OnMessage(func(msg webrtc.DataChannelMessage) {
-					if v.controlEventHandler != nil {
-						if err := v.controlEventHandler(msg.Data); err != nil {
-							log.Printf("Error handling ordered data channel message: %v", err)
-						}
+					if err := v.handleInputMessage(msg.Data); err != nil {
+						log.Printf("Error handling ordered data channel message: %v", err)
 					}
 				})
 			case "control-unordered":
 				v.dataChannelUnordered = d
 				d.OnMessage(func(msg webrtc.DataChannelMessage) {
-					if v.controlEventHandler != nil {
-						if err := v.controlEventHandler(msg.Data); err != nil {
-							log.Printf("Error handling unordered data channel message: %v", err)
-						}
+					if err := v.handleInputMessage(msg.Data); err != nil {
+						log.Printf("Error handling unordered data channel message: %v", err)
 					}
 				})
 			default:
@@ -406,7 +413,7 @@ func (v *ViewSession) readWebSocketControlMessages(n *Nexus) {
 		case websocket.TextMessage:
 			log.Printf("Text message received: %s", string(message))
 		case websocket.BinaryMessage:
-			if err := v.handleWebSocketControlMessage(message); err != nil {
+			if err := v.handleInputMessage(message); err != nil {
 				log.Printf("Error handling binary WebSocket message: %v", err)
 			}
 		}
@@ -425,6 +432,7 @@ func setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error
 	switch deviceInfo.DeviceType {
 	case consts.DEVICE_TYPE_ANDROID:
 		driver, err = scrcpy.New(config)
+		config["device_id"] = deviceInfo.DeviceID
 		if err != nil {
 			return nil, fmt.Errorf("failed to create scrcpy driver for remoteUUID %s: %v", remoteUUID, err)
 		}

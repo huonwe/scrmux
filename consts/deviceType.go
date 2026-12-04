@@ -6,3 +6,9 @@ const (
 	DEVICE_TYPE_ROCKCHIP_HDMIRX = "rockchip-hdmirx"
 	DEVICE_TYPE_GAMESTREAM      = "gamestream"
 )
+
+const (
+	DEVICE_AVAILABILITY_ONLINE  = "online"
+	DEVICE_AVAILABILITY_OFFLINE = "offline"
+	DEVICE_AVAILABILITY_UNKNOWN = "unknown"
+)

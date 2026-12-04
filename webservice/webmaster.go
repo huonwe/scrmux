@@ -13,6 +13,7 @@ import (
 	appauth "scrmux/auth"
 	db "scrmux/database"
 	"scrmux/nexus"
+	scrmcp "scrmux/webservice/mcp"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,6 +21,7 @@ import (
 type WebMaster struct {
 	Nexus        *nexus.Nexus
 	ShareManager *ShareManager
+	MCPManager   *scrmcp.MCPManager
 
 	pin                  string
 	trustedIPs           []string
@@ -39,6 +41,7 @@ type WebMaster struct {
 }
 
 func New(config WebMasterConfig, staticFS fs.FS) *WebMaster {
+	n := nexus.NewNexus(config.MTU)
 	wm := &WebMaster{
 		config:               config,
 		devicesDiscovered:    make(map[string]db.DeviceInfo),
@@ -47,8 +50,9 @@ func New(config WebMasterConfig, staticFS fs.FS) *WebMaster {
 		pin:                  config.PIN,
 		trustedIPs:           append([]string(nil), config.TrustedIPs...),
 		authService:          auth.NewService(config.JWTSecret),
-		Nexus:                nexus.NewNexus(config.MTU),
+		Nexus:                n,
 		ShareManager:         NewShareManager(),
+		MCPManager:           scrmcp.NewMCPServer(n),
 	}
 	secret := config.JWTSecret
 	if secret == "" {
@@ -61,6 +65,7 @@ func New(config WebMasterConfig, staticFS fs.FS) *WebMaster {
 func (wm *WebMaster) setRouter() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	r := gin.Default()
+
 	r.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "pong over HTTPS"})
 	})
@@ -80,10 +85,16 @@ func (wm *WebMaster) setRouter() {
 		ctx.FileFromFS("unlock.html", http.FS(wm.staticFS))
 	})
 	r.POST("/api/unlock", wm.handleUnlock)
+	r.Any("/mcp", gin.WrapH(wm.MCPManager.HttpHandler))
+	// err := wm.MCPManager.StartViewSession(wm.Nexus, "88df05c6-83bf-4670-abcd-c3a8bf93aded")
+	// if err != nil {
+	// 	log.Printf("failed to start mcp view session: %v", err)
+	// }
 
 	r.GET("/", func(ctx *gin.Context) {
 		ctx.Redirect(302, "/console")
 	})
+
 	r.GET("/login", wm.handleLoginUI)
 	r.POST("/api/login", wm.handleLogin)
 	r.POST("/api/passkey/login/begin", wm.handlePasskeyLoginBegin)

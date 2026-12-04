@@ -56,11 +56,18 @@ func (sd *ScrcpyDriver) Pause() {
 func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 	switch e := event.(type) {
 	case *sdriver.TouchEvent:
-		sd.SendTouchEvent(e)
+		return sd.SendTouchEvent(e)
+	case *sdriver.AbsMouseEvent:
+		// A click on a touch device is a tap.
+		return sd.SendTouchEvent(&sdriver.TouchEvent{Action: e.Action, PosX: e.PosX, PosY: e.PosY, Pressure: 65535})
 	case *sdriver.MouseEvent:
 		sd.SendMouseEvent(e)
 	case *sdriver.KeyEvent:
-		sd.SendKeyEvent(e)
+		return sd.SendKeyEvent(e)
+	case *sdriver.TextEvent:
+		return sd.SendTextEvent(e)
+	case sdriver.TextEvent:
+		return sd.SendTextEvent(&e)
 	case *sdriver.ScrollEvent:
 		sd.SendScrollEvent(e)
 	case *sdriver.RotateEvent:

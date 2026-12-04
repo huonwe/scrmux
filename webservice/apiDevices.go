@@ -19,12 +19,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const (
-	DEVICE_AVAILABILITY_ONLINE  = "online"
-	DEVICE_AVAILABILITY_OFFLINE = "offline"
-	DEVICE_AVAILABILITY_UNKNOWN = "unknown"
-)
-
 type deviceView struct {
 	db.DeviceInfo
 	DeviceAvailability string `json:"device_availability"`
@@ -98,22 +92,22 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 func buildDeviceViews(records, discovered []db.DeviceInfo, adbStates map[string]string, androidErr, linuxErr, rockchipErr error) []deviceView {
 	views := make([]deviceView, 0, len(records))
 	for _, record := range records {
-		view := deviceView{DeviceInfo: record, DeviceAvailability: DEVICE_AVAILABILITY_UNKNOWN, DevicePairing: "unknown"}
+		view := deviceView{DeviceInfo: record, DeviceAvailability: consts.DEVICE_AVAILABILITY_UNKNOWN, DevicePairing: "unknown"}
 		switch record.DeviceType {
 		case consts.DEVICE_TYPE_ANDROID:
 			view.DeviceADBState = "unknown"
 			if androidErr == nil {
 				view.DeviceADBState = "absent"
-				view.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
+				view.DeviceAvailability = consts.DEVICE_AVAILABILITY_OFFLINE
 				if state, found := adbStates[record.DeviceID]; found {
 					view.DeviceADBState = state
 					switch state {
 					case "device", "unauthorized":
-						view.DeviceAvailability = DEVICE_AVAILABILITY_ONLINE
+						view.DeviceAvailability = consts.DEVICE_AVAILABILITY_ONLINE
 					case "offline":
-						view.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
+						view.DeviceAvailability = consts.DEVICE_AVAILABILITY_OFFLINE
 					default:
-						view.DeviceAvailability = DEVICE_AVAILABILITY_UNKNOWN
+						view.DeviceAvailability = consts.DEVICE_AVAILABILITY_UNKNOWN
 					}
 				}
 			}
@@ -123,12 +117,12 @@ func buildDeviceViews(records, discovered []db.DeviceInfo, adbStates map[string]
 				scanErr = rockchipErr
 			}
 			if scanErr == nil {
-				view.DeviceAvailability = DEVICE_AVAILABILITY_OFFLINE
+				view.DeviceAvailability = consts.DEVICE_AVAILABILITY_OFFLINE
 				for _, d := range discovered {
 					if d.DeviceType == record.DeviceType && d.DevicePort == record.DevicePort &&
 						(record.DeviceIP != "" && d.DeviceIP == record.DeviceIP ||
 							record.DeviceIPv6 != "" && d.DeviceIPv6 == record.DeviceIPv6) {
-						view.DeviceAvailability = DEVICE_AVAILABILITY_ONLINE
+						view.DeviceAvailability = consts.DEVICE_AVAILABILITY_ONLINE
 						break
 					}
 				}

@@ -19,8 +19,8 @@ type ViewSession struct {
 	SessionID        string
 	UserID           string
 	Permission       Permission
-	CanControl       bool
 	ConnectionConfig ConnectionConfig
+	isMCP            bool
 
 	useLocalTimestamp bool
 	videoTSMapper     *videoTimestampMapper
@@ -45,7 +45,8 @@ type ViewSession struct {
 	WSConnTransport *websocket.Conn
 
 	// 所有线路公用的回调，用于处理来自前端的控制命令
-	controlEventHandler func([]byte) error
+	inputEventHandler func(event sdriver.Event) error
+	inputActionMutex  sync.Mutex
 
 	// 建议内部带一个带缓冲的 sendCh chan AVBox，由独立写协程消费，防止单个慢观众拖垮全局广播
 	cacheVideoCh chan sdriver.AVBox // 例如 cap = 64
@@ -54,6 +55,9 @@ type ViewSession struct {
 
 	ShouldClose bool
 	ShouldStart bool
+
+	captureRequest chan chan captureResult
+	idr            []byte
 
 	done      chan struct{}
 	closeOnce sync.Once
@@ -68,9 +72,9 @@ type websocketPongEvent []byte
 
 func (websocketPongEvent) Type() sdriver.EventType { return WebsocketPingType }
 
-func (v *ViewSession) handleWebSocketControlMessage(message []byte) error {
+func (v *ViewSession) handleInputMessage(message []byte) error {
 	if len(message) == 0 {
-		return fmt.Errorf("empty WebSocket control message")
+		return fmt.Errorf("empty input message")
 	}
 	if sdriver.EventType(message[0]) == WebsocketPingType {
 		if len(message) != 5 {
@@ -85,13 +89,18 @@ func (v *ViewSession) handleWebSocketControlMessage(message []byte) error {
 			return fmt.Errorf("WebSocket pong queue is full")
 		}
 	}
-	if v.controlEventHandler == nil {
-		return fmt.Errorf("WebSocket control handler is not available")
+	if v.inputEventHandler == nil {
+		return fmt.Errorf("input handler is not available")
 	}
 	if v.Permission&PERMISSION_CONTROL == 0 {
 		return nil
 	}
-	return v.controlEventHandler(message)
+	event, err := parseEvent(message)
+	if err != nil {
+		log.Printf("[nexus] Failed to parse WebSocket control message: %v", err)
+		return err
+	}
+	return v.inputEventHandler(event)
 }
 
 func (v *ViewSession) UpdatePermission(newPermission Permission) {
@@ -192,6 +201,10 @@ func (v *ViewSession) PushingAVM() {
 	}
 	if v.Permission&PERMISSION_READ == 0 {
 		log.Printf("[nexus] ViewSession %s does not have read permission, cannot push AV", v.SessionID)
+		return
+	}
+	if v.isMCP {
+		log.Printf("[nexus] ViewSession %s is an MCP session, skipping AV pushing", v.SessionID)
 		return
 	}
 	log.Println("[nexus] ViewSession PushingAVBox started, sessionID:", v.SessionID, "protocol:", v.ConnectionConfig.Protocol)
@@ -323,7 +336,15 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 	}
 
 	return nil
+}
 
+func (v *ViewSession) SetMCP() {
+	v.isMCP = true
+	v.Permission = 0b111
+}
+
+func (v *ViewSession) IsMCP() bool {
+	return v.isMCP
 }
 
 func (v *ViewSession) Close() {
