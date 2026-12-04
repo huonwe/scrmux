@@ -16,9 +16,9 @@
   <img src="https://img.shields.io/badge/AI-WebSR%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
 </p>
 
-> **The unified, zero-client WebRTC/WebSocket streaming hub for all your screens.**
+> **The unified, zero-client streaming hub for all your screens—built for both humans and AI agents.**
 
-Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Built for low latency and high-efficiency workflows, it delivers native-like control right in your browser—complete with client-side AI super resolution, LLM translation, and passkey security.
+Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Engineered for sub-10ms latency in a single binary, it delivers native-like control in your browser and native MCP (Model Context Protocol) endpoints for autonomous agents—complete with client-side AI super resolution, LLM translation, and passkey security.
 
 > [!NOTE]
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
@@ -30,9 +30,11 @@ Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf
 
 ---
 
+<p align="center">
+  <a href="https://youtu.be/hNfykNFMD6Y?si=xaAcji4US5-Tu41F">see full video</a>
+</p>
 
 https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
-
 
 <img width="4971" height="2555" alt="showcase" src="https://github.com/user-attachments/assets/26454a97-8094-45e2-b255-1d5346ad9949" />
 
