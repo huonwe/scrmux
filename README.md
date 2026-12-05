@@ -60,6 +60,7 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 
 <details>
 <summary><b>📦 Quickstart (Docker)</b></summary>
+
 ```yaml
 services:
   scrmux:
@@ -74,10 +75,9 @@ services:
     environment:
       - TLS=true
       - LISTEN="0.0.0.0:8081"
-
 ```
 
-You might also change/add these options in `data/config.yml`:
+You might also change/add these options in `data/config.yml`
 </details>
 
 TODO:
