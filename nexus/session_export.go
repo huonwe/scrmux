@@ -50,6 +50,28 @@ func (s *ViewSession) TouchOnce(posX, posY uint32) error {
 	})
 }
 
+// // TouchOnce taps a normalized screen coordinate (0-65535).
+// func (s *ViewSession) TouchOnceWaitThenCapture(posX, posY, waitMs uint32) ([]byte, error) {
+// 	if err := validateCoordinates(posX, posY); err != nil {
+// 		return nil, err
+// 	}
+// 	s.inputActionMutex.Lock()
+// 	defer s.inputActionMutex.Unlock()
+// 	if err := s.sendControl(&sdriver.TouchEvent{
+// 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Pressure: 65535,
+// 	}); err != nil {
+// 		return nil, err
+// 	}
+// 	time.Sleep(30 * time.Millisecond)
+// 	if err := s.sendControl(&sdriver.TouchEvent{
+// 		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY,
+// 	}); err != nil {
+// 		return nil, err
+// 	}
+// 	time.Sleep(time.Duration(waitMs) * time.Millisecond)
+// 	return s.Capture()
+// }
+
 // AbsClick clicks at a normalized screen coordinate (0-65535) with the given
 // sdriver.BUTTON_* mask. Touch-only drivers such as scrcpy treat it as a tap.
 func (s *ViewSession) AbsClickOnce(posX, posY, buttons uint32) error {

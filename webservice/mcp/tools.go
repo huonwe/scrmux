@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"scrmux/sdriver"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -29,11 +30,26 @@ type TouchArgs struct {
 	SessionID string `json:"session_id,omitempty" jsonschema:"Target session ID, omit if only one session is active, or \"all\" for every session"`
 }
 
+type TouchWaitThenCaptureArgs struct {
+	WaitMs    uint32 `json:"wait_ms" jsonschema:"Wait duration in milliseconds before capturing the screenshot"`
+	X         uint32 `json:"x" jsonschema:"Normalized X coordinate from 0 (left edge) to 1000 (right edge), targeting the center of the UI element"`
+	Y         uint32 `json:"y" jsonschema:"Normalized Y coordinate from 0 (top edge) to 1000 (bottom edge), targeting the center of the UI element"`
+	SessionID string `json:"session_id,omitempty" jsonschema:"Target session ID from 'list_sessions'. Omit when exactly one session is active"`
+}
+
 type MouseClickArgs struct {
 	X         uint32 `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the click target"`
 	Y         uint32 `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the click target"`
 	Button    string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right or middle"`
 	SessionID string `json:"session_id,omitempty" jsonschema:"Target session ID, omit if only one session is active, or \"all\" for every session"`
+}
+
+type MouseClickWaitThenCaptureArgs struct {
+	WaitMs    uint32 `json:"wait_ms" jsonschema:"Wait duration in milliseconds before capturing the screenshot"`
+	X         uint32 `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the click target"`
+	Y         uint32 `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the click target"`
+	Button    string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right or middle"`
+	SessionID string `json:"session_id,omitempty" jsonschema:"Target session ID from 'list_sessions'. Omit when exactly one session is active"`
 }
 
 type MouseMoveArgs struct {
@@ -159,6 +175,43 @@ func defaultDuration(v, def uint32) uint32 {
 	return v
 }
 
+func sessionIDs(sessionID string) ([]string, error) {
+	if sessionID == allSessions {
+		return nil, errors.New(`screenshot requires a single session; session_id "all" is not supported`)
+	}
+	if sessionID != "" {
+		return []string{sessionID}, nil
+	}
+	return nil, nil
+}
+
+func sleepCtx(ctx context.Context, ms uint32) error {
+	if ms == 0 {
+		return nil
+	}
+	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (m *MCPManager) captureResult(ids []string, msg string) (*mcp.CallToolResult, error) {
+	jpegBytes, err := m.manager.Capture(ids...)
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.CallToolResult{
+		Content: []mcp.Content{
+			&mcp.TextContent{Text: msg},
+			&mcp.ImageContent{Data: jpegBytes, MIMEType: "image/jpeg"},
+		},
+	}, nil
+}
+
 func textResult(format string, a ...any) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf(format, a...)}}}
 }
@@ -262,6 +315,30 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Tapped at (%d, %d).", a.X, a.Y), err
 		})
 
+	mcp.AddTool(m.mcpServer, &mcp.Tool{
+		Name:        "tap_wait_then_screenshot",
+		Description: "Tap a single point using normalized coordinates (0-1000), wait for wait_ms milliseconds, then capture and return the live screen JPEG. Useful when tapping triggers an animation or page load. Needs a single session: pass session_id if several are active.",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, a TouchWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
+		if err := validateCoords(a.X, a.Y); err != nil {
+			return nil, nil, err
+		}
+		if err := validateDuration(a.WaitMs); err != nil {
+			return nil, nil, err
+		}
+		ids, err := sessionIDs(a.SessionID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := m.manager.TouchOnce(rawCoord(a.X), rawCoord(a.Y), ids...); err != nil {
+			return nil, nil, err
+		}
+		if err := sleepCtx(ctx, a.WaitMs); err != nil {
+			return nil, nil, err
+		}
+		res, err := m.captureResult(ids, fmt.Sprintf("Tapped at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs))
+		return res, nil, err
+	})
+
 	addAction(m, "mouse_click",
 		"Move the mouse pointer to normalized coordinates (0-1000) and click a mouse button (left by default, or right/middle). Prefer this over 'tap' on desktop GameStream devices (Wolf, Sunshine, PCs) where touch input is ignored; on Android devices it behaves like 'tap' regardless of button. "+sessionIDDesc,
 		func(a MouseClickArgs) (string, error) {
@@ -278,6 +355,34 @@ func (m *MCPManager) InitTools() {
 				func() error { return m.manager.AbsClickAll(x, y, buttons) })
 			return fmt.Sprintf("Clicked at (%d, %d).", a.X, a.Y), err
 		})
+
+	mcp.AddTool(m.mcpServer, &mcp.Tool{
+		Name:        "mouse_click_wait_then_screenshot",
+		Description: "Move the mouse pointer to normalized coordinates (0-1000), click a mouse button (left by default, or right/middle), wait for wait_ms milliseconds, then capture and return the live screen JPEG. Prefer this over 'tap_wait_then_screenshot' on desktop GameStream devices. Needs a single session: pass session_id if several are active.",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, a MouseClickWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
+		if err := validateCoords(a.X, a.Y); err != nil {
+			return nil, nil, err
+		}
+		if err := validateDuration(a.WaitMs); err != nil {
+			return nil, nil, err
+		}
+		buttons, err := parseButton(a.Button)
+		if err != nil {
+			return nil, nil, err
+		}
+		ids, err := sessionIDs(a.SessionID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := m.manager.AbsClick(rawCoord(a.X), rawCoord(a.Y), buttons, ids...); err != nil {
+			return nil, nil, err
+		}
+		if err := sleepCtx(ctx, a.WaitMs); err != nil {
+			return nil, nil, err
+		}
+		res, err := m.captureResult(ids, fmt.Sprintf("Clicked at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs))
+		return res, nil, err
+	})
 
 	addAction(m, "mouse_move",
 		"Move the mouse pointer to normalized coordinates (0-1000) without clicking. Use it to hover (tooltips, hover menus) on desktop devices. No effect on Android. "+sessionIDDesc,
