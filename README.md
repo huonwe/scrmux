@@ -48,10 +48,6 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 * 🔍 **Client-Side WebSR Super Resolution**: Upscale bad streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks or old games without extra server GPU load.
 * 🌐 **Instant LLM OCR Translation**: Playing untranslated games or watching foreign streams? Select any region on screen to extract and translate text on the fly via your preferred LLM endpoint.
 * 📁 **Android Bidirectional File Transfer**: Drag and drop files directly onto the remote screen to save them to `/sdcard/Download` (`.apk` files will install automatically). You can also use the sidebar File Explorer to browse and download files from your Android device.
-* 🧩 **All-in-One Streaming Hub**: Manage physical Android phones, **Redroid** cloud phones, **Sunshine/Wolf** gaming rigs, headless **Linux** desktops, and **RK3588 HDMI-in** capture feeds from one unified dashboard.
-* 🚀 **Zero Client Setup**: Runs natively on Linux, Windows, macOS, Docker, and **Android Termux** (`amd64` & `arm64`). Access everything via WebRTC or WebSocket from any modern browser — no client app required.
-* 🔒 **Passkey Sign in**: Protect your data and devices with the most advanced security. Say goodbye to the hassle of entering passwords.
-* ⭐ **More Than Streaming**: Even more advanced features are on the way!
 
 ## ✨ Supported Backends & Capabilities
 
@@ -61,6 +57,28 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 | **GameStream (`Sunshine` / `Wolf`)** | Low-latency H.264 / H.265 + Audio | Mouse, Keyboard, Touch, Gamepad | AV1 requires host and browser support |
 | **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | Need to be maintained |
 | **RK3588 (`rk3588-hdmirx`)** | HDMI-in via RKMPP hardware encoding | View-only | Tested on OrangePi 5 Plus Armbian vendor kernel |
+
+<details>
+<summary><b>📦 Quickstart (Docker)</b></summary>
+```yaml
+services:
+  scrmux:
+    image: dukihiroi/scrmux:latest
+    container_name: scrmux
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      - ./data:/scrmux/data
+    privileged: true
+    environment:
+      - TLS=true
+      - LISTEN="0.0.0.0:8081"
+
+```
+
+You might also change/add these options in `data/config.yml`:
+</details>
 
 TODO:
 - [ ] VNC Protocol Support
