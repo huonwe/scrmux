@@ -19,8 +19,6 @@
   </a>
 </p>
 
-[![Discord](https://img.shields.io/badge/Discord-Join%20Us-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.com/invite/t2XbKSKYhF)
-
 
 > **The unified, zero-client streaming hub for all your screens—built for both humans and AI agents.**
 
