@@ -248,15 +248,7 @@ func (d *Driver) sendHScroll(amt int16) error {
 func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
 	var evType byte = 0x03 // LI_TOUCH_EVENT_MOVE
 	evType = toSunshineTouchEvent(e.Action)
-	// log.Println("[gamestream] touch event:", e)
-	// w := float32(e.Width)
-	// if w <= 0 {
-	// w := float32(d.meta.Width)
-	// }
-	// h := float32(e.Height)
-	// if h <= 0 {
-	// h := float32(d.meta.Height)
-	// }
+
 	nx := float32(e.PosX) / 65535.0
 	ny := float32(e.PosY) / 65535.0
 
