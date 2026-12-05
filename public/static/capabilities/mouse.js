@@ -211,7 +211,8 @@ function flushPendingEvents(actionType, buttonsOverride) {
  * 实际的网络发送逻辑
  */
 function sendControlPacket(action, dx, dy, buttons, wheel) {
-    const packet = createMousePacket(action, dx, dy, buttons, 0, wheel);
+    // console.log("Sending control packet:", action, dx, dy, buttons, wheel);
+    const packet = createMousePacket(action, dx, dy, buttons, 0, wheel*120);
     SendPacket(packet);
 }
 

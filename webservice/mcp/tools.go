@@ -97,17 +97,17 @@ type ScrollArgs struct {
 	Direction  string   `json:"direction" jsonschema:"Scroll direction: up, down, left, or right"`
 	X          *uint32  `json:"x,omitempty" jsonschema:"Optional X (0-1000) to point at before scrolling so the target pane/list receives the wheel"`
 	Y          *uint32  `json:"y,omitempty" jsonschema:"Optional Y (0-1000) to point at before scrolling; must be provided together with x"`
-	Amount     int      `json:"amount,omitempty" jsonschema:"Number of wheel notches, default 3, max 50"`
+	Amount     int      `json:"amount,omitempty" jsonschema:"Number of wheel delta, default 120, max 1200"`
 	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
 }
 
-type AndroidScrollArgs struct {
-	Direction  string   `json:"direction" jsonschema:"Scroll direction: up, down, left, or right"`
-	X          uint32   `json:"x" jsonschema:"X (0-1000) to point at before scrolling so the target pane/list receives the wheel"`
-	Y          uint32   `json:"y" jsonschema:"Y (0-1000) to point at before scrolling; must be provided together with x"`
-	Amount     int      `json:"amount,omitempty" jsonschema:"Number of wheel notches, default 3, max 50"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
-}
+// type AndroidScrollArgs struct {
+// 	Direction  string   `json:"direction" jsonschema:"Scroll direction: up, down, left, or right"`
+// 	X          uint32   `json:"x" jsonschema:"X (0-1000) to point at before scrolling so the target pane/list receives the wheel"`
+// 	Y          uint32   `json:"y" jsonschema:"Y (0-1000) to point at before scrolling; must be provided together with x"`
+// 	Amount     int      `json:"amount,omitempty" jsonschema:"Number of wheel notches, default 3, max 50"`
+// 	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+// }
 
 type RelativeMouseArgs struct {
 	Action     string   `json:"action" jsonschema:"move: shift the pointer by dx,dy pixels; click: click the button at the current pointer; drag: hold the button while shifting by dx,dy"`
@@ -625,22 +625,22 @@ func (m *MCPManager) InitTools() {
 		func(ctx context.Context, a ScrollArgs) (string, error) {
 			amount := a.Amount
 			if amount == 0 {
-				amount = 3
+				amount = 120
 			}
-			if amount > 50 {
-				amount = 50
+			if amount > 1200 {
+				amount = 1200
 			}
 
 			var dx, dy int16
 			switch strings.ToLower(a.Direction) {
 			case "down":
-				dy = -int16(amount)
-			case "up":
 				dy = int16(amount)
+			case "up":
+				dy = -int16(amount)
 			case "right":
-				dx = -int16(amount)
-			case "left":
 				dx = int16(amount)
+			case "left":
+				dx = -int16(amount)
 			default:
 				return "", fmt.Errorf("unknown direction %q, expected up, down, left or right", a.Direction)
 			}

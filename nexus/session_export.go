@@ -217,7 +217,7 @@ func (s *ViewSession) RelativeMouseWheel(wheelDeltaX, wheelDeltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	return s.sendControl(&sdriver.MouseEvent{
-		Action: sdriver.INPUT_ACTION_MOVE, WheelDeltaX: wheelDeltaX * 120, WheelDeltaY: wheelDeltaY * 120,
+		Action: sdriver.INPUT_ACTION_MOVE, WheelDeltaX: wheelDeltaX, WheelDeltaY: wheelDeltaY,
 	})
 }
 

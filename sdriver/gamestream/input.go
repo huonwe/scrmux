@@ -161,12 +161,12 @@ func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
 
 	// log.Printf("[gamestream] mouse event: action=%d, buttons=%d, wheelX=%d, wheelY=%d, posX=%d, posY=%d", e.Action, e.Buttons, e.WheelDeltaX, e.WheelDeltaY, e.PosX, e.PosY)
 	if e.WheelDeltaY != 0 {
-		if err := d.sendVScroll(-e.WheelDeltaY * 120); err != nil {
+		if err := d.sendVScroll(-e.WheelDeltaY); err != nil {
 			return err
 		}
 	}
 	if e.WheelDeltaX != 0 {
-		if err := d.sendHScroll(e.WheelDeltaX * 120); err != nil {
+		if err := d.sendHScroll(e.WheelDeltaX); err != nil {
 			return err
 		}
 	}
@@ -219,13 +219,13 @@ func (d *Driver) sendScrollEvent(e *sdriver.ScrollEvent) error {
 
 	if int16(e.VScroll) != 0 {
 		// log.Println("[gamestream] vertical scroll:", e.VScroll)
-		if err := d.sendVScroll(-int16(e.VScroll) * 120); err != nil {
+		if err := d.sendVScroll(e.VScroll); err != nil {
 			return err
 		}
 	}
 	if int16(e.HScroll) != 0 {
 		// log.Println("[gamestream] horizontal scroll:", e.HScroll)
-		if err := d.sendHScroll(int16(e.HScroll) * 120); err != nil {
+		if err := d.sendHScroll(e.HScroll); err != nil {
 			return err
 		}
 	}
