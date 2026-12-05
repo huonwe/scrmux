@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"log"
 	"math"
 	"scrmux/sdriver"
 	"strings"
@@ -76,7 +75,7 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 }
 
 func (d *Driver) sendKeyEvent(e *sdriver.KeyEvent) error {
-	log.Printf("[gamestream] sending key event: %v\n", e)
+	// log.Printf("[gamestream] sending key event: %v\n", e)
 	vk := androidKeyToVK(e.KeyCode)
 	if vk == 0 {
 		return fmt.Errorf("Android key code %d is not supported by the GameStream driver", e.KeyCode)
@@ -262,6 +261,7 @@ func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
 	binary.LittleEndian.PutUint32(pkt[16:20], math.Float32bits(nx))
 	binary.LittleEndian.PutUint32(pkt[20:24], math.Float32bits(ny))
 	binary.LittleEndian.PutUint32(pkt[24:28], math.Float32bits(float32(e.Pressure)/65535.0))
+	// log.Println("Sent Touch: Action", e.Action, "PointerID", e.PointerID, "PosX", e.PosX, "PosY", e.PosY, "Pressure", e.Pressure)
 	return d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelTouch, true)
 }
 
@@ -343,6 +343,8 @@ func toSunshineTouchEvent(action uint8) uint8 {
 		return 0x03
 	case 3: // 统一 CANCEL -> Sunshine LI_TOUCH_EVENT_CANCEL
 		return 0x04
+	case 4: // 统一 HOVER -> Sunshine LI_TOUCH_EVENT_HOVER
+		return 0x00
 	default:
 		return 0x00
 	}

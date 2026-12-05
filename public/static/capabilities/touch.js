@@ -1,6 +1,6 @@
 import { getRemoteCanvas, PointerLocked } from '../screen.js';
 import { NormalizeCoords } from './coordinate.js';
-import { SendPacket } from '../connection.js';
+import { SendPacket, RemoteCapabilities } from '../connection.js';
 import { UHIDMouseEnabled, GSTrackpadEnabled } from './state.js';
 
 const TYPE_TOUCH = 0x02;
@@ -10,7 +10,14 @@ export const INPUT_ACTION = {
     UP: 1,
     MOVE: 2,
     CANCEL: 3,
+    HOVER: 4,
 };
+
+// 记录每根手指的按下状态与延迟抬起定时器（支持多点触控并发）
+const touchHoldState = new Map(); // ptrId -> { downTime: number, upTimer: number | null }
+
+const WIN_HOVER_PRE_DELAY_MS = 16; // Hover 到 Down 的预热间隔（约 1 帧）
+const WIN_MIN_HOLD_MS = 45;        // 最小按压保持时间（约 2~3 帧），防止快速轻点被吞
 
 let pendingMoveEvents = new Map(); // pointerId -> { x, y, pressure }
 let rafScheduled = false;
@@ -176,7 +183,80 @@ function initTouchInput() {
 }
 
 function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
-    SendPacket(createTouchPacket(action, ptrId, x, y, pressure, buttons));
+    // 非 Windows 平台直接透传
+    // console.log("cap:", RemoteCapabilities());
+    if (!RemoteCapabilities()?.is_windows) {
+        SendPacket(createTouchPacket(action, ptrId, x, y, pressure, buttons));
+        return;
+    }
+
+    // ========== Windows DirectTouch 增强逻辑 ==========
+    if (action === INPUT_ACTION.DOWN) {
+        // 清理该手指可能残留的旧定时器
+        const prev = touchHoldState.get(ptrId);
+        if (prev?.upTimer) clearTimeout(prev.upTimer);
+
+        const state = { downTime: performance.now(), upTimer: null, downSent: false };
+        touchHoldState.set(ptrId, state);
+
+        // 1. 先发送 HOVER 让目标控件获得焦点（如果后端暂未映射 HOVER，可注释掉这行，直接发 DOWN）
+        SendPacket(createTouchPacket(INPUT_ACTION.HOVER, ptrId, x, y, 0, 0));
+        // console.log(`Sent HOVER for pointerId ${ptrId} at (${x}, ${y})`);
+        // 2. 延迟 1 帧后发送真正的触摸 DOWN
+        setTimeout(() => {
+            if (touchHoldState.get(ptrId) !== state) return;
+            state.downSent = true;
+            state.downTime = performance.now();
+            // console.log(`Sent DOWN for pointerId ${ptrId} at (${x}, ${y})`);
+            SendPacket(createTouchPacket(INPUT_ACTION.DOWN, ptrId, x, y, pressure, buttons));
+        }, WIN_HOVER_PRE_DELAY_MS);
+        return;
+    }
+
+    if (action === INPUT_ACTION.MOVE) {
+        const state = touchHoldState.get(ptrId);
+        // 还在等 Hover -> Down 的 16ms 期间，发 Hover 移动；已按下则发正常 Touch Move
+        if (state && !state.downSent) {
+            SendPacket(createTouchPacket(INPUT_ACTION.HOVER, ptrId, x, y, 0, 0));
+            // console.log(`Sent HOVER MOVE for pointerId ${ptrId} at (${x}, ${y})`);
+        } else {
+            SendPacket(createTouchPacket(INPUT_ACTION.MOVE, ptrId, x, y, pressure, buttons));
+            // console.log(`Sent MOVE for pointerId ${ptrId} at (${x}, ${y})`);
+        }
+        return;
+    }
+
+    if (action === INPUT_ACTION.UP || action === INPUT_ACTION.CANCEL) {
+        const state = touchHoldState.get(ptrId);
+        if (!state) {
+            // console.log(`Sent ${action === INPUT_ACTION.UP ? 'UP' : 'CANCEL'} for pointerId ${ptrId} at (${x}, ${y})`);
+            SendPacket(createTouchPacket(action, ptrId, x, y, 0, 0));
+            return;
+        }
+
+        const sendRelease = () => {
+            touchHoldState.delete(ptrId);
+            // console.log(`Sent ${action === INPUT_ACTION.UP ? 'UP' : 'CANCEL'} for pointerId ${ptrId} at (${x}, ${y})`);
+            SendPacket(createTouchPacket(action, ptrId, x, y, 0, 0));
+        };
+
+        // 如果 DOWN 还没发出（极快点击 < 16ms），等 DOWN 发出后再保持 MIN_HOLD_MS 抬起
+        if (!state.downSent) {
+            state.upTimer = setTimeout(sendRelease, WIN_HOVER_PRE_DELAY_MS + WIN_MIN_HOLD_MS);
+            return;
+        }
+
+        // 计算已按住的时长，不足 WIN_MIN_HOLD_MS 则补足延迟后再发 UP
+        const elapsed = performance.now() - state.downTime;
+        const remaining = WIN_MIN_HOLD_MS - elapsed;
+
+        if (remaining > 0) {
+            state.upTimer = setTimeout(sendRelease, remaining);
+        } else {
+            // 长按或拖拽场景，已经超过 45ms，零延迟立即释放
+            sendRelease();
+        }
+    }
 }
 
 function createTouchPacket(action, ptrId, x, y, pressure = 65535, buttons = 1) {

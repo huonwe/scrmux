@@ -154,3 +154,18 @@ function createKeyPacket(action, keyCode) {
     view.setUint16(2, keyCode, false);
     return buffer;
 }
+
+export function SendCtrlKey(isDown) {
+    const keyCode = 113; // Control 左键
+    if (isDown) {
+        if (!pressedKeyCodes.has(keyCode)) {
+            pressedKeyCodes.add(keyCode);
+            sendKeyboardEvent(TYPE_KEY_ACTION_DOWN, keyCode);
+        }
+    } else {
+        if (pressedKeyCodes.has(keyCode)) {
+            pressedKeyCodes.delete(keyCode);
+            sendKeyboardEvent(TYPE_KEY_ACTION_UP, keyCode);
+        }
+    }
+}
