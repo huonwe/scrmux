@@ -134,8 +134,8 @@ type ScrollEvent struct {
 	PosY uint32
 	// Width   uint16
 	// Height  uint16
-	HScroll uint16
-	VScroll uint16
+	HScroll int16
+	VScroll int16
 	Buttons uint32
 }
 

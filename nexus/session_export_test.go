@@ -105,7 +105,7 @@ func TestPressDoesNotDeadlock(t *testing.T) {
 		return nil
 	}
 	finished := make(chan error, 1)
-	go func() { finished <- s.Press(10, 20, 1) }()
+	go func() { finished <- s.FingerPressThenRelease(10, 20, 1) }()
 	select {
 	case err := <-finished:
 		if err != nil || actions[0] != sdriver.INPUT_ACTION_DOWN || actions[len(actions)-1] != sdriver.INPUT_ACTION_UP {

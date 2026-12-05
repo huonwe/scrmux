@@ -105,8 +105,8 @@ func parseScrollEvent(raw []byte) (*sdriver.ScrollEvent, error) {
 		PosY: uint32(binary.BigEndian.Uint16(raw[3:5])),
 		// Width:   uint16(b.sdriver.MediaMeta().Width),
 		// Height:  uint16(b.sdriver.MediaMeta().Height),
-		HScroll: binary.BigEndian.Uint16(raw[5:7]),
-		VScroll: binary.BigEndian.Uint16(raw[7:9]),
+		HScroll: int16(binary.BigEndian.Uint16(raw[5:7])),
+		VScroll: int16(binary.BigEndian.Uint16(raw[7:9])),
 		Buttons: uint32(raw[9]),
 	}
 	return e, nil

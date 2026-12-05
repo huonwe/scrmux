@@ -152,8 +152,8 @@ func (da *ScrcpyDriver) SendScrollEvent(e *sdriver.ScrollEvent) {
 	binary.BigEndian.PutUint32(buf[5:9], realY)
 	binary.BigEndian.PutUint16(buf[9:11], uint16(da.mediaMeta.Width))
 	binary.BigEndian.PutUint16(buf[11:13], uint16(da.mediaMeta.Height))
-	binary.BigEndian.PutUint16(buf[13:15], e.HScroll)
-	binary.BigEndian.PutUint16(buf[15:17], e.VScroll)
+	binary.BigEndian.PutUint16(buf[13:15], uint16(e.HScroll))
+	binary.BigEndian.PutUint16(buf[15:17], uint16(e.VScroll))
 	binary.BigEndian.PutUint32(buf[17:21], e.Buttons)
 
 	_, err := da.controlConn.Write(buf)

@@ -163,21 +163,23 @@ func (m *Manager) ListDevices() []DeviceMCPView {
 
 var ErrAmbiguousSession = errors.New("multiple sessions are active; specify a session ID")
 
-// targets resolves explicit session IDs, or the only active session when none are given.
+// targets resolves explicit session IDs, or all active sessions when none are given.
 func (m *Manager) targets(sessionIDs []string) ([]*nexus.ViewSession, error) {
 	m.RLock()
 	defer m.RUnlock()
-	if len(sessionIDs) == 0 {
-		switch len(m.ownedSessions) {
-		case 0:
-			return nil, errors.New("no active session; start one first")
-		case 1:
-			for _, session := range m.ownedSessions {
-				return []*nexus.ViewSession{session}, nil
-			}
-		}
-		return nil, ErrAmbiguousSession
+
+	if len(m.ownedSessions) == 0 {
+		return nil, errors.New("no active session; start one first")
 	}
+
+	if len(sessionIDs) == 0 {
+		sessions := make([]*nexus.ViewSession, 0, len(m.ownedSessions))
+		for _, session := range m.ownedSessions {
+			sessions = append(sessions, session)
+		}
+		return sessions, nil
+	}
+
 	sessions := make([]*nexus.ViewSession, 0, len(sessionIDs))
 	for _, id := range sessionIDs {
 		session, ok := m.ownedSessions[id]
@@ -189,35 +191,8 @@ func (m *Manager) targets(sessionIDs []string) ([]*nexus.ViewSession, error) {
 	return sessions, nil
 }
 
-func (m *Manager) allSessions() ([]*nexus.ViewSession, error) {
-	m.RLock()
-	defer m.RUnlock()
-	if len(m.ownedSessions) == 0 {
-		return nil, errors.New("no active session; start one first")
-	}
-	sessions := make([]*nexus.ViewSession, 0, len(m.ownedSessions))
-	for _, session := range m.ownedSessions {
-		sessions = append(sessions, session)
-	}
-	return sessions, nil
-}
-
 func (m *Manager) forTargets(sessionIDs []string, action func(*nexus.ViewSession) error) error {
 	sessions, err := m.targets(sessionIDs)
-	if err != nil {
-		return err
-	}
-	var errs []error
-	for _, session := range sessions {
-		if err := action(session); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
-}
-
-func (m *Manager) forAll(action func(*nexus.ViewSession) error) error {
-	sessions, err := m.allSessions()
 	if err != nil {
 		return err
 	}
@@ -248,13 +223,32 @@ func (m *Manager) TouchOnce(x, y uint32, sessionIDs ...string) error {
 func (m *Manager) AbsClick(x, y, buttons uint32, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsClickOnce(x, y, buttons) })
 }
+func (m *Manager) AbsDoubleClick(x, y, buttons uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsDoubleClickOnce(x, y, buttons) })
+}
 
 func (m *Manager) Slide(x1, y1, x2, y2, durationMs uint32, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.Slide(x1, y1, x2, y2, durationMs) })
 }
 
-func (m *Manager) Press(x, y, durationMs uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.Press(x, y, durationMs) })
+func (m *Manager) FingerPressThenRelease(x, y, durationMs uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerPressThenRelease(x, y, durationMs) })
+}
+
+func (m *Manager) FingerOn(x, y uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerOn(x, y) })
+}
+
+func (m *Manager) FingerMove(x1, y1, x2, y2, durationMs uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerMove(x1, y1, x2, y2, durationMs) })
+}
+
+func (m *Manager) FingerOff(x, y uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerOff(x, y) })
+}
+
+func (m *Manager) FingerDrag(posX1, posY1, posX2, posY2, durationMs uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerDrag(posX1, posY1, posX2, posY2, durationMs) })
 }
 
 func (m *Manager) KeyOnce(androidKeyCode uint32, sessionIDs ...string) error {
@@ -269,33 +263,33 @@ func (m *Manager) TextOnce(text string, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.TextOnce(text) })
 }
 
-func (m *Manager) TouchAllOnce(x, y uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.TouchOnce(x, y) })
-}
+// func (m *Manager) TouchAllOnce(x, y uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.TouchOnce(x, y) })
+// }
 
-func (m *Manager) AbsClickAll(x, y, buttons uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsClickOnce(x, y, buttons) })
-}
+// func (m *Manager) AbsClickAll(x, y, buttons uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsClickOnce(x, y, buttons) })
+// }
 
-func (m *Manager) SlideAll(x1, y1, x2, y2, durationMs uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.Slide(x1, y1, x2, y2, durationMs) })
-}
+// func (m *Manager) SlideAll(x1, y1, x2, y2, durationMs uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.Slide(x1, y1, x2, y2, durationMs) })
+// }
 
-func (m *Manager) PressAll(x, y, durationMs uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.Press(x, y, durationMs) })
-}
+// func (m *Manager) FingerPressThenReleaseAll(x, y, durationMs uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.FingerPressThenRelease(x, y, durationMs) })
+// }
 
-func (m *Manager) KeyAllOnce(androidKeyCode uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.KeyOnce(androidKeyCode) })
-}
+// func (m *Manager) KeyAllOnce(androidKeyCode uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.KeyOnce(androidKeyCode) })
+// }
 
-func (m *Manager) KeyPressAll(androidKeyCode uint32, durationMs uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.KeyPress(androidKeyCode, durationMs) })
-}
+// func (m *Manager) KeyPressAll(androidKeyCode uint32, durationMs uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.KeyPress(androidKeyCode, durationMs) })
+// }
 
-func (m *Manager) TextAllOnce(text string) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.TextOnce(text) })
-}
+// func (m *Manager) TextAllOnce(text string) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.TextOnce(text) })
+// }
 
 func (m *Manager) AbsMove(x, y uint32, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsMove(x, y) })
@@ -305,8 +299,12 @@ func (m *Manager) AbsDrag(x1, y1, x2, y2, buttons, durationMs uint32, sessionIDs
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsDrag(x1, y1, x2, y2, buttons, durationMs) })
 }
 
-func (m *Manager) MouseWheel(dx, dy int16, sessionIDs ...string) error {
+func (m *Manager) RelativeMouseWheel(dx, dy int16, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseWheel(dx, dy) })
+}
+
+func (m *Manager) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY int16, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AndroidScroll(posX, posY, wheelDeltaX, wheelDeltaY) })
 }
 
 func (m *Manager) RelativeMove(dx, dy int16, sessionIDs ...string) error {
@@ -321,26 +319,26 @@ func (m *Manager) RelativeDrag(dx, dy int16, buttons, durationMs uint32, session
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseDrag(dx, dy, buttons, durationMs) })
 }
 
-func (m *Manager) AbsMoveAll(x, y uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsMove(x, y) })
-}
+// func (m *Manager) AbsMoveAll(x, y uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsMove(x, y) })
+// }
 
-func (m *Manager) AbsDragAll(x1, y1, x2, y2, buttons, durationMs uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsDrag(x1, y1, x2, y2, buttons, durationMs) })
-}
+// func (m *Manager) AbsDragAll(x1, y1, x2, y2, buttons, durationMs uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsDrag(x1, y1, x2, y2, buttons, durationMs) })
+// }
 
-func (m *Manager) MouseWheelAll(dx, dy int16) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseWheel(dx, dy) })
-}
+// func (m *Manager) MouseWheelAll(dx, dy int16) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseWheel(dx, dy) })
+// }
 
-func (m *Manager) RelativeMoveAll(dx, dy int16) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseMove(dx, dy) })
-}
+// func (m *Manager) RelativeMoveAll(dx, dy int16) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseMove(dx, dy) })
+// }
 
-func (m *Manager) RelativeClickAll(buttons uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseClick(buttons) })
-}
+// func (m *Manager) RelativeClickAll(buttons uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseClick(buttons) })
+// }
 
-func (m *Manager) RelativeDragAll(dx, dy int16, buttons, durationMs uint32) error {
-	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseDrag(dx, dy, buttons, durationMs) })
-}
+// func (m *Manager) RelativeDragAll(dx, dy int16, buttons, durationMs uint32) error {
+// 	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseDrag(dx, dy, buttons, durationMs) })
+// }

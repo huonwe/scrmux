@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"scrmux/sdriver"
 	"strings"
@@ -212,6 +213,10 @@ func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
 }
 
 func (d *Driver) sendScrollEvent(e *sdriver.ScrollEvent) error {
+	if e.PosX > 0 || e.PosY > 0 {
+		log.Println("NOTE: GameStream scroll event can't have a position; ignoring PosX and PosY")
+	}
+
 	if int16(e.VScroll) != 0 {
 		// log.Println("[gamestream] vertical scroll:", e.VScroll)
 		if err := d.sendVScroll(-int16(e.VScroll) * 120); err != nil {

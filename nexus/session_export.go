@@ -50,28 +50,6 @@ func (s *ViewSession) TouchOnce(posX, posY uint32) error {
 	})
 }
 
-// // TouchOnce taps a normalized screen coordinate (0-65535).
-// func (s *ViewSession) TouchOnceWaitThenCapture(posX, posY, waitMs uint32) ([]byte, error) {
-// 	if err := validateCoordinates(posX, posY); err != nil {
-// 		return nil, err
-// 	}
-// 	s.inputActionMutex.Lock()
-// 	defer s.inputActionMutex.Unlock()
-// 	if err := s.sendControl(&sdriver.TouchEvent{
-// 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Pressure: 65535,
-// 	}); err != nil {
-// 		return nil, err
-// 	}
-// 	time.Sleep(30 * time.Millisecond)
-// 	if err := s.sendControl(&sdriver.TouchEvent{
-// 		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY,
-// 	}); err != nil {
-// 		return nil, err
-// 	}
-// 	time.Sleep(time.Duration(waitMs) * time.Millisecond)
-// 	return s.Capture()
-// }
-
 // AbsClick clicks at a normalized screen coordinate (0-65535) with the given
 // sdriver.BUTTON_* mask. Touch-only drivers such as scrcpy treat it as a tap.
 func (s *ViewSession) AbsClickOnce(posX, posY, buttons uint32) error {
@@ -99,6 +77,72 @@ func (s *ViewSession) AbsClickOnce(posX, posY, buttons uint32) error {
 	return s.sendControl(&sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY, Buttons: buttons,
 	})
+}
+
+func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
+	if buttons == 0 {
+		buttons = sdriver.BUTTON_PRIMARY
+	}
+
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+
+	isPressed := false
+	defer func() {
+		// 异常退出时兜底释放按键，防止远程端鼠标卡在按下状态
+		if isPressed {
+			_ = s.sendControl(&sdriver.AbsMouseEvent{
+				Action:  sdriver.INPUT_ACTION_UP,
+				PosX:    posX,
+				PosY:    posY,
+				Buttons: buttons,
+			})
+		}
+	}()
+
+	// Games and remote UIs need the pointer to hover for a few frames before they accept a press.
+	if err := s.sendControl(&sdriver.AbsMouseEvent{
+		Action: sdriver.INPUT_ACTION_MOVE,
+		PosX:   posX,
+		PosY:   posY,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(120 * time.Millisecond)
+
+	click := func() error {
+		if err := s.sendControl(&sdriver.AbsMouseEvent{
+			Action:  sdriver.INPUT_ACTION_DOWN,
+			PosX:    posX,
+			PosY:    posY,
+			Buttons: buttons,
+		}); err != nil {
+			return err
+		}
+		isPressed = true
+
+		time.Sleep(40 * time.Millisecond)
+
+		if err := s.sendControl(&sdriver.AbsMouseEvent{
+			Action:  sdriver.INPUT_ACTION_UP,
+			PosX:    posX,
+			PosY:    posY,
+			Buttons: buttons,
+		}); err != nil {
+			return err
+		}
+		isPressed = false
+		return nil
+	}
+
+	if err := click(); err != nil {
+		return err
+	}
+	time.Sleep(70 * time.Millisecond)
+	return click()
 }
 
 // AbsMove moves the pointer to a normalized screen coordinate (0-65535) without clicking.
@@ -159,13 +203,21 @@ func dragSteps(durationMs uint32) (int, time.Duration) {
 // mouseDelta encodes a signed relative delta in the uint32 fields of sdriver.MouseEvent.
 func mouseDelta(v int32) uint32 { return uint32(v) }
 
+func (s *ViewSession) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY int16) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	return s.sendControl(&sdriver.ScrollEvent{
+		PosX: posX, PosY: posY, HScroll: wheelDeltaX, VScroll: wheelDeltaY,
+	})
+}
+
 // RelativeMouseWheel scrolls the wheel. Positive deltaY scrolls down, positive deltaX scrolls right.
 // The wheel has no dedicated action: any action other than DOWN/UP (here MOVE with zero motion) only scrolls.
 func (s *ViewSession) RelativeMouseWheel(wheelDeltaX, wheelDeltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	return s.sendControl(&sdriver.MouseEvent{
-		Action: sdriver.INPUT_ACTION_MOVE, WheelDeltaX: wheelDeltaX, WheelDeltaY: wheelDeltaY,
+		Action: sdriver.INPUT_ACTION_MOVE, WheelDeltaX: wheelDeltaX * 120, WheelDeltaY: wheelDeltaY * 120,
 	})
 }
 
@@ -277,7 +329,7 @@ func (s *ViewSession) Slide(posX1, posY1, posX2, posY2 uint32, durationMs uint32
 	})
 }
 
-func (s *ViewSession) Press(posX, posY, durationMs uint32) error {
+func (s *ViewSession) FingerPressThenRelease(posX, posY, durationMs uint32) error {
 	if err := validateCoordinates(posX, posY); err != nil {
 		return err
 	}
@@ -285,6 +337,118 @@ func (s *ViewSession) Press(posX, posY, durationMs uint32) error {
 		durationMs = 300
 	}
 	return s.Slide(posX, posY, posX, posY, durationMs)
+}
+
+func (s *ViewSession) FingerOn(posX, posY uint32) error {
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
+	// if durationMs == 0 {
+	// 	durationMs = 300
+	// }
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+
+	if err := s.sendControl(&sdriver.TouchEvent{
+		Action:   sdriver.INPUT_ACTION_DOWN,
+		PosX:     posX,
+		PosY:     posY,
+		Pressure: 65535,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(1000 * time.Millisecond)
+	return nil
+}
+
+func (s *ViewSession) FingerMove(posX1, posY1, posX2, posY2, durationMs uint32) error {
+	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
+		return err
+	}
+	if durationMs == 0 {
+		durationMs = 300
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+
+	// 按约 15ms 一帧（~66Hz）进行线性插值，避免坐标瞬移导致游戏或滚动列表无法识别拖拽
+	const frameIntervalMs = 15
+	steps := int(durationMs / frameIntervalMs)
+	if steps < 1 {
+		steps = 1
+	}
+	stepSleep := time.Duration(durationMs) * time.Millisecond / time.Duration(steps)
+
+	deltaX := float64(posX2) - float64(posX1)
+	deltaY := float64(posY2) - float64(posY1)
+
+	for i := 1; i <= steps; i++ {
+		progress := float64(i) / float64(steps)
+		curX := uint32(math.Round(float64(posX1) + deltaX*progress))
+		curY := uint32(math.Round(float64(posY1) + deltaY*progress))
+
+		if err := s.sendControl(&sdriver.TouchEvent{
+			Action:   sdriver.INPUT_ACTION_MOVE,
+			PosX:     curX,
+			PosY:     curY,
+			Pressure: 65535,
+		}); err != nil {
+			return err
+		}
+		time.Sleep(stepSleep)
+	}
+	return nil
+}
+
+func (s *ViewSession) FingerOff(posX, posY uint32) error {
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+
+	return s.sendControl(&sdriver.TouchEvent{
+		Action:   sdriver.INPUT_ACTION_UP,
+		PosX:     posX,
+		PosY:     posY,
+		Pressure: 0,
+	})
+}
+
+func (s *ViewSession) FingerDrag(posX1, posY1, posX2, posY2, durationMs uint32) error {
+	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
+		return err
+	}
+
+	isPressed := false
+	releaseX, releaseY := posX1, posY1
+
+	defer func() {
+		// 中途任意环节报错（或正常释放失败）时，自动补发抬起事件，防止远程触控卡死
+		if isPressed {
+			_ = s.FingerOff(releaseX, releaseY)
+		}
+	}()
+
+	// 1. 起点按下（显式传 50ms 稳定时间，避免触发 FingerWithoutRelease 传 0 时的 300ms 默认长按）
+	if err := s.FingerOn(posX1, posY1); err != nil {
+		return err
+	}
+	isPressed = true
+
+	// 2. 平滑滑动到终点
+	if err := s.FingerMove(posX1, posY1, posX2, posY2, durationMs); err != nil {
+		return err
+	}
+	releaseX, releaseY = posX2, posY2
+
+	// 3. 终点抬起释放
+	if err := s.FingerOff(posX2, posY2); err != nil {
+		return err
+	}
+	isPressed = false
+
+	return nil
 }
 
 func (s *ViewSession) KeyOnce(androidKeyCode uint32) error {
