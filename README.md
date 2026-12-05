@@ -18,7 +18,7 @@
 
 > **The unified, zero-client streaming hub for all your screens—built for both humans and AI agents.**
 
-Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Engineered for sub-10ms latency in a single binary, it delivers native-like control in your browser and native MCP (Model Context Protocol) endpoints for autonomous agents—complete with client-side AI super resolution, LLM translation, and passkey security.
+Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Engineered for low latency and accessibility in a single binary, it delivers native-like control in your browser and native MCP (Model Context Protocol) endpoints for autonomous agents—complete with client-side AI super resolution, LLM translation, and passkey security.
 
 > [!NOTE]
 > **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 | :--- | :--- | :--- | :--- |
 | **Android (`scrcpy`)** | Low-latency H.264 / H.265 + Audio | Multi-touch (pressure), UHID Mouse / Keyboard / Gamepad | Bidirectional File Transfer, Clipboard Sync |
 | **GameStream (`Sunshine` / `Wolf`)** | Low-latency H.264 / H.265 + Audio | Mouse, Keyboard, Touch, Gamepad | AV1 requires host and browser support |
-| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | - |
+| **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | Need to be maintained |
 | **RK3588 (`rk3588-hdmirx`)** | HDMI-in via RKMPP hardware encoding | View-only | Tested on OrangePi 5 Plus Armbian vendor kernel |
 
 In the stream view, the statistics button toggles an overlay updated approximately once per second. It shows source resolution and, when active, the super-resolution output canvas size and completed render FPS, as well as video payload bitrate and decoded FPS (neither FPS is display FPS). WebRTC also shows RTT, RTP loss and jitter when the browser provides them; WebSocket shows its decoder queue, client-side skips since the overlay was enabled, and application-level RTT over the browser-to-scrmux control connection (not to the remote device). Unavailable values appear as `—`.
