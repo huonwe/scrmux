@@ -14,7 +14,13 @@
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Termux-lightgrey" alt="Platforms">
   <img src="https://img.shields.io/badge/MCP-Streamable_HTTP-8A2BE2" alt="MCP Ready">
   <img src="https://img.shields.io/badge/AI-WebSR%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
+  <a href="https://discord.com/invite/t2XbKSKYhF">
+    <img src="https://img.shields.io/badge/Discord-Join%20Us-5865F2?style=flat&logo=discord&logoColor=white" alt="Discord" />
+  </a>
 </p>
+
+[![Discord](https://img.shields.io/badge/Discord-Join%20Us-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.com/invite/t2XbKSKYhF)
+
 
 > **The unified, zero-client streaming hub for all your screens—built for both humans and AI agents.**
 
@@ -37,7 +43,6 @@ Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf
 https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 
 <img width="4971" height="2555" alt="showcase" src="https://github.com/user-attachments/assets/26454a97-8094-45e2-b255-1d5346ad9949" />
-
 
 ## ⚡ Why scrmux?
 
