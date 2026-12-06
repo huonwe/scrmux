@@ -84,49 +84,6 @@ func (d *Driver) sendKeyEvent(e *sdriver.KeyEvent) error {
 	return d.sendVK(vk, e.Action == 0)
 }
 
-func (d *Driver) sendVK(vk uint16, down bool) error {
-	magic := magicKeyDown
-	if !down {
-		magic = magicKeyUp
-	}
-
-	d.inputMu.Lock()
-	d.updateModifierState(vk, down)
-	mods := d.modifiers
-	d.inputMu.Unlock()
-
-	// NV_KEYBOARD_PACKET: size(4 BE) + magic(4 LE) + flags(1) + keyCode(2 LE) + modifiers(1) + zero2(2) = 14 bytes
-	pkt := make([]byte, 14)
-	binary.BigEndian.PutUint32(pkt[0:4], 10)
-	binary.LittleEndian.PutUint32(pkt[4:8], magic)
-	pkt[8] = 0
-	binary.LittleEndian.PutUint16(pkt[9:11], uint16(0x8000|vk))
-	pkt[11] = mods
-	return d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelKey, true)
-}
-
-func (d *Driver) updateModifierState(vk uint16, down bool) {
-	var bit byte
-	switch vk {
-	case 0x10, 0xA0, 0xA1:
-		bit = modShift
-	case 0x11, 0xA2, 0xA3:
-		bit = modCtrl
-	case 0x12, 0xA4, 0xA5:
-		bit = modAlt
-	case 0x5B, 0x5C:
-		bit = modMeta
-	}
-	if bit == 0 {
-		return
-	}
-	if down {
-		d.modifiers |= bit
-	} else {
-		d.modifiers &^= bit
-	}
-}
-
 func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
 	dx := int16(int32(e.DX))
 	dy := int16(int32(e.DY))
@@ -463,35 +420,116 @@ func androidKeyToVK(code uint32) uint16 {
 	}
 }
 
+const (
+	defaultKeyHoldDelay = 8 * time.Millisecond
+	defaultKeyInterval  = 12 * time.Millisecond
+)
+
+// 覆盖左右修饰键及通用修饰键（L/R Shift, Ctrl, Alt, Win + 通用 VK_SHIFT/CONTROL/MENU）
+var modifierVKs = []uint16{
+	0xA0, 0xA1, // VK_LSHIFT, VK_RSHIFT
+	0xA2, 0xA3, // VK_LCONTROL, VK_RCONTROL
+	0xA4, 0xA5, // VK_LMENU, VK_RMENU
+	0x5B, 0x5C, // VK_LWIN, VK_RWIN
+	0x10, 0x11, 0x12, // VK_SHIFT, VK_CONTROL, VK_MENU
+}
+
+type keyAction struct {
+	vk    uint16
+	shift bool
+}
+
 // sendTextEvent types text as US-layout key presses, since GameStream has no text channel.
-func (d *Driver) sendTextEvent(text string) error {
+//
+// 注意：
+// 1. 映射表基于标准美式键盘布局（US QWERTY），宿主切换为其他键盘布局或开启 IME 中文/日文输入法时符号映射会偏移。
+// 2. GameStream 协议无法查询宿主当前 Caps Lock 状态，调用前需确保宿主 Caps Lock 处于关闭状态。
+func (d *Driver) sendTextEvent(text string) (err error) {
+	// 1. 统一换行符（处理 Windows / 剪贴板常见的 \r\n 与孤立 \r）
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+
+	// 2. 单次遍历完成校验与虚拟键映射
+	actions := make([]keyAction, 0, len(text))
 	for _, r := range text {
-		if _, _, ok := runeToVK(r); !ok {
+		vk, shift, ok := runeToVK(r)
+		if !ok {
 			return fmt.Errorf("character %q cannot be typed on a GameStream device (only printable ASCII, newline and tab are supported)", r)
 		}
+		actions = append(actions, keyAction{vk: vk, shift: shift})
 	}
-	for _, r := range text {
-		vk, shift, _ := runeToVK(r)
-		if shift {
-			if err := d.sendVK(0xA0, true); err != nil {
-				return err
-			}
+	if len(actions) == 0 {
+		return nil
+	}
+
+	holdDelay := d.keyHoldDelay
+	if holdDelay <= 0 {
+		holdDelay = defaultKeyHoldDelay
+	}
+	interDelay := d.keyInterval
+	if interDelay <= 0 {
+		interDelay = defaultKeyInterval
+	}
+
+	// 3. 整段文本发送期间持有 inputMu，防止并发按键交叉污染修饰键状态或打乱字符顺序
+	d.inputMu.Lock()
+	defer d.inputMu.Unlock()
+
+	// 4. 进场清场 + 退出兜底清场，消除残留的 Shift/Ctrl/Alt/Win 状态
+	if err := d.releaseAllModifiersLocked(); err != nil {
+		return err
+	}
+	defer func() {
+		if relErr := d.releaseAllModifiersLocked(); relErr != nil {
+			err = errors.Join(err, relErr)
 		}
-		err := d.sendVK(vk, true)
-		if err == nil {
-			err = d.sendVK(vk, false)
-		}
-		if shift {
-			if upErr := d.sendVK(0xA0, false); err == nil {
-				err = upErr
-			}
-		}
-		if err != nil {
+	}()
+
+	for i, act := range actions {
+		if err := d.sendKeyStrokeLocked(act.vk, act.shift, holdDelay); err != nil {
 			return err
 		}
-		time.Sleep(5 * time.Millisecond)
+		if i < len(actions)-1 {
+			time.Sleep(interDelay)
+		}
 	}
 	return nil
+}
+
+// sendKeyStrokeLocked 发送单次完整按键（含按压保持时长与必定执行的 Shift 抬起清理）。
+func (d *Driver) sendKeyStrokeLocked(vk uint16, shift bool, holdDelay time.Duration) error {
+	if shift {
+		if err := d.sendVKLocked(0xA0, true); err != nil {
+			return err
+		}
+	}
+
+	err := d.sendVKLocked(vk, true)
+	if err == nil {
+		time.Sleep(holdDelay)
+		err = d.sendVKLocked(vk, false)
+	}
+
+	// 无论主键 down/up 是否出错，只要按下了 Shift 就必须尝试释放并合并错误
+	if shift {
+		if upErr := d.sendVKLocked(0xA0, false); upErr != nil {
+			err = errors.Join(err, upErr)
+		}
+	}
+
+	return err
+}
+
+// releaseAllModifiersLocked 强制释放所有修饰键并归零本地修饰键状态。
+func (d *Driver) releaseAllModifiersLocked() error {
+	var errs []error
+	for _, vk := range modifierVKs {
+		if err := d.sendVKLocked(vk, false); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	d.modifiers = 0
+	return errors.Join(errs...)
 }
 
 func runeToVK(r rune) (vk uint16, shift bool, ok bool) {
@@ -509,10 +547,12 @@ func runeToVK(r rune) (vk uint16, shift bool, ok bool) {
 	case r == '\t':
 		return 0x09, false, true
 	}
+
 	const shifted = ")!@#$%^&*("
 	if i := strings.IndexRune(shifted, r); i >= 0 {
 		return uint16('0' + i), true, true
 	}
+
 	type key struct {
 		vk    uint16
 		plain rune
@@ -530,4 +570,55 @@ func runeToVK(r rune) (vk uint16, shift bool, ok bool) {
 		}
 	}
 	return 0, false, false
+}
+
+func (d *Driver) sendVK(vk uint16, down bool) error {
+	d.inputMu.Lock()
+	defer d.inputMu.Unlock()
+	return d.sendVKLocked(vk, down)
+}
+
+func (d *Driver) sendVKLocked(vk uint16, down bool) error {
+	if vk > 0x7FFF {
+		return fmt.Errorf("invalid virtual key code 0x%X: exceeds 15-bit range", vk)
+	}
+
+	magic := magicKeyDown
+	if !down {
+		magic = magicKeyUp
+	}
+
+	// 请确保 updateModifierState 同时识别 0xA0/0xA1（以及 0x10），使 pkt[11] 与显式按键事件保持同步
+	d.updateModifierState(vk, down)
+	mods := d.modifiers
+
+	// NV_KEYBOARD_PACKET: size(4 BE) + magic(4 LE) + flags(1) + keyCode(2 LE) + modifiers(1) + zero2(2) = 14 bytes
+	pkt := make([]byte, 14)
+	binary.BigEndian.PutUint32(pkt[0:4], 10)
+	binary.LittleEndian.PutUint32(pkt[4:8], magic)
+	pkt[8] = 0
+	binary.LittleEndian.PutUint16(pkt[9:11], 0x8000|vk)
+	pkt[11] = mods
+	return d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelKey, true)
+}
+
+func (d *Driver) updateModifierState(vk uint16, down bool) {
+	var mask uint8
+	switch vk {
+	case 0x10, 0xA0, 0xA1: // Shift
+		mask = 0x01
+	case 0x11, 0xA2, 0xA3: // Ctrl
+		mask = 0x02
+	case 0x12, 0xA4, 0xA5: // Alt
+		mask = 0x04
+	case 0x5B, 0x5C: // Win / Meta
+		mask = 0x08
+	default:
+		return
+	}
+	if down {
+		d.modifiers |= mask
+	} else {
+		d.modifiers &^= mask
+	}
 }

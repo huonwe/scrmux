@@ -42,6 +42,9 @@ type Driver struct {
 	inputMu    sync.Mutex
 	modifiers  byte
 	padArrived [4]bool
+
+	keyHoldDelay time.Duration // 单次按键按下到抬起的保持时间，默认 8ms
+	keyInterval  time.Duration // 相邻字符之间的间隔时间，默认 12ms
 }
 
 // New initializes a GameStream / Sunshine streaming session (HTTP launch + RTSP handshake).
