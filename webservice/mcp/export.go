@@ -61,17 +61,21 @@ func (m *Manager) StartSession(remoteUUID string) error {
 		delete(m.ownedSessions, sessionID)
 	}
 
-	session, err := m.nexus.NewViewSession("mcp", 0b111, "h265", false)
+	session, err := m.nexus.NewViewSession("mcp", 0b111, "h264", false)
 	if err != nil {
 		return err
 	}
 	session.SetMCP()
-	session.ConnectionConfig.VideoCodec = "h265"
+	session.ConnectionConfig.VideoCodec = "h264"
 	session.ConnectToNexusMCP(m.nexus)
 	// var remoteConfig map[string]string
 	remoteConfig := make(map[string]string)
-	remoteConfig["video_codec"] = "h265"
+	remoteConfig["video_codec"] = "h264"
 	remoteConfig["intra_refresh"] = "false"
+	remoteConfig["video_bit_rate"] = "8M"
+	remoteConfig["resolution"] = "1920x1080"
+	remoteConfig["max_size"] = "1920"
+	remoteConfig["MCP"] = "Connected"
 
 	_, err = m.nexus.ConnectToRemote(remoteUUID, remoteConfig)
 	if err != nil {

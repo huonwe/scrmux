@@ -229,7 +229,7 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 		// video_codec_options = strings.TrimPrefix(video_codec_options, ",")
 		log.Printf("Enabling intra refresh for the video stream: %s", video_codec_options)
 	} else {
-		video_codec_options += ",i-frame-interval=10"
+		video_codec_options += ",i-frame-interval=4"
 	}
 
 	options := map[string]string{
