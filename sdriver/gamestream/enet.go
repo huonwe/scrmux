@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"log"
 	"net"
 	"sync"
 	"time"
@@ -177,7 +176,7 @@ func (c *enetClient) sendReliable(channelID uint8, payload []byte) error {
 		packet:    pkt,
 		sentAt:    time.Now(),
 	}
-	log.Printf("[enet] write len=%d hex=%x", len(pkt), pkt[:min(len(pkt), 36)])
+	// log.Printf("[enet] write len=%d hex=%x", len(pkt), pkt[:min(len(pkt), 36)])
 	_, err := c.conn.Write(pkt)
 	c.mu.Unlock()
 	return err
@@ -203,7 +202,7 @@ func (c *enetClient) sendUnsequenced(channelID uint8, payload []byte) error {
 	binary.BigEndian.PutUint16(cmd[4:6], grp)
 	binary.BigEndian.PutUint16(cmd[6:8], uint16(len(payload)))
 	copy(cmd[8:], payload)
-	log.Printf("[enet] write len=%d hex=%x", len(pkt), pkt[:min(len(pkt), 36)])
+	// log.Printf("[enet] write len=%d hex=%x", len(pkt), pkt[:min(len(pkt), 36)])
 	_, err := c.conn.Write(pkt)
 	return err
 }

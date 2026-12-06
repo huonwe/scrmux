@@ -5,7 +5,6 @@ import (
 	"crypto/cipher"
 	"encoding/binary"
 	"errors"
-	"log"
 	"net"
 	"sync"
 	"time"
@@ -55,7 +54,7 @@ func startControlStream(ip string, port int, connectData uint32, rikey [16]byte,
 			enet.close()
 			return nil, err
 		}
-		if controlV2 {
+		if encrypted && controlV2 {
 			aead, err = cipher.NewGCM(blk)
 		} else {
 			aead, err = cipher.NewGCMWithNonceSize(blk, 16)
@@ -76,7 +75,7 @@ func startControlStream(ip string, port int, connectData uint32, rikey [16]byte,
 
 	// Send Start A & Start B
 	startAType := uint16(ctrlTypeStartA)
-	if encrypted {
+	if encrypted && !controlV2 {
 		startAType = ctrlTypeRequestIDR // Gen7Enc IDX_START_A == 0x0302
 	}
 	if err := cs.send(startAType, []byte{0, 0}, ctrlChannelGeneric, true); err != nil {
@@ -103,7 +102,7 @@ func (cs *controlStream) send(ptype uint16, payload []byte, channelID uint8, rel
 		seq := cs.seq
 		cs.seq++
 		cs.mu.Unlock()
-		log.Printf("[gamestream] ctrl send ptype=0x%04x seq=%d ch=%d", ptype, seq, channelID)
+		// log.Printf("[gamestream] ctrl send ptype=0x%04x seq=%d ch=%d", ptype, seq, channelID)
 		wire = encryptControlPacket(cs.aead, seq, ptype, payload, cs.controlV2)
 	} else {
 		wire = make([]byte, 4+len(payload))

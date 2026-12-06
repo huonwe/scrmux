@@ -165,6 +165,9 @@ func performRTSPHandshake(hs *httpSession, cfg *streamConfig) (*rtspResult, erro
 
 	encSupported := parseSDPAttrUint(descResp.body, "x-ss-general.encryptionSupported")
 	encRequested := parseSDPAttrUint(descResp.body, "x-ss-general.encryptionRequested")
+	if encSupported != 0 {
+		hs.isSunshine = true
+	}
 	if encSupported&ssEncControlV2 != 0 {
 		res.encryptionEnabled |= ssEncControlV2
 	}
@@ -514,7 +517,7 @@ func buildAnnounceSDP(hs *httpSession, cfg *streamConfig, res *rtspResult) strin
 		fmt.Fprintf(&sb, "a=%s:%s \r\n", k, v)
 	}
 
-	if hs.isSunshine {
+	if hs.isSunshine || res.encryptionEnabled != 0 {
 		attr("x-ml-general.featureFlags", "3")
 		attr("x-ss-general.encryptionEnabled", strconv.FormatUint(uint64(res.encryptionEnabled), 10))
 		attr("x-ss-video[0].chromaSamplingType", "0")
