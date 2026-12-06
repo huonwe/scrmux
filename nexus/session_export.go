@@ -52,7 +52,7 @@ func (s *ViewSession) TouchOnce(posX, posY uint32) error {
 
 // AbsClick clicks at a normalized screen coordinate (0-65535) with the given
 // sdriver.BUTTON_* mask. Touch-only drivers such as scrcpy treat it as a tap.
-func (s *ViewSession) AbsClickOnce(posX, posY, buttons uint32) error {
+func (s *ViewSession) AbsClick(posX, posY, buttons uint32) error {
 	if err := validateCoordinates(posX, posY); err != nil {
 		return err
 	}
@@ -155,53 +155,82 @@ func (s *ViewSession) AbsMove(posX, posY uint32) error {
 	return s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: posX, PosY: posY})
 }
 
-// AbsDrag presses a button at the start point, moves to the end point and releases it.
-func (s *ViewSession) AbsDrag(posX1, posY1, posX2, posY2, buttons, durationMs uint32) error {
-	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
+// RelativeMouseDrag holds a button while moving the pointer by a total signed delta
+func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int16, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
+	if s.deviceCaps.IsAndroid {
+		return fmt.Errorf("relative mouse drag is not supported on Android")
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	if err := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_DOWN, Buttons: sdriver.BUTTON_PRIMARY}); err != nil {
 		return err
 	}
-	if buttons == 0 {
-		buttons = sdriver.BUTTON_PRIMARY
+	time.Sleep(time.Duration(hold_ms) * time.Millisecond)
+	// steps, stepDuration := dragSteps(1000)
+	// Each MOVE carries the increment since the previous step, not the running total.
+	var sentX, sentY int32
+	for i := 1; i <= int(steps); i++ {
+		time.Sleep(time.Duration(10) * time.Millisecond)
+		progress := float64(i) / float64(steps)
+		targetX := int32(math.Round(float64(deltaX) * progress))
+		targetY := int32(math.Round(float64(deltaY) * progress))
+		stepX, stepY := targetX-sentX, targetY-sentY
+		sentX, sentY = targetX, targetY
+		if stepX == 0 && stepY == 0 {
+			continue
+		}
+		if err := s.sendControl(&sdriver.MouseEvent{
+			Action: sdriver.INPUT_ACTION_MOVE, DX: uint32(stepX), DY: uint32(stepY),
+		}); err != nil {
+			releaseErr := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY})
+			return errors.Join(err, releaseErr)
+		}
 	}
-	if durationMs == 0 {
-		durationMs = 500
+	time.Sleep(time.Duration(settle_ms) * time.Millisecond)
+	if !release {
+		return nil
+	}
+	return s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY})
+}
+
+// AbsDrag presses a button at the start point, moves to the end point and releases it.
+func (s *ViewSession) absDrag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
+	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
+		return err
 	}
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: posX1, PosY: posY1}); err != nil {
 		return err
 	}
-	time.Sleep(50 * time.Millisecond)
-	if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_DOWN, PosX: posX1, PosY: posY1, Buttons: buttons}); err != nil {
+	time.Sleep(100 * time.Millisecond)
+	if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_DOWN, PosX: posX1, PosY: posY1, Buttons: sdriver.BUTTON_PRIMARY}); err != nil {
 		return err
 	}
-	steps, stepDuration := dragSteps(durationMs)
+	time.Sleep(time.Duration(hold_ms) * time.Millisecond)
 	currX, currY := posX1, posY1
-	for i := 1; i <= steps; i++ {
-		time.Sleep(stepDuration)
+	for i := 1; i <= int(steps); i++ {
+		time.Sleep(10 * time.Millisecond)
 		progress := float64(i) / float64(steps)
 		currX = uint32(math.Round(float64(posX1) + (float64(posX2)-float64(posX1))*progress))
 		currY = uint32(math.Round(float64(posY1) + (float64(posY2)-float64(posY1))*progress))
-		if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: currX, PosY: currY, Buttons: buttons}); err != nil {
-			releaseErr := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_UP, PosX: currX, PosY: currY, Buttons: buttons})
+		if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: currX, PosY: currY, Buttons: sdriver.BUTTON_PRIMARY}); err != nil {
+			releaseErr := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_UP, PosX: currX, PosY: currY, Buttons: sdriver.BUTTON_PRIMARY})
 			return errors.Join(err, releaseErr)
 		}
 	}
-	time.Sleep(50 * time.Millisecond)
-	return s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_UP, PosX: posX2, PosY: posY2, Buttons: buttons})
-}
-
-func dragSteps(durationMs uint32) (int, time.Duration) {
-	duration := time.Duration(durationMs) * time.Millisecond
-	steps := int(duration / (16 * time.Millisecond))
-	if steps < 2 {
-		steps = 2
+	time.Sleep(time.Duration(settle_ms) * time.Millisecond)
+	if !release {
+		return nil
 	}
-	return steps, duration / time.Duration(steps)
+	return s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_UP, PosX: posX2, PosY: posY2, Buttons: sdriver.BUTTON_PRIMARY})
 }
 
-// mouseDelta encodes a signed relative delta in the uint32 fields of sdriver.MouseEvent.
-func mouseDelta(v int32) uint32 { return uint32(v) }
+func (s *ViewSession) MouseRelease() error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	return s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY})
+}
 
 func (s *ViewSession) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY int16) error {
 	s.inputActionMutex.Lock()
@@ -243,45 +272,8 @@ func (s *ViewSession) RelativeMouseMove(deltaX, deltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	return s.sendControl(&sdriver.MouseEvent{
-		Action: sdriver.INPUT_ACTION_MOVE, DX: mouseDelta(int32(deltaX)), DY: mouseDelta(int32(deltaY)),
+		Action: sdriver.INPUT_ACTION_MOVE, DX: uint32(deltaX), DY: uint32(deltaY),
 	})
-}
-
-// RelativeMouseDrag holds a button while moving the pointer by a total signed delta, spread over durationMs.
-func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int16, buttons, durationMs uint32) error {
-	if buttons == 0 {
-		buttons = sdriver.BUTTON_PRIMARY
-	}
-	if durationMs == 0 {
-		durationMs = 500
-	}
-	s.inputActionMutex.Lock()
-	defer s.inputActionMutex.Unlock()
-	if err := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_DOWN, Buttons: buttons}); err != nil {
-		return err
-	}
-	steps, stepDuration := dragSteps(durationMs)
-	// Each MOVE carries the increment since the previous step, not the running total.
-	var sentX, sentY int32
-	for i := 1; i <= steps; i++ {
-		time.Sleep(stepDuration)
-		progress := float64(i) / float64(steps)
-		targetX := int32(math.Round(float64(deltaX) * progress))
-		targetY := int32(math.Round(float64(deltaY) * progress))
-		stepX, stepY := targetX-sentX, targetY-sentY
-		sentX, sentY = targetX, targetY
-		if stepX == 0 && stepY == 0 {
-			continue
-		}
-		if err := s.sendControl(&sdriver.MouseEvent{
-			Action: sdriver.INPUT_ACTION_MOVE, DX: mouseDelta(stepX), DY: mouseDelta(stepY),
-		}); err != nil {
-			releaseErr := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: buttons})
-			return errors.Join(err, releaseErr)
-		}
-	}
-	time.Sleep(50 * time.Millisecond)
-	return s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: buttons})
 }
 
 // SlideOnce swipes between normalized screen coordinates (0-65535).
@@ -415,7 +407,7 @@ func (s *ViewSession) FingerOff(posX, posY uint32) error {
 	})
 }
 
-func (s *ViewSession) FingerDrag(posX1, posY1, posX2, posY2, durationMs uint32) error {
+func (s *ViewSession) fingerDrag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
 	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
 		return err
 	}
@@ -435,55 +427,101 @@ func (s *ViewSession) FingerDrag(posX1, posY1, posX2, posY2, durationMs uint32) 
 		return err
 	}
 	isPressed = true
+	time.Sleep(time.Duration(hold_ms) * time.Millisecond)
 
 	// 2. 平滑滑动到终点
-	if err := s.FingerMove(posX1, posY1, posX2, posY2, durationMs); err != nil {
+	if err := s.FingerMove(posX1, posY1, posX2, posY2, uint32(steps)*10); err != nil {
 		return err
 	}
 	releaseX, releaseY = posX2, posY2
-
+	time.Sleep(time.Duration(settle_ms) * time.Millisecond)
 	// 3. 终点抬起释放
-	if err := s.FingerOff(posX2, posY2); err != nil {
-		return err
+	if release {
+		if err := s.FingerOff(posX2, posY2); err != nil {
+			return err
+		}
+		isPressed = false
 	}
-	isPressed = false
 
 	return nil
 }
 
-func (s *ViewSession) KeyOnce(androidKeyCode uint32) error {
+func (s *ViewSession) Drag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
+	if s.deviceCaps.IsAndroid {
+		return s.fingerDrag(posX1, posY1, posX2, posY2, hold_ms, steps, settle_ms, release)
+	}
+	return s.absDrag(posX1, posY1, posX2, posY2, hold_ms, steps, settle_ms, release)
+}
+
+func (s *ViewSession) DragRelease(posX, posY uint32) error {
+	if s.deviceCaps.IsAndroid {
+		return s.FingerOff(posX, posY)
+	}
+	return s.MouseRelease()
+}
+
+func (s *ViewSession) Key(W3CKeyboardEventKey string, release bool) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
+	androidKeyCode := codeToKeyCode[W3CKeyboardEventKey]
 	if err := s.sendControl(&sdriver.KeyEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, KeyCode: androidKeyCode,
 	}); err != nil {
 		return err
 	}
-	time.Sleep(30 * time.Millisecond)
-	return s.sendControl(&sdriver.KeyEvent{
-		Action: sdriver.INPUT_ACTION_UP, KeyCode: androidKeyCode,
-	})
+	if release {
+		time.Sleep(30 * time.Millisecond)
+		return s.sendControl(&sdriver.KeyEvent{
+			Action: sdriver.INPUT_ACTION_UP, KeyCode: androidKeyCode,
+		})
+	}
+	return nil
 }
 
-func (s *ViewSession) KeyPress(androidKeyCode uint32, durationMs uint32) error {
-	if durationMs == 0 {
-		durationMs = 300
-	}
+func (s *ViewSession) KeyAndroidKeyCode(AndroidKeyCode uint32, release bool) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	if err := s.sendControl(&sdriver.KeyEvent{
-		Action: sdriver.INPUT_ACTION_DOWN, KeyCode: androidKeyCode,
+		Action: sdriver.INPUT_ACTION_DOWN, KeyCode: AndroidKeyCode,
 	}); err != nil {
 		return err
 	}
-	time.Sleep(time.Duration(durationMs) * time.Millisecond)
+	if release {
+		time.Sleep(30 * time.Millisecond)
+		return s.sendControl(&sdriver.KeyEvent{
+			Action: sdriver.INPUT_ACTION_UP, KeyCode: AndroidKeyCode,
+		})
+	}
+	return nil
+}
+
+func (s *ViewSession) KeyRelease(W3CKeyboardEventKey string) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	androidKeyCode := codeToKeyCode[W3CKeyboardEventKey]
+
 	return s.sendControl(&sdriver.KeyEvent{
 		Action: sdriver.INPUT_ACTION_UP, KeyCode: androidKeyCode,
 	})
 }
 
-func (s *ViewSession) TextOnce(text string) error {
+func (s *ViewSession) KeyAndroidKeyCodeRelease(AndroidKeyCode uint32) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	return s.sendControl(&sdriver.KeyEvent{
+		Action: sdriver.INPUT_ACTION_UP, KeyCode: AndroidKeyCode,
+	})
+}
+
+func (s *ViewSession) Text(text string) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	return s.sendControl(&sdriver.TextEvent{Text: text})
+}
+
+func (s *ViewSession) SetClipboard(text string, paste bool) error {
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	content := []byte(text)
+	return s.sendControl(&sdriver.SetClipboardEvent{Sequence: 0, Paste: paste, Content: content})
 }

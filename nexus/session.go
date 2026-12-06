@@ -21,6 +21,7 @@ type ViewSession struct {
 	Permission       Permission
 	ConnectionConfig ConnectionConfig
 	isMCP            bool
+	deviceCaps       sdriver.DriverCaps
 
 	useLocalTimestamp bool
 	videoTSMapper     *videoTimestampMapper
@@ -56,8 +57,8 @@ type ViewSession struct {
 	ShouldClose bool
 	ShouldStart bool
 
-	captureRequest chan chan captureResult
-	idr            []byte
+	mcpStateOnce sync.Once
+	mcpState     *mcpCaptureState
 
 	done      chan struct{}
 	closeOnce sync.Once

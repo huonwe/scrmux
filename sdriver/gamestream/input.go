@@ -368,6 +368,9 @@ func androidKeyToVK(code uint32) uint16 {
 	if code >= 131 && code <= 142 {
 		return uint16(0x70 + (code - 131))
 	}
+	if code >= 144 && code <= 153 {
+		return uint16(0x60 + (code - 144)) // NUMPAD0..NUMPAD9
+	}
 	switch code {
 	case 66:
 		return 0x0D // Enter
@@ -387,6 +390,20 @@ func androidKeyToVK(code uint32) uint16 {
 		return 0x24 // Home
 	case 123:
 		return 0x23 // End
+	case 143:
+		return 0x90 // NUM_LOCK
+	case 154:
+		return 0x6F // NUMPAD_DIVIDE
+	case 155:
+		return 0x6A // NUMPAD_MULTIPLY
+	case 156:
+		return 0x6D // NUMPAD_SUBTRACT
+	case 157:
+		return 0x6B // NUMPAD_ADD
+	case 158:
+		return 0x6E // NUMPAD_DECIMAL
+	case 160:
+		return 0x0D // NUMPAD_ENTER
 	case 92:
 		return 0x21 // PageUp
 	case 93:
@@ -399,6 +416,8 @@ func androidKeyToVK(code uint32) uint16 {
 		return 0x25 // Left
 	case 22:
 		return 0x27 // Right
+	case 23:
+		return 0x0D // DPAD_CENTER -> Enter
 	case 59:
 		return 0xA0 // LShift
 	case 60:

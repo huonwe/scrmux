@@ -225,7 +225,7 @@ func (m *Manager) TouchOnce(x, y uint32, sessionIDs ...string) error {
 }
 
 func (m *Manager) AbsClick(x, y, buttons uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsClickOnce(x, y, buttons) })
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsClick(x, y, buttons) })
 }
 func (m *Manager) AbsDoubleClick(x, y, buttons uint32, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsDoubleClickOnce(x, y, buttons) })
@@ -251,98 +251,65 @@ func (m *Manager) FingerOff(x, y uint32, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerOff(x, y) })
 }
 
-func (m *Manager) FingerDrag(posX1, posY1, posX2, posY2, durationMs uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerDrag(posX1, posY1, posX2, posY2, durationMs) })
+func (m *Manager) Drag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error {
+		return s.Drag(posX1, posY1, posX2, posY2, hold_ms, steps, settle_ms, release)
+	})
 }
 
-func (m *Manager) KeyOnce(androidKeyCode uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyOnce(androidKeyCode) })
+func (m *Manager) DragRelease(x, y uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.DragRelease(x, y) })
 }
 
-func (m *Manager) KeyPress(androidKeyCode uint32, durationMs uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyPress(androidKeyCode, durationMs) })
+func (m *Manager) Key(W3CKeyboardEventCode string, release bool, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.Key(W3CKeyboardEventCode, release) })
+}
+func (m *Manager) KeyRelease(W3CKeyboardEventCode string, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyRelease(W3CKeyboardEventCode) })
 }
 
-func (m *Manager) TextOnce(text string, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.TextOnce(text) })
+func (m *Manager) KeyAndroidKeyCode(AndroidKeyCode uint32, release bool, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyAndroidKeyCode(AndroidKeyCode, release) })
 }
 
-// func (m *Manager) TouchAllOnce(x, y uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.TouchOnce(x, y) })
-// }
+func (m *Manager) KeyAndroidKeyCodeRelease(AndroidKeyCode uint32, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyAndroidKeyCodeRelease(AndroidKeyCode) })
+}
 
-// func (m *Manager) AbsClickAll(x, y, buttons uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsClickOnce(x, y, buttons) })
-// }
-
-// func (m *Manager) SlideAll(x1, y1, x2, y2, durationMs uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.Slide(x1, y1, x2, y2, durationMs) })
-// }
-
-// func (m *Manager) FingerPressThenReleaseAll(x, y, durationMs uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.FingerPressThenRelease(x, y, durationMs) })
-// }
-
-// func (m *Manager) KeyAllOnce(androidKeyCode uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.KeyOnce(androidKeyCode) })
-// }
-
-// func (m *Manager) KeyPressAll(androidKeyCode uint32, durationMs uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.KeyPress(androidKeyCode, durationMs) })
-// }
-
-// func (m *Manager) TextAllOnce(text string) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.TextOnce(text) })
-// }
+func (m *Manager) Text(text string, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.Text(text) })
+}
 
 func (m *Manager) AbsMove(x, y uint32, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsMove(x, y) })
-}
-
-func (m *Manager) AbsDrag(x1, y1, x2, y2, buttons, durationMs uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AbsDrag(x1, y1, x2, y2, buttons, durationMs) })
 }
 
 func (m *Manager) RelativeMouseWheel(dx, dy int16, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseWheel(dx, dy) })
 }
 
-func (m *Manager) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY int16, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AndroidScroll(posX, posY, wheelDeltaX, wheelDeltaY) })
-}
+// func (m *Manager) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY int16, sessionIDs ...string) error {
+// 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.AndroidScroll(posX, posY, wheelDeltaX, wheelDeltaY) })
+// }
 
-func (m *Manager) RelativeMove(dx, dy int16, sessionIDs ...string) error {
+func (m *Manager) RelativeMouseMove(dx, dy int16, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseMove(dx, dy) })
 }
 
-func (m *Manager) RelativeClick(buttons uint32, sessionIDs ...string) error {
+func (m *Manager) RelativeMouseClick(buttons uint32, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseClick(buttons) })
 }
 
-func (m *Manager) RelativeDrag(dx, dy int16, buttons, durationMs uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseDrag(dx, dy, buttons, durationMs) })
+func (m *Manager) RelativeMouseDrag(dx, dy int16, hold_ms, steps, settle_ms uint32, release bool, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error {
+		return s.RelativeMouseDrag(dx, dy, hold_ms, steps, settle_ms, release)
+	})
 }
 
-// func (m *Manager) AbsMoveAll(x, y uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsMove(x, y) })
-// }
+func (m *Manager) MouseRelease(sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.MouseRelease() })
+}
 
-// func (m *Manager) AbsDragAll(x1, y1, x2, y2, buttons, durationMs uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.AbsDrag(x1, y1, x2, y2, buttons, durationMs) })
-// }
-
-// func (m *Manager) MouseWheelAll(dx, dy int16) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseWheel(dx, dy) })
-// }
-
-// func (m *Manager) RelativeMoveAll(dx, dy int16) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseMove(dx, dy) })
-// }
-
-// func (m *Manager) RelativeClickAll(buttons uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseClick(buttons) })
-// }
-
-// func (m *Manager) RelativeDragAll(dx, dy int16, buttons, durationMs uint32) error {
-// 	return m.forAll(func(s *nexus.ViewSession) error { return s.RelativeMouseDrag(dx, dy, buttons, durationMs) })
-// }
+func (m *Manager) SetClipboard(text string, paste bool, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.SetClipboard(text, paste) })
+}

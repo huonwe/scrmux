@@ -125,6 +125,7 @@ func (n *Nexus) BindViewSessionToRemote(sessionID, remoteUUID string) error {
 	n.sessionToRemote[sessionID] = remoteUUID
 	driver := b.sdriver
 	v.inputEventHandler = driver.SendEvent
+	v.deviceCaps = driver.Capabilities()
 	n.Unlock()
 
 	// 锁外请求关键帧：新观众中途加入时立刻能看到画面，无需等待下一个 GOP
@@ -193,19 +194,19 @@ func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, vide
 	}
 	sessionID := uuid.New().String()
 	viewSession := &ViewSession{
-		SessionID:      sessionID,
-		UserID:         userID,
-		Permission:     defaultPermission,
-		isMCP:          false,
-		videoTSMapper:  newVideoTimestampMapper(90000, dontTrustRemoteTimestamp),
-		audioTSMapper:  newAudioTimestampMapper(),
-		cacheVideoCh:   make(chan sdriver.AVBox, 2),
-		cacheAudioCh:   make(chan sdriver.AVBox, 2),
-		cacheMsgCh:     make(chan sdriver.Event, 10),
-		done:           make(chan struct{}),
-		captureRequest: make(chan chan captureResult),
-		ShouldStart:    false,
-		ShouldClose:    false,
+		SessionID:     sessionID,
+		UserID:        userID,
+		Permission:    defaultPermission,
+		isMCP:         false,
+		videoTSMapper: newVideoTimestampMapper(90000, dontTrustRemoteTimestamp),
+		audioTSMapper: newAudioTimestampMapper(),
+		cacheVideoCh:  make(chan sdriver.AVBox, 2),
+		cacheAudioCh:  make(chan sdriver.AVBox, 2),
+		cacheMsgCh:    make(chan sdriver.Event, 10),
+		done:          make(chan struct{}),
+		// captureRequest: make(chan chan captureResult),
+		ShouldStart: false,
+		ShouldClose: false,
 
 		audioPacketizer: rtp.NewPacketizer(n.mtu, 0, 0, &codecs.OpusPayloader{}, rtp.NewRandomSequencer(), 48000),
 		videoPacketizer: packetizer,

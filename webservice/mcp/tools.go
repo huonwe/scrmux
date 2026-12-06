@@ -22,162 +22,144 @@ const (
 	singleSessionDesc = `Requires a single target session: omit 'session_ids' when only one session is active, or pass a single-element array ["<session_id>"] when multiple sessions exist.`
 )
 
-type SessionArgs struct {
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session ID from 'list_sessions' (single ID only for screenshot). Omit when only one session is active."`
+type Sessions struct {
+	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions or only one session exists."`
 }
-type IdleArgs struct {
-	DurationMs uint32 `json:"duration_ms" jsonschema:"Duration to wait in milliseconds. Use this when waiting for countdowns, ads, or long loading screens before taking a screenshot. For longer waits, call 'idle' multiple times."`
+type Wait struct {
+	WaitMs uint32 `json:"wait_ms" jsonschema:"Idle or wait duration in milliseconds. Use this when waiting for countdowns, ads, or long loading screens before taking a screenshot. For longer waits, call 'wait' multiple times."`
 }
-type TouchArgs struct {
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate from 0 (left edge) to 1000 (right edge), targeting the center of the UI element"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate from 0 (top edge) to 1000 (bottom edge), targeting the center of the UI element"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+type Duration struct {
+	DurationMs uint32 `json:"duration_ms" jsonschema:"Duration in milliseconds. Use this when specifying how long an action should take."`
+}
+
+type Point struct {
+	X uint32 `json:"x" jsonschema:"Normalized X coordinate from 0 (left edge) to 1000 (right edge)"`
+	Y uint32 `json:"y" jsonschema:"Normalized Y coordinate from 0 (top edge) to 1000 (bottom edge)"`
+}
+
+type Line struct {
+	X1 uint32 `json:"x1" jsonschema:"Start X coordinate (0-1000)"`
+	Y1 uint32 `json:"y1" jsonschema:"Start Y coordinate (0-1000)"`
+	X2 uint32 `json:"x2" jsonschema:"End X coordinate (0-1000)"`
+	Y2 uint32 `json:"y2" jsonschema:"End Y coordinate (0-1000)"`
+}
+
+type PointArgs struct {
+	Point
+	Sessions
+}
+
+type LineArgs struct {
+	Line
+	Sessions
 }
 
 type MouseClickArgs struct {
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the click target"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the click target"`
-	Button     string   `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
-}
-
-type MouseDoubleClickArgs struct {
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the click target"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the click target"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+	Point
+	Sessions
+	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
 }
 
 type TouchWaitThenCaptureArgs struct {
-	WaitMs     uint32   `json:"wait_ms" jsonschema:"Wait duration in milliseconds before capturing. For longer waits, call 'idle' multiple times."`
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate from 0 (left edge) to 1000 (right edge), targeting the center of the UI element"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate from 0 (top edge) to 1000 (bottom edge), targeting the center of the UI element"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session ID from 'list_sessions' (pass a single ID; capturing requires exactly one session). Omit when only one session is active."`
-}
-
-type MouseClickWaitThenCaptureArgs struct {
-	WaitMs     uint32   `json:"wait_ms" jsonschema:"Wait duration in milliseconds before capturing. For longer waits, call 'idle' multiple times."`
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the click target"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the click target"`
-	Button     string   `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session ID from 'list_sessions' (pass a single ID; capturing requires exactly one session). Omit when only one session is active."`
+	Point
+	Sessions
+	Duration
+	Wait
 }
 
 type MouseDoubleClickWaitThenCaptureArgs struct {
-	WaitMs     uint32   `json:"wait_ms" jsonschema:"Wait duration in milliseconds before capturing. For longer waits, call 'idle' multiple times."`
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the click target"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the click target"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session ID from 'list_sessions' (pass a single ID; capturing requires exactly one session). Omit when only one session is active."`
+	Wait
+	Point
+	Sessions
 }
 
-type MouseMoveArgs struct {
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate (0-1000) to move the pointer to"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate (0-1000) to move the pointer to"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+type MouseClickWaitThenCaptureArgs struct {
+	Wait
+	Point
+	Sessions
+	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
 }
 
-type MouseDragArgs struct {
-	X1         uint32   `json:"x1" jsonschema:"Start X (0-1000)"`
-	Y1         uint32   `json:"y1" jsonschema:"Start Y (0-1000)"`
-	X2         uint32   `json:"x2" jsonschema:"End X (0-1000)"`
-	Y2         uint32   `json:"y2" jsonschema:"End Y (0-1000)"`
-	Button     string   `json:"button,omitempty" jsonschema:"Mouse button held during the drag: left (default), right, or middle"`
-	Duration   uint32   `json:"duration_ms,omitempty" jsonschema:"Drag duration in milliseconds, default 500"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+type RelativeMouseDragArgs struct {
+	DX       int    `json:"dx" jsonschema:"Horizontal pixels, positive is right"`
+	DY       int    `json:"dy" jsonschema:"Vertical pixels, positive is down"`
+	HoldMs   uint32 `json:"hold_ms" jsonschema:"Hold duration in milliseconds. Before move starts, how long to hold the initial position"`
+	Steps    uint32 `json:"steps" jsonschema:"Number of steps for the drag"`
+	SettleMs uint32 `json:"settle_ms" jsonschema:"Settle duration in milliseconds. After the drag ends, how long to wait before considering it settled"`
+	Release  bool   `json:"release" jsonschema:"Whether to release at the end of the drag"`
+	Sessions
 }
 
-// type MouseWheelArgs struct {
-// 	Direction  string   `json:"direction" jsonschema:"Scroll direction: up, down, left, or right"`
-// 	Amount     int      `json:"amount,omitempty" jsonschema:"Number of wheel notches, default 3, max 50"`
-// 	X          uint32   `json:"x,omitempty" jsonschema:"Optional X (0-1000) to point at before scrolling so the target pane/list receives the wheel"`
-// 	Y          uint32   `json:"y,omitempty" jsonschema:"Optional Y (0-1000) to point at before scrolling; must be provided together with x"`
-// 	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
-// }
+type DragArgs struct {
+	Line
+	HoldMs   uint32 `json:"hold_ms" jsonschema:"Hold duration in milliseconds. Before move starts, how long to hold the initial position"`
+	Steps    uint32 `json:"steps" jsonschema:"Number of steps for the drag"`
+	SettleMs uint32 `json:"settle_ms" jsonschema:"Settle duration in milliseconds. After the drag ends, how long to wait before considering it settled"`
+	Release  bool   `json:"release" jsonschema:"Whether to release at the end of the drag"`
+	Sessions
+}
 
 type ScrollArgs struct {
-	Direction  string   `json:"direction" jsonschema:"Scroll direction: up, down, left, or right"`
-	X          *uint32  `json:"x,omitempty" jsonschema:"Optional X (0-1000) to point at before scrolling so the target pane/list receives the wheel"`
-	Y          *uint32  `json:"y,omitempty" jsonschema:"Optional Y (0-1000) to point at before scrolling; must be provided together with x"`
-	Amount     int      `json:"amount,omitempty" jsonschema:"Number of wheel delta, default 120, max 1200"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+	Direction string `json:"direction" jsonschema:"Scroll direction: up, down, left, or right"`
+	Point
+	Amount int `json:"amount,omitempty" jsonschema:"Number of wheel delta, default 120, max 1200"`
+	Sessions
 }
-
-// type AndroidScrollArgs struct {
-// 	Direction  string   `json:"direction" jsonschema:"Scroll direction: up, down, left, or right"`
-// 	X          uint32   `json:"x" jsonschema:"X (0-1000) to point at before scrolling so the target pane/list receives the wheel"`
-// 	Y          uint32   `json:"y" jsonschema:"Y (0-1000) to point at before scrolling; must be provided together with x"`
-// 	Amount     int      `json:"amount,omitempty" jsonschema:"Number of wheel notches, default 3, max 50"`
-// 	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
-// }
 
 type RelativeMouseArgs struct {
-	Action     string   `json:"action" jsonschema:"move: shift the pointer by dx,dy pixels; click: click the button at the current pointer; drag: hold the button while shifting by dx,dy"`
-	DX         int      `json:"dx,omitempty" jsonschema:"Horizontal pixels, positive is right (for move and drag)"`
-	DY         int      `json:"dy,omitempty" jsonschema:"Vertical pixels, positive is down (for move and drag)"`
-	Button     string   `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle (for click and drag)"`
-	Duration   uint32   `json:"duration_ms,omitempty" jsonschema:"Drag duration in milliseconds, default 500"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+	Action string `json:"action" jsonschema:"move: shift the pointer by dx,dy pixels; click: click the button at the current pointer; drag: hold the button while shifting by dx,dy"`
+	DX     int    `json:"dx,omitempty" jsonschema:"Horizontal pixels, positive is right (for move and drag)"`
+	DY     int    `json:"dy,omitempty" jsonschema:"Vertical pixels, positive is down (for move and drag)"`
+	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle (for click and drag)"`
+	Duration
+	Sessions
 }
 
-type LongPressArgs struct {
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the target element"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the target element"`
-	Duration   uint32   `json:"duration,omitempty" jsonschema:"Hold duration in milliseconds (default 800)"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
-}
-
-type FingerOnArgs struct {
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the target element"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the target element"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
-}
+// type LongPressArgs struct {
+// 	Point
+// 	Duration
+// 	Sessions
+// }
 
 type FingerMoveArgs struct {
-	X1         uint32   `json:"x1" jsonschema:"Starting normalized X coordinate (0-1000)"`
-	Y1         uint32   `json:"y1" jsonschema:"Starting normalized Y coordinate (0-1000)"`
-	X2         uint32   `json:"x2" jsonschema:"Ending normalized X coordinate (0-1000)"`
-	Y2         uint32   `json:"y2" jsonschema:"Ending normalized Y coordinate (0-1000)"`
-	Duration   uint32   `json:"duration,omitempty" jsonschema:"Move duration in milliseconds (default 300)"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+	Line
+	Duration
+	Sessions
 }
 
-type FingerOffArgs struct {
-	X          uint32   `json:"x" jsonschema:"Normalized X coordinate (0-1000) of the release point"`
-	Y          uint32   `json:"y" jsonschema:"Normalized Y coordinate (0-1000) of the release point"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
-}
-
-type FingerDragArgs struct {
-	X1         uint32   `json:"x1" jsonschema:"Starting normalized X coordinate (0-1000)"`
-	Y1         uint32   `json:"y1" jsonschema:"Starting normalized Y coordinate (0-1000)"`
-	X2         uint32   `json:"x2" jsonschema:"Ending normalized X coordinate (0-1000)"`
-	Y2         uint32   `json:"y2" jsonschema:"Ending normalized Y coordinate (0-1000)"`
-	Duration   uint32   `json:"duration,omitempty" jsonschema:"Drag duration in milliseconds (default 300)"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
-}
+// type FingerDragArgs struct {
+// 	Line
+// 	Duration
+// 	Sessions
+// }
 
 type SlideArgs struct {
-	X1         uint32   `json:"x1" jsonschema:"Starting normalized X coordinate (0-1000)"`
-	Y1         uint32   `json:"y1" jsonschema:"Starting normalized Y coordinate (0-1000)"`
-	X2         uint32   `json:"x2" jsonschema:"Ending normalized X coordinate (0-1000)"`
-	Y2         uint32   `json:"y2" jsonschema:"Ending normalized Y coordinate (0-1000)"`
-	Duration   uint32   `json:"duration,omitempty" jsonschema:"Swipe duration in milliseconds (e.g. 300 for normal scroll, 600 for slow drag; default 300)"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+	Line
+	Duration
+	Sessions
 }
 
 type InputTextArgs struct {
-	Text       string   `json:"text" jsonschema:"Text string to type into the currently focused input field"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+	Text string `json:"text" jsonschema:"Text string to type into the currently focused input field"`
+	Sessions
 }
 
-type PressKeyArgs struct {
-	Key        uint32   `json:"key" jsonschema:"System navigation or action key to press (Android key code)"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+type KeyArgs struct {
+	Key     string `json:"key" jsonschema:"W3CKeyboardEventCode, e.g., 'Enter', 'ArrowUp', 'KeyA', 'Digit3', 'F1', 'ShiftLeft'"`
+	Release bool   `json:"release" jsonschema:"Whether to release the key (for key up)"`
+	Sessions
 }
 
-type HoldKeyArgs struct {
-	Key        uint32   `json:"key" jsonschema:"Android key code to hold down"`
-	Duration   uint32   `json:"duration,omitempty" jsonschema:"Hold duration in milliseconds (default 300)"`
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions."`
+type KeyAndroidKeyCodeArgs struct {
+	AndroidKeyCode uint32 `json:"android_key_code" jsonschema:"Android key code to press"`
+	Release        bool   `json:"release" jsonschema:"Whether to release the key after pressing"`
+	Sessions
+}
+
+type SetClipboardArgs struct {
+	Text  string `json:"text" jsonschema:"Clipboard text content to set"`
+	Paste bool   `json:"paste" jsonschema:"Whether to paste the content after setting"`
+	Sessions
 }
 
 type RemoteArgs struct {
@@ -200,20 +182,6 @@ func validateCoords(coords ...uint32) error {
 	}
 	return nil
 }
-
-// func validateDuration(ms uint32) error {
-// 	if ms > maxDurationMs {
-// 		return fmt.Errorf("duration %dms exceeds the %dms limit", ms, maxDurationMs)
-// 	}
-// 	return nil
-// }
-
-// func validateWaitCaptureMs(ms uint32) error {
-// 	if ms > maxWaitCaptureMs {
-// 		return fmt.Errorf("wait_ms %d exceeds max %dms; pass <=%dms (e.g. 2000) and call 'screenshot' again if the screen is still loading", ms, maxWaitCaptureMs, maxWaitCaptureMs)
-// 	}
-// 	return nil
-// }
 
 func parseButton(name string) (uint32, error) {
 	switch strings.ToLower(name) {
@@ -330,22 +298,22 @@ func (m *MCPManager) InitTools() {
 			return "All sessions stopped.", nil
 		})
 
-	addAction(m, "idle",
+	addAction(m, "wait",
 		"Wait/sleep for a specified duration (max 5000ms) without performing any input. Useful for letting animations settle, waiting out countdowns, or pausing during long app loads before calling 'screenshot'.",
-		func(ctx context.Context, a IdleArgs) (string, error) { // 注意：若复用 addAction，需让 addAction 把 ctx 透传给 run
-			if a.DurationMs == 0 || a.DurationMs > maxIdleMs {
-				return "", fmt.Errorf("duration_ms %d must be between 1 and %d; call 'idle' multiple times for longer waits", a.DurationMs, maxIdleMs)
+		func(ctx context.Context, a Wait) (string, error) { // 注意：若复用 addAction，需让 addAction 把 ctx 透传给 run
+			if a.WaitMs == 0 || a.WaitMs > maxIdleMs {
+				return "", fmt.Errorf("wait_ms %d must be between 1 and %d; call 'wait' multiple times for longer waits", a.WaitMs, maxIdleMs)
 			}
-			if err := sleepCtx(ctx, a.DurationMs); err != nil {
+			if err := sleepCtx(ctx, a.WaitMs); err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("Waited %dms.", a.DurationMs), nil
+			return fmt.Sprintf("Waited %dms.", a.WaitMs), nil
 		})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
 		Name:        "screenshot",
 		Description: "Capture the live screen of a session and return a JPEG image (normalized 0-1000 grid). Call this before acting to inspect the UI, and after actions to verify results. May return 'no keyframe received yet' immediately after 'start_session'—retry after a brief pause. " + singleSessionDesc,
-	}, func(ctx context.Context, req *mcp.CallToolRequest, args SessionArgs) (*mcp.CallToolResult, any, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, args Sessions) (*mcp.CallToolResult, any, error) {
 		jpegBytes, err := m.manager.Capture(args.SessionIDs...)
 		if err != nil {
 			return nil, nil, err
@@ -358,19 +326,19 @@ func (m *MCPManager) InitTools() {
 		}, nil, nil
 	})
 
-	addAction(m, "tap",
-		"Tap a single point on the screen using normalized coordinates (0-1000). Use to open apps, click buttons, select items, or focus input fields. "+sessionIDDesc,
-		func(ctx context.Context, a TouchArgs) (string, error) {
-			if err := validateCoords(a.X, a.Y); err != nil {
-				return "", err
-			}
-			err := m.manager.TouchOnce(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
-			return fmt.Sprintf("Tapped at (%d, %d).", a.X, a.Y), err
-		})
+	// addAction(m, "tap",
+	// 	"Tap a single point on the screen using normalized coordinates (0-1000). Use to open apps, click buttons, select items, or focus input fields. "+sessionIDDesc,
+	// 	func(ctx context.Context, a PointArgs) (string, error) {
+	// 		if err := validateCoords(a.X, a.Y); err != nil {
+	// 			return "", err
+	// 		}
+	// 		err := m.manager.TouchOnce(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
+	// 		return fmt.Sprintf("Tapped at (%d, %d).", a.X, a.Y), err
+	// 	})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "tap_wait_then_screenshot",
-		Description: "Tap a point using normalized coordinates (0-1000), wait for wait_ms milliseconds, then capture and return the live screen JPEG. Prefer this over separate 'tap' + 'screenshot' calls when tapping triggers animations or page loads. " + singleSessionDesc,
+		Name:        "tap",
+		Description: "Tap or press a point using normalized coordinates (0-1000) with duration_ms specifying the press duration, wait for wait_ms milliseconds, then capture and return the live screen JPEG. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a TouchWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
 			return nil, nil, err
@@ -387,7 +355,7 @@ func (m *MCPManager) InitTools() {
 			return nil, nil, err
 		}
 		if capped {
-			res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms (capped at max %dms; use `idle` for waiting longer). Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs))
+			res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms (capped at max %dms; use `wait` for waiting longer). Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs))
 			return res, nil, err
 		}
 		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs))
@@ -395,24 +363,24 @@ func (m *MCPManager) InitTools() {
 
 	})
 
-	addAction(m, "finger_press_then_release",
-		"Press and hold at normalized coordinates (0-1000) for a duration, then release. Use for long-press context menus, app shortcuts, or text selection. "+sessionIDDesc,
-		func(ctx context.Context, a LongPressArgs) (string, error) {
-			if err := validateCoords(a.X, a.Y); err != nil {
-				return "", err
-			}
-			capped := false
-			dur := defaultDuration(a.Duration, 800)
-			if dur > maxDurationMs {
-				dur = maxDurationMs
-				capped = true
-			}
-			err := m.manager.FingerPressThenRelease(rawCoord(a.X), rawCoord(a.Y), dur, a.SessionIDs...)
-			if capped {
-				return fmt.Sprintf("Long pressed at (%d, %d) for %dms (capped at max %dms; Combine `finger_on`, `idle`, and `finger_off` for longer presses).", a.X, a.Y, dur, maxDurationMs), err
-			}
-			return fmt.Sprintf("Long pressed at (%d, %d) for %dms.", a.X, a.Y, dur), err
-		})
+	// addAction(m, "finger_press_then_release",
+	// 	"Press and hold at normalized coordinates (0-1000) for a duration, then release. Use for long-press context menus, app shortcuts, or text selection. "+sessionIDDesc,
+	// 	func(ctx context.Context, a LongPressArgs) (string, error) {
+	// 		if err := validateCoords(a.X, a.Y); err != nil {
+	// 			return "", err
+	// 		}
+	// 		capped := false
+	// 		dur := defaultDuration(a.DurationMs, 800)
+	// 		if dur > maxDurationMs {
+	// 			dur = maxDurationMs
+	// 			capped = true
+	// 		}
+	// 		err := m.manager.FingerPressThenRelease(rawCoord(a.X), rawCoord(a.Y), dur, a.SessionIDs...)
+	// 		if capped {
+	// 			return fmt.Sprintf("Long pressed at (%d, %d) for %dms (capped at max %dms; Combine `finger_on`, `idle`, and `finger_off` for longer presses).", a.X, a.Y, dur, maxDurationMs), err
+	// 		}
+	// 		return fmt.Sprintf("Long pressed at (%d, %d) for %dms.", a.X, a.Y, dur), err
+	// 	})
 
 	addAction(m, "slide",
 		"Swipe or scroll from (x1, y1) to (x2, y2) in normalized coordinates (0-1000). To scroll DOWN a page (reveal lower content), swipe UP (e.g. y1=800 to y2=200); to move to the next page on the right, swipe LEFT (x1=800 to x2=200). "+sessionIDDesc,
@@ -421,7 +389,7 @@ func (m *MCPManager) InitTools() {
 				return "", err
 			}
 			capped := false
-			dur := defaultDuration(a.Duration, 300)
+			dur := defaultDuration(a.DurationMs, 300)
 			if dur > maxDurationMs {
 				dur = maxDurationMs
 				capped = true
@@ -435,16 +403,11 @@ func (m *MCPManager) InitTools() {
 
 	addAction(m, "finger_on",
 		"Touch down at normalized coordinates (0-1000) without releasing. Only use for multi-step gestures combined with 'finger_move' and 'finger_off'; prefer 'slide' or 'finger_drag' for simple drags. "+sessionIDDesc,
-		func(ctx context.Context, a FingerOnArgs) (string, error) {
+		func(ctx context.Context, a PointArgs) (string, error) {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
 			}
-			// capped := false
-			// dur := defaultDuration(a.Duration, 300)
-			// if dur > maxDurationMs {
-			// 	dur = maxDurationMs
-			// 	capped = true
-			// }
+
 			err := m.manager.FingerOn(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
 			// if capped {
 			// 	return fmt.Sprintf("Finger placed at (%d, %d) for %dms (capped at max %dms)", a.X, a.Y, dur, maxDurationMs), err
@@ -459,7 +422,7 @@ func (m *MCPManager) InitTools() {
 				return "", err
 			}
 			capped := false
-			dur := defaultDuration(a.Duration, 300)
+			dur := defaultDuration(a.DurationMs, 300)
 			if dur > maxDurationMs {
 				dur = maxDurationMs
 				capped = true
@@ -473,7 +436,7 @@ func (m *MCPManager) InitTools() {
 
 	addAction(m, "finger_off",
 		"Lift the finger at normalized coordinates (0-1000) to finish a multi-step gesture started with 'finger_on'. "+sessionIDDesc,
-		func(ctx context.Context, a FingerOffArgs) (string, error) {
+		func(ctx context.Context, a PointArgs) (string, error) {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
 			}
@@ -481,52 +444,54 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Finger released at (%d, %d).", a.X, a.Y), err
 		})
 
-	addAction(m, "finger_drag",
-		"Drag a finger smoothly from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) and release. Use for sliders, drag-and-drop, or gesture locks. "+sessionIDDesc,
-		func(ctx context.Context, a FingerDragArgs) (string, error) {
+	addAction(m, "drag",
+		"Drag a finger smoothly from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) and optional release. Use for drag-and-drop/hold, or gesture locks. Requires 'drag_release' to finish if not released. "+sessionIDDesc,
+		func(ctx context.Context, a DragArgs) (string, error) {
 			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
 				return "", err
 			}
-			capped := false
-			dur := defaultDuration(a.Duration, 300)
-			if dur > maxDurationMs {
-				dur = maxDurationMs
-				capped = true
-			}
-			err := m.manager.FingerDrag(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), dur, a.SessionIDs...)
-			if capped {
-				return fmt.Sprintf("Finger dragged from (%d, %d) to (%d, %d) for %dms (capped at max %dms).", a.X1, a.Y1, a.X2, a.Y2, dur, maxDurationMs), err
-			}
-			return fmt.Sprintf("Finger dragged from (%d, %d) to (%d, %d) for %dms.", a.X1, a.Y1, a.X2, a.Y2, dur), err
-		})
 
-	addAction(m, "mouse_click",
-		"Move the pointer to normalized coordinates (0-1000) and click a mouse button (left by default, or right/middle). Prefer this over 'tap' on desktop GameStream devices (Wolf, Sunshine, PCs) where touch input is ignored; on Android it maps to 'tap'. "+sessionIDDesc,
-		func(ctx context.Context, a MouseClickArgs) (string, error) {
+			err := m.manager.Drag(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), a.HoldMs, a.Steps, a.SettleMs, a.Release, a.SessionIDs...)
+
+			return fmt.Sprintf("Finger dragged from (%d, %d) to (%d, %d) for %dms.", a.X1, a.Y1, a.X2, a.Y2, a.HoldMs), err
+		})
+	addAction(m, "drag_release",
+		"Release a drag gesture at the current finger position. Must be preceded by 'drag'. "+sessionIDDesc,
+		func(ctx context.Context, a PointArgs) (string, error) {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
 			}
-			buttons, err := parseButton(a.Button)
-			if err != nil {
-				return "", err
-			}
-			err = m.manager.AbsClick(rawCoord(a.X), rawCoord(a.Y), buttons, a.SessionIDs...)
-			return fmt.Sprintf("Clicked at (%d, %d).", a.X, a.Y), err
+			err := m.manager.DragRelease(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
+			return fmt.Sprintf("Drag released at (%d, %d).", a.X, a.Y), err
 		})
 
-	addAction(m, "mouse_doubleclick",
-		"Move the pointer to normalized coordinates (0-1000) and double-click the left mouse button. "+sessionIDDesc,
-		func(ctx context.Context, a MouseDoubleClickArgs) (string, error) {
-			if err := validateCoords(a.X, a.Y); err != nil {
-				return "", err
-			}
-			err := m.manager.AbsDoubleClick(rawCoord(a.X), rawCoord(a.Y), 0, a.SessionIDs...)
-			return fmt.Sprintf("Double-clicked at (%d, %d).", a.X, a.Y), err
-		})
+	// addAction(m, "click",
+	// 	"Move the pointer to normalized coordinates (0-1000) and click a mouse button (left by default, or right/middle). Prefer this over 'tap' on desktop GameStream devices (Wolf, Sunshine, PCs) where touch input is ignored; on Android it maps to 'tap'. "+sessionIDDesc,
+	// 	func(ctx context.Context, a MouseClickArgs) (string, error) {
+	// 		if err := validateCoords(a.X, a.Y); err != nil {
+	// 			return "", err
+	// 		}
+	// 		buttons, err := parseButton(a.Button)
+	// 		if err != nil {
+	// 			return "", err
+	// 		}
+	// 		err = m.manager.AbsClick(rawCoord(a.X), rawCoord(a.Y), buttons, a.SessionIDs...)
+	// 		return fmt.Sprintf("Clicked at (%d, %d).", a.X, a.Y), err
+	// 	})
+
+	// addAction(m, "mouse_doubleclick",
+	// 	"Move the pointer to normalized coordinates (0-1000) and double-click the left mouse button. "+sessionIDDesc,
+	// 	func(ctx context.Context, a PointArgs) (string, error) {
+	// 		if err := validateCoords(a.X, a.Y); err != nil {
+	// 			return "", err
+	// 		}
+	// 		err := m.manager.AbsDoubleClick(rawCoord(a.X), rawCoord(a.Y), 0, a.SessionIDs...)
+	// 		return fmt.Sprintf("Double-clicked at (%d, %d).", a.X, a.Y), err
+	// 	})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "mouse_click_wait_then_screenshot",
-		Description: "Move the pointer to normalized coordinates (0-1000), click a mouse button (left by default, or right/middle), wait for wait_ms milliseconds, then capture and return the live screen JPEG. Prefer this over 'tap_wait_then_screenshot' on desktop GameStream devices. " + singleSessionDesc,
+		Name:        "click",
+		Description: "Move the pointer to normalized coordinates (0-1000), click a mouse button (left by default, or right/middle), wait for wait_ms milliseconds, then capture and return the live screen JPEG. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a MouseClickWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
 			return nil, nil, err
@@ -557,7 +522,7 @@ func (m *MCPManager) InitTools() {
 	})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "mouse_doubleclick_wait_then_screenshot",
+		Name:        "doubleclick",
 		Description: "Move the pointer to normalized coordinates (0-1000), double-click the left mouse button, wait for wait_ms milliseconds, then capture and return the live screen JPEG. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a MouseDoubleClickWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
@@ -586,7 +551,7 @@ func (m *MCPManager) InitTools() {
 
 	addAction(m, "mouse_move",
 		"Move the mouse pointer to normalized coordinates (0-1000) without clicking, useful for hover menus and tooltips on desktop devices (no effect on Android). "+sessionIDDesc,
-		func(ctx context.Context, a MouseMoveArgs) (string, error) {
+		func(ctx context.Context, a PointArgs) (string, error) {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
 			}
@@ -594,34 +559,15 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Pointer moved to (%d, %d).", a.X, a.Y), err
 		})
 
-	addAction(m, "mouse_drag",
-		"Press a mouse button at (x1, y1), drag to (x2, y2) in normalized coordinates (0-1000), and release. Use for selecting text, moving windows, sliders, or drag-and-drop on desktop devices (maps to 'slide' on Android). "+sessionIDDesc,
-		func(ctx context.Context, a MouseDragArgs) (string, error) {
-			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
-				return "", err
-			}
-			dur := defaultDuration(a.Duration, 500)
-			capped := false
-			if dur > maxDurationMs {
-				dur = maxDurationMs
-				capped = true
-			}
-			// if err := validateDuration(dur); err != nil {
-			// 	return "", err
-			// }
-			buttons, err := parseButton(a.Button)
-			if err != nil {
-				return "", err
-			}
-			err = m.manager.AbsDrag(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), buttons, dur, a.SessionIDs...)
-			if capped {
-				return fmt.Sprintf("Dragged from (%d, %d) to (%d, %d) for %dms (capped at max %dms).", a.X1, a.Y1, a.X2, a.Y2, dur, maxDurationMs), err
-			}
-			return fmt.Sprintf("Dragged from (%d, %d) to (%d, %d) for %dms.", a.X1, a.Y1, a.X2, a.Y2, dur), err
+	addAction(m, "mouse_release",
+		"Release the mouse left button on desktop devices (GameStream/Wolf, Linux). "+sessionIDDesc,
+		func(ctx context.Context, a Sessions) (string, error) {
+			err := m.manager.MouseRelease(a.SessionIDs...)
+			return "Mouse button released.", err
 		})
 
 	addAction(m, "scroll",
-		"Scroll the mouse wheel on desktop devices (GameStream/Wolf, Linux). Optionally pass x and y to point at the area to scroll first. On Android use 'slide' instead. "+sessionIDDesc,
+		"Scroll the mouse wheel on desktop devices (GameStream/Wolf, Linux). Optionally pass non-zero x and y to point at the area to scroll first. On Android use 'slide' instead. "+sessionIDDesc,
 		func(ctx context.Context, a ScrollArgs) (string, error) {
 			amount := a.Amount
 			if amount == 0 {
@@ -644,14 +590,12 @@ func (m *MCPManager) InitTools() {
 			default:
 				return "", fmt.Errorf("unknown direction %q, expected up, down, left or right", a.Direction)
 			}
-			if a.X != nil || a.Y != nil {
-				if a.X == nil || a.Y == nil {
-					return "", fmt.Errorf("x and y must be provided together")
-				}
-				if err := validateCoords(*a.X, *a.Y); err != nil {
+			if a.X != 0 && a.Y != 0 {
+
+				if err := validateCoords(a.X, a.Y); err != nil {
 					return "", err
 				}
-				if err := m.manager.AbsMove(rawCoord(*a.X), rawCoord(*a.Y), a.SessionIDs...); err != nil {
+				if err := m.manager.AbsMove(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...); err != nil {
 					return "", err
 				}
 				// 给主机侧落地的时间，否则 wheel 会打在上一个位置
@@ -669,12 +613,12 @@ func (m *MCPManager) InitTools() {
 		})
 
 	addAction(m, "relative_mouse",
-		"Relative mouse control for desktop environments where the pointer is captured (games, remote-desktop apps, 3D viewports) and absolute coordinates fail: action=move shifts by dx,dy pixels; action=click clicks at the current position; action=drag holds a button while shifting by dx,dy. Otherwise prefer 'mouse_click' and 'mouse_drag'. "+sessionIDDesc,
+		"Relative mouse control for desktop environments where the pointer is captured (games, remote-desktop apps, 3D viewports) and absolute coordinates fail: action=move shifts by dx,dy pixels; action=click clicks at the current position. "+sessionIDDesc,
 		func(ctx context.Context, a RelativeMouseArgs) (string, error) {
 			if err := validateDelta(a.DX, a.DY); err != nil {
 				return "", err
 			}
-			dur := defaultDuration(a.Duration, 500)
+			dur := defaultDuration(a.DurationMs, 500)
 			capped := false
 			if dur > maxDurationMs {
 				dur = maxDurationMs
@@ -690,11 +634,9 @@ func (m *MCPManager) InitTools() {
 			dx, dy := int16(a.DX), int16(a.DY)
 			switch strings.ToLower(a.Action) {
 			case "move":
-				err = m.manager.RelativeMove(dx, dy, a.SessionIDs...)
+				err = m.manager.RelativeMouseMove(dx, dy, a.SessionIDs...)
 			case "click":
-				err = m.manager.RelativeClick(buttons, a.SessionIDs...)
-			case "drag":
-				err = m.manager.RelativeDrag(dx, dy, buttons, dur, a.SessionIDs...)
+				err = m.manager.RelativeMouseClick(buttons, a.SessionIDs...)
 			default:
 				return "", fmt.Errorf("unknown action %q, expected move, click or drag", a.Action)
 			}
@@ -704,37 +646,58 @@ func (m *MCPManager) InitTools() {
 			return "Relative mouse " + strings.ToLower(a.Action) + " done.", err
 		})
 
-	addAction(m, "press_key",
-		"Press and release an Android key code (e.g. 4 Back, 3 Home, 66 Enter, 187 Recent apps; DPAD: 19 Up, 20 Down, 21 Left, 22 Right). Desktop GameStream hosts support only mapped keys. "+sessionIDDesc,
-		func(ctx context.Context, a PressKeyArgs) (string, error) {
-			err := m.manager.KeyOnce(a.Key, a.SessionIDs...)
-			return fmt.Sprintf("Pressed key: %d", a.Key), err
+	addAction(m, "relative_mouse_drag",
+		"Relative mouse drag for desktop environments where the pointer is captured (games, remote-desktop apps, 3D viewports). Android does not support relative mouse drag."+sessionIDDesc,
+		func(ctx context.Context, a RelativeMouseDragArgs) (string, error) {
+			if err := validateDelta(a.DX, a.DY); err != nil {
+				return "", err
+			}
+			dx, dy := int16(a.DX), int16(a.DY)
+			return "Relative mouse drag done.", m.manager.RelativeMouseDrag(dx, dy, a.HoldMs, a.Steps, a.SettleMs, a.Release, a.SessionIDs...)
+
 		})
 
-	addAction(m, "press_key_duration",
-		"Hold an Android key code down for a duration, then release it (e.g. holding Power or Volume). "+sessionIDDesc,
-		func(ctx context.Context, a HoldKeyArgs) (string, error) {
-			dur := defaultDuration(a.Duration, 300)
-			capped := false
-			if dur > maxDurationMs {
-				dur = maxDurationMs
-				capped = true
-			}
-			// if err := validateDuration(dur); err != nil {
-			// 	return "", err
-			// }
-			err := m.manager.KeyPress(a.Key, dur, a.SessionIDs...)
-			if capped {
-				return fmt.Sprintf("Held key %d for %dms (capped at max %dms).", a.Key, dur, maxDurationMs), err
-			}
-			return fmt.Sprintf("Held key %d for %dms.", a.Key, dur), err
+	addAction(m, "key",
+		"Press a key with optional release flag."+sessionIDDesc,
+		func(ctx context.Context, a KeyArgs) (string, error) {
+			err := m.manager.Key(a.Key, a.Release, a.SessionIDs...)
+			return fmt.Sprintf("key: %s (release: %v)", a.Key, a.Release), err
+		})
+
+	addAction(m, "key_release",
+		"Release a key."+sessionIDDesc,
+		func(ctx context.Context, a KeyArgs) (string, error) {
+			a.Release = true
+			err := m.manager.KeyRelease(a.Key, a.SessionIDs...)
+			return fmt.Sprintf("key: %s (release: %v)", a.Key, a.Release), err
+		})
+
+	addAction(m, "key_android_key_code",
+		"Press an Android key with optional release flag. Also can be used to non-Android devices. Useful when you want to send a key that only exists on Android, e.g., Home(3)."+sessionIDDesc,
+		func(ctx context.Context, a KeyAndroidKeyCodeArgs) (string, error) {
+			err := m.manager.KeyAndroidKeyCode(a.AndroidKeyCode, a.Release, a.SessionIDs...)
+			return fmt.Sprintf("Android key code: %d (release: %v)", a.AndroidKeyCode, a.Release), err
+		})
+
+	addAction(m, "key_android_key_code_release",
+		"Release an Android key. Also can be used to non-Android devices."+sessionIDDesc,
+		func(ctx context.Context, a KeyAndroidKeyCodeArgs) (string, error) {
+			err := m.manager.KeyAndroidKeyCodeRelease(a.AndroidKeyCode, a.SessionIDs...)
+			return fmt.Sprintf("Android key code: %d (release: true)", a.AndroidKeyCode), err
 		})
 
 	addAction(m, "input_text",
 		"Type text into the currently focused input field (tap or click the field first). Android text injection may not support all Unicode characters—verify with a screenshot. On GameStream hosts, text is typed as US-layout keystrokes (printable ASCII, newline, and tab only; ensure an English IME is active). "+sessionIDDesc,
 		func(ctx context.Context, a InputTextArgs) (string, error) {
-			err := m.manager.TextOnce(a.Text, a.SessionIDs...)
+			err := m.manager.Text(a.Text, a.SessionIDs...)
 			return "Text input sent; verify the result on screen.", err
+		})
+
+	addAction(m, "set_clipboard",
+		"Set the clipboard content with optional paste flag. Useful for inputting non-ASCII/Unicode text (like Chinese) on Android where 'input_text' may fail. Only works on Android."+sessionIDDesc,
+		func(ctx context.Context, a SetClipboardArgs) (string, error) {
+			err := m.manager.SetClipboard(a.Text, a.Paste, a.SessionIDs...)
+			return fmt.Sprintf("Clipboard set (paste: %v)", a.Paste), err
 		})
 
 	m.HttpHandler = mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {

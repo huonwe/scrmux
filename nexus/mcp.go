@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -9,25 +10,86 @@ import (
 	"log"
 	"os/exec"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"scrmux/consts"
 )
 
 const (
-	captureTimeout  = 10 * time.Second
-	maxCaptureBytes = 16 << 20
+	captureTimeout     = 10 * time.Second
+	maxCaptureBytes    = 16 << 20
+	ffmpegRestartDelay = 1 * time.Second
+	captureFPS         = 5 // 每秒最多编码 N 帧（例如 5 帧 = 200ms 间隔，10 帧 = 100ms 间隔）
 )
 
+var (
+	jpegSOI = []byte{0xFF, 0xD8}
+	jpegEOI = []byte{0xFF, 0xD9}
+)
 
-// encode2jpeg 纯内存版（无需 os.MkdirTemp 和 os.ReadFile）
-func (v *ViewSession) encode2jpeg(gop [][]byte) ([]byte, error) {
-	if len(gop) == 0 {
-		return nil, errors.New("no keyframe received yet")
+type mcpCaptureState struct {
+	latest atomic.Value // 存储最新的完整 JPEG ([]byte)
+	ready  chan struct{}
+	once   sync.Once
+}
+
+func (v *ViewSession) getMCPState() *mcpCaptureState {
+	v.mcpStateOnce.Do(func() {
+		v.mcpState = &mcpCaptureState{
+			ready: make(chan struct{}),
+		}
+	})
+	return v.mcpState
+}
+
+// Capture 直接从内存返回最近一次编码的 JPEG（冷启动首帧未就绪时短暂等待）。
+func (v *ViewSession) Capture() ([]byte, error) {
+	if !v.isMCP {
+		return nil, errors.New("session is not MCP")
 	}
-	codec := strings.ToLower(v.ConnectionConfig.VideoCodec)
+	state := v.getMCPState()
+	if jpg, ok := state.latest.Load().([]byte); ok && len(jpg) > 0 {
+		return jpg, nil
+	}
+
+	select {
+	case <-state.ready:
+		if jpg, ok := state.latest.Load().([]byte); ok && len(jpg) > 0 {
+			return jpg, nil
+		}
+		return nil, errors.New("no frame available")
+	case <-v.done:
+		return nil, errors.New("session closed")
+	case <-time.After(captureTimeout):
+		return nil, errors.New("capture timed out waiting for first frame")
+	}
+}
+
+type residentFFmpeg struct {
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func (f *residentFFmpeg) close() {
+	if f == nil {
+		return
+	}
+	_ = f.stdin.Close()
+	f.cancel()
+	<-f.done
+}
+
+func startResidentFFmpeg(parentCtx context.Context, codec string, fps int, state *mcpCaptureState) (*residentFFmpeg, error) {
+	if fps <= 0 {
+		fps = captureFPS
+	}
+
 	var format string
-	switch codec {
+	switch strings.ToLower(codec) {
 	case consts.CODEC_TYPE_H264:
 		format = "h264"
 	case consts.CODEC_TYPE_H265:
@@ -35,87 +97,129 @@ func (v *ViewSession) encode2jpeg(gop [][]byte) ([]byte, error) {
 	case consts.CODEC_TYPE_AV1:
 		format = "obu"
 	default:
-		return nil, errors.New("unsupported video codec: " + v.ConnectionConfig.VideoCodec)
+		return nil, errors.New("unsupported video codec: " + codec)
 	}
-	ffmpeg, err := exec.LookPath("ffmpeg")
+
+	ffmpegPath, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return nil, errors.New("ffmpeg not found")
 	}
 
-	scaleFilter := "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
-	vf := scaleFilter
-	if format == "h264" || format == "hevc" {
-		if picCount := countAnnexBPictures(gop, codec); picCount > 0 {
-			vf = fmt.Sprintf("select='eq(n\\,%d)',%s", picCount-1, scaleFilter)
-		}
-	}
+	minInterval := 1.0 / float64(fps)
+	vf := fmt.Sprintf(
+		"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,%.4f)',scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+		minInterval,
+	)
 
+	ctx, cancel := context.WithCancel(parentCtx)
 	args := []string{
 		"-hide_banner", "-loglevel", "error",
-		"-threads", "2",
-		"-f", format, "-i", "pipe:0", "-an",
+		"-threads", "1", // 关键：禁用多线程帧缓冲，解码一帧立即输出一帧
+		"-fflags", "nobuffer",
+		"-flags", "low_delay",
+		"-probesize", "32768",
+		"-analyzeduration", "0",
+		"-use_wallclock_as_timestamps", "1",
+		"-f", format, "-i", "pipe:0",
+		"-an",
+		"-vsync", "passthrough", // 关键：禁止 muxer 缓存或重排时间戳，有输出立即写入 pipe:1
 		"-vf", vf,
-		"-frames:v", "1",
 		"-c:v", "mjpeg", "-q:v", "10",
-		"-f", "mjpeg", "pipe:1", // 直接输出到 stdout 内存缓冲区
+		"-f", "image2pipe", "pipe:1",
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), captureTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, ffmpeg, args...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	cmd.Stdin = &gopReader{frames: gop}
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("ffmpeg decode failed: %w: %s", err, strings.TrimSpace(stderr.String()))
+	cmd := exec.CommandContext(ctx, ffmpegPath, args...)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		cancel()
+		return nil, err
 	}
-	if stdout.Len() == 0 {
-		return nil, errors.New("ffmpeg produced no frame")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel()
+		return nil, err
 	}
-	return stdout.Bytes(), nil
-}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		cancel()
+		return nil, err
+	}
 
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return nil, err
+	}
 
-type gopReader struct {
-	frames [][]byte
-}
+	proc := &residentFFmpeg{
+		cmd:    cmd,
+		stdin:  stdin,
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
 
-func (r *gopReader) Read(p []byte) (int, error) {
-	for len(r.frames) > 0 {
-		if len(r.frames[0]) == 0 {
-			r.frames = r.frames[1:]
-			continue
+	go func() {
+		scanner := bufio.NewScanner(stderr)
+		for scanner.Scan() {
+			log.Printf("[nexus mcp ffmpeg] %s", scanner.Text())
 		}
-		n := copy(p, r.frames[0])
-		r.frames[0] = r.frames[0][n:]
-		return n, nil
-	}
-	return 0, io.EOF
+	}()
+
+	go func() {
+		defer close(proc.done)
+		readJPEGStream(stdout, state)
+		_ = cmd.Wait()
+	}()
+
+	return proc, nil
 }
 
-type captureResult struct {
-	jpeg []byte
-	err  error
-}
+// readJPEGStream 从连续的 MJPEG 管道流中按 FF D8 ... FF D9 切分出单张 JPEG。
+func readJPEGStream(r io.Reader, state *mcpCaptureState) {
+	buf := make([]byte, 32*1024)
+	var acc []byte
 
-// Capture decodes the latest frame of the stream and returns it as JPEG.
-func (v *ViewSession) Capture() ([]byte, error) {
-	resp := make(chan captureResult, 1)
-	select {
-	case v.captureRequest <- resp:
-	case <-v.done:
-		return nil, errors.New("session closed")
-	case <-time.After(captureTimeout):
-		return nil, errors.New("capture request timed out")
-	}
-	select {
-	case r := <-resp:
-		return r.jpeg, r.err
-	case <-v.done:
-		return nil, errors.New("session closed")
-	case <-time.After(captureTimeout * 2):
-		return nil, errors.New("capture timed out")
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			acc = append(acc, buf[:n]...)
+			for {
+				start := bytes.Index(acc, jpegSOI)
+				if start < 0 {
+					// 保留末尾可能半截的 0xFF
+					if len(acc) > 0 && acc[len(acc)-1] == 0xFF {
+						acc[0] = 0xFF
+						acc = acc[:1]
+					} else {
+						acc = acc[:0]
+					}
+					break
+				}
+				if start > 0 {
+					copy(acc, acc[start:])
+					acc = acc[:len(acc)-start]
+				}
+
+				end := bytes.Index(acc[2:], jpegEOI)
+				if end < 0 {
+					if len(acc) > maxCaptureBytes {
+						acc = acc[:0] // 异常数据保护
+					}
+					break
+				}
+
+				frameLen := 2 + end + 2
+				frame := append([]byte(nil), acc[:frameLen]...)
+				state.latest.Store(frame)
+				state.once.Do(func() { close(state.ready) })
+
+				// 原地前移剩余字节，避免底层数组持续扩张
+				copy(acc, acc[frameLen:])
+				acc = acc[:len(acc)-frameLen]
+			}
+		}
+		if err != nil {
+			return
+		}
 	}
 }
 
@@ -134,17 +238,25 @@ func (v *ViewSession) PushingAVMMCP() {
 	}
 	log.Println("[nexus] ViewSession PushingAVBox started, sessionID:", v.SessionID, "protocol: MCP, codec:", v.ConnectionConfig.VideoCodec)
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	state := v.getMCPState()
+	codec := strings.ToLower(v.ConnectionConfig.VideoCodec)
+	isAnnexBCodec := codec == consts.CODEC_TYPE_H264 || codec == consts.CODEC_TYPE_H265
+
 	var (
-		gop             [][]byte
-		gopSize         int
 		cachedVPS       []byte
 		cachedSPS       []byte
 		cachedPPS       []byte
-		pendingCaptures []chan captureResult
-		captureDone     = make(chan captureResult, 1)
+		proc            *residentFFmpeg
+		lastStartFailed time.Time
 	)
-	codec := strings.ToLower(v.ConnectionConfig.VideoCodec)
-	isAnnexBCodec := codec == consts.CODEC_TYPE_H264 || codec == consts.CODEC_TYPE_H265
+	defer func() {
+		if proc != nil {
+			proc.close()
+		}
+	}()
 
 	for {
 		select {
@@ -152,25 +264,11 @@ func (v *ViewSession) PushingAVMMCP() {
 			log.Printf("[nexus] ViewSession %s done, exiting PushingAVMMCP goroutine", v.SessionID)
 			return
 
-		case resp := <-v.captureRequest:
-			pendingCaptures = append(pendingCaptures, resp)
-			if len(pendingCaptures) == 1 {
-				frames := make([][]byte, len(gop))
-				copy(frames, gop)
-				go func() {
-					jpg, err := v.encode2jpeg(frames)
-					captureDone <- captureResult{jpg, err}
-				}()
-			}
-
-		case res := <-captureDone:
-			for _, ch := range pendingCaptures {
-				ch <- res
-			}
-			pendingCaptures = nil
-
 		case box := <-v.cacheVideoCh:
-			var isKey bool
+			var (
+				isKey  bool
+				header []byte
+			)
 			if isAnnexBCodec {
 				info := inspectAnnexBPacket(box.Data, codec)
 				if len(info.vps) > 0 {
@@ -185,43 +283,53 @@ func (v *ViewSession) PushingAVMMCP() {
 
 				hasParamSet := info.hasVPS || info.hasSPS || info.hasPPS
 				if !info.hasIDR && hasParamSet {
-					// 纯 VPS/SPS/PPS 参数集包：仅更新缓存，绝不清空已有的 GOP（防止后续 IDR 包再次清空它）
+					// 纯参数集包仅更新缓存，等 IDR 到来时一起喂给解码器
 					continue
 				}
 				isKey = info.hasIDR || box.IsKeyFrame
-
 				if isKey {
-					gop, gopSize = gop[:0:0], 0
 					if codec == consts.CODEC_TYPE_H265 && !info.hasVPS && len(cachedVPS) > 0 {
-						gop = append(gop, cachedVPS)
-						gopSize += len(cachedVPS)
+						header = append(header, cachedVPS...)
 					}
 					if !info.hasSPS && len(cachedSPS) > 0 {
-						gop = append(gop, cachedSPS)
-						gopSize += len(cachedSPS)
+						header = append(header, cachedSPS...)
 					}
 					if !info.hasPPS && len(cachedPPS) > 0 {
-						gop = append(gop, cachedPPS)
-						gopSize += len(cachedPPS)
+						header = append(header, cachedPPS...)
 					}
 				}
 			} else {
 				isKey = box.IsKeyFrame
-				if isKey {
-					gop, gopSize = gop[:0:0], 0
+			}
+
+			// 尚未启动 ffmpeg 时，必须等到第一个关键帧再拉起进程，避免解码器从半途 P 帧开始报花屏错误
+			if proc == nil {
+				if !isKey || time.Since(lastStartFailed) < ffmpegRestartDelay {
+					continue
+				}
+				var err error
+				proc, err = startResidentFFmpeg(ctx, codec, captureFPS, state)
+				if err != nil {
+					lastStartFailed = time.Now()
+					log.Printf("[nexus] ViewSession %s failed to start resident ffmpeg: %v", v.SessionID, err)
+					continue
 				}
 			}
 
-			if len(gop) == 0 && !isKey {
-				continue
+			if len(header) > 0 {
+				if _, err := proc.stdin.Write(header); err != nil {
+					log.Printf("[nexus] ViewSession %s ffmpeg stdin header write failed: %v", v.SessionID, err)
+					proc.close()
+					proc = nil
+					continue
+				}
 			}
-			if gopSize+len(box.Data) > maxCaptureBytes {
-				gop, gopSize = nil, 0
-				continue
+			// 同步写入 OS 管道后即完成拷贝，不持有驱动底层 ring buffer 引用
+			if _, err := proc.stdin.Write(box.Data); err != nil {
+				log.Printf("[nexus] ViewSession %s ffmpeg stdin write failed: %v", v.SessionID, err)
+				proc.close()
+				proc = nil
 			}
-			// Drivers hand out slices of a reused ring buffer; retain a private copy.
-			gop = append(gop, append([]byte(nil), box.Data...))
-			gopSize += len(box.Data)
 
 		case <-v.cacheAudioCh:
 		case <-v.cacheMsgCh:
@@ -293,33 +401,3 @@ func inspectAnnexBPacket(data []byte, codec string) (info annexBPacketInfo) {
 	}
 	return info
 }
-
-// countAnnexBPictures counts actual decoded pictures in an H.264 or H.265 Annex-B GOP.
-func countAnnexBPictures(gop [][]byte, codec string) int {
-	count := 0
-	for _, pkt := range gop {
-		for i := 0; i+4 < len(pkt); i++ {
-			if pkt[i] != 0 || pkt[i+1] != 0 || pkt[i+2] != 1 {
-				continue
-			}
-			b := pkt[i+3]
-			switch codec {
-			case consts.CODEC_TYPE_H264:
-				nalType := b & 0x1f
-				// VCL slice (1..5), MSB of next byte == 1 -> first_mb_in_slice == 0
-				if nalType >= 1 && nalType <= 5 && (pkt[i+4]&0x80) != 0 {
-					count++
-				}
-			case consts.CODEC_TYPE_H265:
-				nalType := (b >> 1) & 0x3f
-				// VCL slice (0..31), MSB of 2nd byte after 2-byte NAL header == 1 -> first_slice_segment_in_pic_flag == 1
-				if nalType <= 31 && i+5 < len(pkt) && (pkt[i+5]&0x80) != 0 {
-					count++
-				}
-			}
-			i += 2
-		}
-	}
-	return count
-}
-
