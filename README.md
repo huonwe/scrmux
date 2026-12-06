@@ -102,6 +102,8 @@ scrmux follows a three-tier architecture: **Browser (Viewer)** ↔ **scrmux Serv
 ### 2. Server Side (Where scrmux Runs)
 Depending on which backends you plan to host, prepare the corresponding environment on your server (Linux, Windows, macOS, Docker, or Termux):
 
+For all targets: `ffmpeg` if you want to use `mcp`
+
 | Target Backend | Server Requirements |
 | :--- | :--- |
 | **GameStream (`Sunshine` / `Wolf`)** | **Zero extra dependencies** — works out of the box with the single scrmux binary. |
