@@ -122,7 +122,7 @@ func startResidentFFmpeg(parentCtx context.Context, codec string, fps int, state
 		"-use_wallclock_as_timestamps", "1",
 		"-f", format, "-i", "pipe:0",
 		"-an",
-		"-vsync", "passthrough", // 关键：禁止 muxer 缓存或重排时间戳，有输出立即写入 pipe:1
+		"-fps_mode", "passthrough", // 关键：禁止 muxer 缓存或重排时间戳，有输出立即写入 pipe:1
 		"-vf", vf,
 		"-c:v", "mjpeg", "-q:v", "10",
 		"-f", "image2pipe", "pipe:1",
