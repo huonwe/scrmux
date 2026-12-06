@@ -30,9 +30,12 @@ Scrmux 将物理 Android 设备、Redroid 云手机、Sunshine/Wolf 游戏主机
 
 ---
 
+[B站教程](https://www.bilibili.com/video/BV1w5CgzdEvT)
+
 https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 
 <img width="4971" height="2555" alt="展示" src="https://github.com/user-attachments/assets/26454a97-8094-45e2-b255-1d5346ad9949" />
+
 
 ## ⚡ 为什么选择 scrmux？
 
