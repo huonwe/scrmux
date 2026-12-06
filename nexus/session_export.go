@@ -32,6 +32,10 @@ func validateCoordinates(coords ...uint32) error {
 	return nil
 }
 
+func (s *ViewSession) IDRRequest() error {
+	return s.sendControl(sdriver.IDRReqEvent{})
+}
+
 // TouchOnce taps a normalized screen coordinate (0-65535).
 func (s *ViewSession) TouchOnce(posX, posY uint32) error {
 	if err := validateCoordinates(posX, posY); err != nil {

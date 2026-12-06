@@ -312,7 +312,7 @@ func (m *MCPManager) InitTools() {
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
 		Name:        "screenshot",
-		Description: "Capture the live screen of a session and return a JPEG image (normalized 0-1000 grid). Call this before acting to inspect the UI, and after actions to verify results. May return 'no keyframe received yet' immediately after 'start_session'—retry after a brief pause. " + singleSessionDesc,
+		Description: "Capture the live screen of a session and return a JPEG image (normalized 0-1000 grid). Call this before acting to inspect the UI, and after actions to verify results. May return 'no keyframe received yet' immediately after 'start_session'—use 'idr_request' and retry after a brief pause. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args Sessions) (*mcp.CallToolResult, any, error) {
 		jpegBytes, err := m.manager.Capture(args.SessionIDs...)
 		if err != nil {
@@ -322,6 +322,20 @@ func (m *MCPManager) InitTools() {
 			Content: []mcp.Content{
 				&mcp.TextContent{Text: "Current screen captured (normalized coordinate space: 0-1000)."},
 				&mcp.ImageContent{Data: jpegBytes, MIMEType: "image/jpeg"},
+			},
+		}, nil, nil
+	})
+
+	mcp.AddTool(m.mcpServer, &mcp.Tool{
+		Name:        "idr_request",
+		Description: "Request an IDR (Instantaneous Decoder Refresh) frame from the session. Useful for ensuring a keyframe is available for capture or streaming. " + singleSessionDesc,
+	}, func(ctx context.Context, req *mcp.CallToolRequest, args Sessions) (*mcp.CallToolResult, any, error) {
+		if err := m.manager.IDRRequest(args.SessionIDs...); err != nil {
+			return nil, nil, err
+		}
+		return &mcp.CallToolResult{
+			Content: []mcp.Content{
+				&mcp.TextContent{Text: "IDR request sent. Don't do it too frequently."},
 			},
 		}, nil, nil
 	})

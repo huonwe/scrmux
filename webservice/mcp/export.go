@@ -75,6 +75,7 @@ func (m *Manager) StartSession(remoteUUID string) error {
 	remoteConfig["video_bit_rate"] = "8M"
 	remoteConfig["resolution"] = "1920x1080"
 	remoteConfig["max_size"] = "1920"
+	remoteConfig["host_audio"] = "true"
 	remoteConfig["MCP"] = "Connected"
 
 	_, err = m.nexus.ConnectToRemote(remoteUUID, remoteConfig)
@@ -218,6 +219,10 @@ func (m *Manager) Capture(sessionIDs ...string) ([]byte, error) {
 		return nil, errors.New("capture requires exactly one session")
 	}
 	return sessions[0].Capture()
+}
+
+func (m *Manager) IDRRequest(sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.IDRRequest() })
 }
 
 func (m *Manager) TouchOnce(x, y uint32, sessionIDs ...string) error {
