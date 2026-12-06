@@ -5,6 +5,7 @@ import (
 	"crypto/cipher"
 	"encoding/binary"
 	"errors"
+	"log"
 	"net"
 	"sync"
 	"time"
@@ -102,7 +103,7 @@ func (cs *controlStream) send(ptype uint16, payload []byte, channelID uint8, rel
 		seq := cs.seq
 		cs.seq++
 		cs.mu.Unlock()
-
+		log.Printf("[gamestream] ctrl send ptype=0x%04x seq=%d ch=%d", ptype, seq, channelID)
 		wire = encryptControlPacket(cs.aead, seq, ptype, payload, cs.controlV2)
 	} else {
 		wire = make([]byte, 4+len(payload))

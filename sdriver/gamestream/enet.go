@@ -5,19 +5,25 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"sync"
 	"time"
 )
 
 const (
-	enetCmdAcknowledge     = 1
-	enetCmdConnect         = 2
-	enetCmdVerifyConnect   = 3
-	enetCmdDisconnect      = 4
-	enetCmdPing            = 5
-	enetCmdSendReliable    = 6
-	enetCmdSendUnsequenced = 8
+	enetCmdAcknowledge        = 1
+	enetCmdConnect            = 2
+	enetCmdVerifyConnect      = 3
+	enetCmdDisconnect         = 4
+	enetCmdPing               = 5
+	enetCmdSendReliable       = 6
+	enetCmdSendFragment       = 7
+	enetCmdSendUnsequenced    = 8
+	enetCmdSendUnreliable     = 9
+	enetCmdBandwidthLimit     = 10
+	enetCmdThrottleConfigure  = 11
+	enetCmdSendUnreliableFrag = 12
 
 	enetCmdFlagAck = 0x80
 	enetCmdMask    = 0x0F
@@ -99,7 +105,6 @@ func dialENet(remoteAddr *net.UDPAddr, channelCount uint32, connectData uint32, 
 }
 
 func (c *enetClient) sendConnect(connectData uint32, sessionID uint32) error {
-	// ENetProtocolConnect (48 bytes) + ENetProtocolHeader (4 bytes with sentTime)
 	pkt := make([]byte, 4+48)
 	sentTime := uint16(time.Now().UnixMilli() & 0xFFFF)
 	binary.BigEndian.PutUint16(pkt[0:2], enetDefaultPeerID|enetHdrFlagSentTime)
@@ -107,7 +112,7 @@ func (c *enetClient) sendConnect(connectData uint32, sessionID uint32) error {
 
 	cmd := pkt[4:]
 	cmd[0] = enetCmdConnect | enetCmdFlagAck
-	cmd[1] = 0xFF                                                // channelID
+	cmd[1] = 0xFF                                                // channelID (0xFF for Connect)
 	binary.BigEndian.PutUint16(cmd[2:4], 1)                      // reliableSequenceNumber
 	binary.BigEndian.PutUint16(cmd[4:6], 0)                      // outgoingPeerID (local peer 0)
 	cmd[6] = c.incomingSession                                   // incomingSessionID
@@ -123,10 +128,7 @@ func (c *enetClient) sendConnect(connectData uint32, sessionID uint32) error {
 	binary.BigEndian.PutUint32(cmd[40:44], sessionID)            // connectID
 	binary.BigEndian.PutUint32(cmd[44:48], connectData)          // data
 
-	c.mu.Lock()
-	c.outgoingRelSeq[0] = 1
-	c.mu.Unlock()
-
+	// 修复 3：不要设置 c.outgoingRelSeq[0] = 1，Channel 0 的首包序列号必须为 1
 	_, err := c.conn.Write(pkt)
 	return err
 }
@@ -175,9 +177,9 @@ func (c *enetClient) sendReliable(channelID uint8, payload []byte) error {
 		packet:    pkt,
 		sentAt:    time.Now(),
 	}
-	c.mu.Unlock()
-
+	log.Printf("[enet] write len=%d hex=%x", len(pkt), pkt[:min(len(pkt), 36)])
 	_, err := c.conn.Write(pkt)
+	c.mu.Unlock()
 	return err
 }
 
@@ -201,7 +203,7 @@ func (c *enetClient) sendUnsequenced(channelID uint8, payload []byte) error {
 	binary.BigEndian.PutUint16(cmd[4:6], grp)
 	binary.BigEndian.PutUint16(cmd[6:8], uint16(len(payload)))
 	copy(cmd[8:], payload)
-
+	log.Printf("[enet] write len=%d hex=%x", len(pkt), pkt[:min(len(pkt), 36)])
 	_, err := c.conn.Write(pkt)
 	return err
 }
@@ -265,7 +267,8 @@ func (c *enetClient) handlePacket(pkt []byte) {
 		channelID := pkt[offset+1]
 		relSeq := binary.BigEndian.Uint16(pkt[offset+2 : offset+4])
 
-		if needAck {
+		// 修复 1：VerifyConnect 必须先更新 outgoingPeerID / sessionID，再发送 ACK
+		if cmdType != enetCmdVerifyConnect && needAck {
 			c.sendAck(channelID, relSeq, sentTime)
 		}
 
@@ -285,14 +288,20 @@ func (c *enetClient) handlePacket(pkt []byte) {
 				return
 			}
 			outPeer := binary.BigEndian.Uint16(pkt[offset+4 : offset+6])
-			inSess := pkt[offset+6]
-			outSess := pkt[offset+7]
+			// 修复 2：对端的 incomingSessionID 是本端的 outgoingSession，反之亦然
+			srvIncomingSess := pkt[offset+6]
+			srvOutgoingSess := pkt[offset+7]
+
 			c.mu.Lock()
 			c.outgoingPeerID = outPeer
-			c.incomingSession = inSess
-			c.outgoingSession = outSess
+			c.outgoingSession = srvIncomingSess
+			c.incomingSession = srvOutgoingSess
 			c.connected = true
 			c.mu.Unlock()
+
+			if needAck {
+				c.sendAck(channelID, relSeq, sentTime)
+			}
 			select {
 			case c.connectAckCh <- nil:
 			default:
@@ -314,12 +323,31 @@ func (c *enetClient) handlePacket(pkt []byte) {
 			dataLen := int(binary.BigEndian.Uint16(pkt[offset+4 : offset+6]))
 			offset += 6 + dataLen
 
-		case enetCmdSendUnsequenced:
+		case enetCmdSendFragment, enetCmdSendUnreliableFrag:
+			if offset+24 > len(pkt) {
+				return
+			}
+			dataLen := int(binary.BigEndian.Uint16(pkt[offset+6 : offset+8]))
+			offset += 24 + dataLen
+
+		case enetCmdSendUnsequenced, enetCmdSendUnreliable:
 			if offset+8 > len(pkt) {
 				return
 			}
 			dataLen := int(binary.BigEndian.Uint16(pkt[offset+6 : offset+8]))
 			offset += 8 + dataLen
+
+		case enetCmdBandwidthLimit:
+			if offset+12 > len(pkt) {
+				return
+			}
+			offset += 12
+
+		case enetCmdThrottleConfigure:
+			if offset+16 > len(pkt) {
+				return
+			}
+			offset += 16
 
 		default:
 			return

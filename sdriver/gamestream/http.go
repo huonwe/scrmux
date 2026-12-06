@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -151,7 +152,7 @@ func newHTTPSession(cfg *streamConfig, store *authStore) (*httpSession, error) {
 	if err != nil {
 		return nil, err
 	}
-
+	log.Printf("[gamestream] %s appID=%d currentGame=%d rikey=%x", cfg.ip, appID, info.CurrentGame, hs.rikey)
 	if err := hs.launchOrResume(cfg, appID, info.CurrentGame); err != nil {
 		return nil, err
 	}
