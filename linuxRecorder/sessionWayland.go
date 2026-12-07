@@ -125,25 +125,28 @@ func (s *Session) WaylandRunCmd(cmdStr string) int {
 }
 
 func (s *Session) StartWfRecorder(codec string, resolution string, bitRate string, frameRate int) error {
+	// wf-recorder 依赖系统 libavcodec，使用 PATH 中的 ffmpeg 探测系统支持的编码器
+	sysFFmpeg := "ffmpeg"
+	if p, err := exec.LookPath("ffmpeg"); err == nil {
+		sysFFmpeg = p
+	}
+
 	var encoder string
 	switch codec {
 	case consts.CODEC_TYPE_H264:
-		encoder = GetBestH264Encoder()
+		encoder = resolveBestEncoder(sysFFmpeg, consts.CODEC_TYPE_H264)
 	case "hevc", consts.CODEC_TYPE_H265:
 		codec = "hevc" // wf-recorder 里统一叫 hevc
-		encoder = GetBestHEVCEncoder()
+		encoder = resolveBestEncoder(sysFFmpeg, consts.CODEC_TYPE_H265)
 	default:
 		return fmt.Errorf("不支持的编码格式: %s", codec)
 	}
 
-	// 1. 创建一对匿名管道
-	// pr: Go 程序读取端 (Read), pw: wf-recorder 写入端 (Write)
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		return err
 	}
 
-	// 2. 构造参数
 	args := []string{
 		"--output", "HEADLESS-1",
 		"--muxer", codec,
@@ -151,67 +154,57 @@ func (s *Session) StartWfRecorder(codec string, resolution string, bitRate strin
 		"--file", "/dev/fd/3",
 		"-x", "yuv420p",
 		"-D",
-		"-p", "preset=veryfast",
-		"-p", "tune=zerolatency",
 	}
 
-	// 根据编码格式设置不同的参数
-	if codec == consts.CODEC_TYPE_H264 {
-		// H.264 特定参数
+	// 仅软编附加 preset/tune 与 x264/x265 私有参数，避免硬件编码器拒收未知参数
+	if encoder == "libx264" || encoder == "libx265" {
 		args = append(args,
-			"-p", "profile=baseline", // WebRTC 推荐用 Baseline Profile
-			"-p", "level=4.1", // 支持 1920x1080
-			"-p", "x264-params=sliced-threads=0:slices=1:aq-mode=2",
-		)
-	} else if codec == "hevc" {
-		// HEVC 特定参数
-		args = append(args,
-			"-p", "profile=main", // HEVC Main Profile
-			// "-p", fmt.Sprintf("x265-params=vbv-maxrate=%s:vbv-bufsize=%s:keyint=120:min-keyint=120:scenecut=0", bitRate, bitRate),
-			// HEVC 的 level 用不同的格式表示，如果需要设置用这个
-			// "-p", "level=120", // Level 4.0 (120 = 4.0 * 30)
+			"-p", "preset=veryfast",
+			"-p", "tune=zerolatency",
 		)
 	}
+
+	if codec == consts.CODEC_TYPE_H264 {
+		args = append(args,
+			"-p", "profile=baseline",
+			"-p", "level=4.1",
+		)
+		if encoder == "libx264" {
+			args = append(args, "-p", "x264-params=sliced-threads=0:slices=1:aq-mode=2")
+		}
+	} else if codec == "hevc" {
+		args = append(args, "-p", "profile=main")
+	}
+
 	log.Printf("Starting wf-recorder with codec %s, encoder %s, resolution %s, bitrate %s, framerate %d\n", codec, encoder, resolution, bitRate, frameRate)
 
-	// 通用参数
 	args = append(args,
 		"-p", "b="+bitRate,
-		"-p", "slices=1", // 禁用多 slice 编码
-		// "-b", "0", // wf-recorder 的 -b 参数是用来禁用 B 帧的（WebRTC 不支持）
-		// --- 关键帧控制（改善丢包恢复） ---
-		"-p", "g=120", // GOP 长度 120 帧（2秒@60fps）
-		"-p", "keyint_min=120", // 最小关键帧间隔
-		"-p", "scenecut=0", // 禁用场景切换，GOP 长度固定
-		// --- 码率和质量 ---
-		// "-p", "rc-lookahead=30", // 增加码率控制前视缓冲
+		"-p", "g=120",
+		"-p", "keyint_min=120",
+		"-p", "scenecut=0",
 	)
+	if encoder == "libx264" || encoder == "libx265" {
+		args = append(args, "-p", "slices=1")
+	}
 
-	commandName := "wf-recorder"
-	commandArgs := args
-	cmd := exec.CommandContext(s.ctx, commandName, commandArgs...)
-	// 3. 设置子进程环境
+	cmd := exec.CommandContext(s.ctx, "wf-recorder", args...)
 	xdgRuntimeDir := os.Getenv("XDG_RUNTIME_DIR")
 	cmd.Env = append(os.Environ(),
 		fmt.Sprintf("XDG_RUNTIME_DIR=%s", xdgRuntimeDir),
 		fmt.Sprintf("WAYLAND_DISPLAY=%s", s.displayName),
 	)
-
-	// 将管道写入端交给子进程的 ExtraFiles
 	cmd.ExtraFiles = []*os.File{pw}
-
-	// 关掉 stdin，防止任何交互提示卡住进程
 	cmd.Stdin = nil
 	cmd.Stderr = os.Stderr
 
-	// 4. 启动
 	if err := s.SpawnProcess(cmd, "wf-recorder"); err != nil {
+		pw.Close()
+		pr.Close()
 		return err
 	}
 
-	// 【重要】启动后在父进程关闭写入端，否则会导致读取端无法收到 EOF
 	pw.Close()
-
 	s.recorderOutput = pr
 	return nil
 }

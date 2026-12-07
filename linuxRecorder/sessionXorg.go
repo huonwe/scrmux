@@ -10,6 +10,7 @@ import (
 	"scrmux/linuxRecorder/config"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -84,94 +85,233 @@ func writeXorgConfig(width, height, depth int) (string, string, error) {
 	return configFile.Name(), logFile.Name(), nil
 }
 
+var x11GrabCache sync.Map // key: ffmpegBin -> bool
+
+func supportsX11Grab(ffmpegBin string) bool {
+	if v, ok := x11GrabCache.Load(ffmpegBin); ok {
+		return v.(bool)
+	}
+	cmd := exec.Command(ffmpegBin, "-hide_banner", "-demuxers")
+	cmd.Env = appendJellyfinEnv(os.Environ(), ffmpegBin)
+	out, err := cmd.Output()
+	supported := err == nil && strings.Contains(string(out), "x11grab")
+	x11GrabCache.Store(ffmpegBin, supported)
+	return supported
+}
+
+// normalizeFFmpegBitrate 将无单位纯数字码率转换为 FFmpeg 单位（<=500 视为 Mbps，否则为 kbps）。
+func normalizeFFmpegBitrate(bitRate string) string {
+	s := strings.TrimSpace(bitRate)
+	if v, err := strconv.Atoi(s); err == nil && v > 0 {
+		if v <= 500 {
+			return strconv.Itoa(v) + "M"
+		}
+		return strconv.Itoa(v) + "k"
+	}
+	return s
+}
+
 func (s *Session) StartFFmpeg(codec string, resolution string, bitRate string, frameRate int) error {
+	ffmpegBin := resolveFFmpegBinary()
+	sysFFmpeg := "ffmpeg"
+	if p, err := exec.LookPath("ffmpeg"); err == nil {
+		sysFFmpeg = p
+	}
 
 	var bestEncoder string
 	switch codec {
 	case consts.CODEC_TYPE_H264:
-		bestEncoder = GetBestH264Encoder()
+		bestEncoder = resolveBestEncoder(ffmpegBin, consts.CODEC_TYPE_H264)
 	case consts.CODEC_TYPE_H265, "hevc":
 		codec = "hevc" // 统一格式名，供 ffmpeg 的 -f 参数使用
-		bestEncoder = GetBestHEVCEncoder()
+		bestEncoder = resolveBestEncoder(ffmpegBin, consts.CODEC_TYPE_H265)
 	default:
 		return fmt.Errorf("不支持的编码格式: %s", codec)
 	}
 
-	log.Printf("Encoder: %s\n", bestEncoder)
-	_preset := "ultrafast"
-	if strings.Contains(bestEncoder, "nvenc") {
-		_preset = "p1"
-	}
-	if strings.Contains(bestEncoder, "qsv") {
-		_preset = "veryfast"
-	}
-	if strings.Contains(bestEncoder, "amf") {
-		_preset = "speed"
+	isSoftware := bestEncoder == "libx264" || bestEncoder == "libx265"
+	hasGrab := supportsX11Grab(ffmpegBin)
+
+	// 若选中的 ffmpeg 不支持 x11grab 且最终回退到了软编，直接用系统 ffmpeg 单进程执行
+	if !hasGrab && isSoftware {
+		ffmpegBin = sysFFmpeg
+		hasGrab = true
 	}
 
-	// If want to use kmsgrab, the command would be like this:
-	// ffmpeg -f kmsgrab -framerate 30 -i - -vf "hwdownload,format=bgr0,colorchannelmixer=rr=0:rb=1:br=1:bb=0,scale=1280:720,format=nv12" -c:v h264_nvenc -b:v 4M -maxrate 4M -g 60 -bf 0 -preset p1 -x yuv420p -f h264 -
-	cmdArgs := []string{
-		"-f", "x11grab",
-		"-framerate", strconv.Itoa(frameRate),
-		"-video_size", resolution, // 使用定义的变量
-		"-i", s.X11Display, // 连到我们刚创建的 :99
+	normBitRate := normalizeFFmpegBitrate(bitRate)
+	log.Printf("FFmpeg binary: %s (x11grab=%v), Encoder: %s, Bitrate: %s\n", ffmpegBin, hasGrab, bestEncoder, normBitRate)
 
-		// 编码参数
-		"-c:v", bestEncoder,
-		"-b:v", bitRate,
-		"-maxrate", bitRate,
-		"-g", "120", // GOP 长度 120 帧（2秒@60fps）
-		"-bf", "0", // 禁用 B 帧
-		"-preset", _preset,
-		"-pix_fmt", "yuv420p", // 注意 FFmpeg 是 -pix_fmt 而不是 -x
+	var encArgs []string
+	if strings.HasSuffix(bestEncoder, "_vaapi") {
+		encArgs = append(encArgs, "-vaapi_device", "/dev/dri/renderD128")
 	}
+
+	// 根据是否支持 x11grab 决定输入源：直接抓屏 或 从 pipe:0 接收系统 ffmpeg 的 rawvideo
+	if hasGrab {
+		encArgs = append(encArgs,
+			"-f", "x11grab",
+			"-framerate", strconv.Itoa(frameRate),
+			"-video_size", resolution,
+			"-i", s.X11Display,
+		)
+	} else {
+		encArgs = append(encArgs,
+			"-fflags", "nobuffer",
+			"-flags", "low_delay",
+			"-threads", "2",
+			"-f", "rawvideo",
+			"-pix_fmt", "bgr0",
+			"-s", resolution,
+			"-r", strconv.Itoa(frameRate),
+			"-i", "pipe:0",
+		)
+	}
+
+	switch {
+	case strings.HasSuffix(bestEncoder, "_rkmpp"):
+		encArgs = append(encArgs,
+			"-c:v", bestEncoder,
+			"-rc_mode", "CBR",
+		)
+	case strings.HasSuffix(bestEncoder, "_vaapi"):
+		encArgs = append(encArgs,
+			"-vf", "format=nv12,hwupload",
+			"-c:v", bestEncoder,
+			"-rc_mode", "CBR",
+		)
+	case strings.HasSuffix(bestEncoder, "_nvenc"):
+		encArgs = append(encArgs,
+			"-c:v", bestEncoder,
+			"-preset", "p1",
+			"-tune", "ull",
+			"-rc", "cbr",
+			"-zerolatency", "1",
+			"-pix_fmt", "yuv420p",
+		)
+	case strings.HasSuffix(bestEncoder, "_qsv"):
+		encArgs = append(encArgs,
+			"-c:v", bestEncoder,
+			"-preset", "veryfast",
+			"-look_ahead", "0",
+			"-pix_fmt", "nv12",
+		)
+	case strings.HasSuffix(bestEncoder, "_amf"):
+		encArgs = append(encArgs,
+			"-c:v", bestEncoder,
+			"-usage", "ultralowlatency",
+			"-rc", "cbr",
+			"-pix_fmt", "yuv420p",
+		)
+	default: // libx264 / libx265
+		encArgs = append(encArgs,
+			"-c:v", bestEncoder,
+			"-preset", "ultrafast",
+			"-tune", "zerolatency",
+			"-pix_fmt", "yuv420p",
+		)
+	}
+
+	encArgs = append(encArgs,
+		"-b:v", normBitRate,
+		"-maxrate", normBitRate,
+		"-g", "120",
+		"-bf", "0",
+	)
 
 	if codec == consts.CODEC_TYPE_H264 {
-		cmdArgs = append(cmdArgs,
+		encArgs = append(encArgs,
 			"-profile:v", "baseline",
 			"-level", "4.1",
 		)
 	} else if codec == "hevc" {
-		cmdArgs = append(cmdArgs,
+		encArgs = append(encArgs,
 			"-profile:v", "main",
 		)
 	}
 
-	cmdArgs = append(cmdArgs,
-		"-f", codec, // 强制输出裸流 (h264/hevc)
+	encArgs = append(encArgs,
+		"-f", codec,
 		"pipe:3",
 	)
 
-	cmd := exec.CommandContext(s.ctx, "ffmpeg", cmdArgs...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Env = append(os.Environ(), fmt.Sprintf("DISPLAY=%s", s.X11Display))
-	cmd.Stderr = os.Stderr
-	log.Printf("Running FFmpeg command: %s\n", strings.Join(cmd.Args, " "))
-
-	// 创建匿名管道
+	// 创建编码输出管道 (pipe:3)
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		return err
 	}
 
-	cmd.ExtraFiles = []*os.File{pw}
-	cmd.Stdin = nil
+	eBin, eArgs := wrapWithBigCoreAffinity(ffmpegBin, encArgs)
+	encCmd := exec.CommandContext(s.ctx, eBin, eArgs...)
+	encCmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	encCmd.ExtraFiles = []*os.File{pw}
+	encCmd.Stderr = os.Stderr
 
-	if err := s.SpawnProcess(cmd, "FFmpeg"); err != nil {
+	var grabPipeR, grabPipeW *os.File
+	if hasGrab {
+		encCmd.Env = appendJellyfinEnv(append(os.Environ(), fmt.Sprintf("DISPLAY=%s", s.X11Display)), ffmpegBin)
+		encCmd.Stdin = nil
+	} else {
+		// 双进程模式：系统 ffmpeg 负责 x11grab -> 管道 -> jellyfin-ffmpeg 负责 rkmpp 硬编
+		grabPipeR, grabPipeW, err = os.Pipe()
+		if err != nil {
+			pw.Close()
+			pr.Close()
+			return err
+		}
+
+		grabArgs := []string{
+			"-hide_banner", "-loglevel", "error",
+			"-threads", "1",
+			"-f", "x11grab",
+			"-framerate", strconv.Itoa(frameRate),
+			"-video_size", resolution,
+			"-i", s.X11Display,
+			"-f", "rawvideo",
+			"-pix_fmt", "bgr0",
+			"pipe:1",
+		}
+		gBin, gArgs := wrapWithBigCoreAffinity(sysFFmpeg, grabArgs)
+		grabCmd := exec.CommandContext(s.ctx, gBin, gArgs...)
+		grabCmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		grabCmd.Env = append(os.Environ(), fmt.Sprintf("DISPLAY=%s", s.X11Display))
+		grabCmd.Stdout = grabPipeW
+		grabCmd.Stderr = os.Stderr
+
+		if err := grabCmd.Start(); err != nil {
+			grabPipeR.Close()
+			grabPipeW.Close()
+			pw.Close()
+			pr.Close()
+			return fmt.Errorf("x11grab 采集进程启动失败: %w", err)
+		}
+		// 父进程关闭写入端，确保编码器退出时采集进程能收到 SIGPIPE 随之退出
+		grabPipeW.Close()
+		go func() { _ = grabCmd.Wait() }()
+
+		encCmd.Env = appendJellyfinEnv(os.Environ(), ffmpegBin)
+		encCmd.Stdin = grabPipeR
+	}
+
+	log.Printf("Running FFmpeg command: %s\n", strings.Join(encCmd.Args, " "))
+
+	if err := s.SpawnProcess(encCmd, "FFmpeg"); err != nil {
 		log.Printf("FFmpeg 启动失败: %v", err)
+		if grabPipeR != nil {
+			grabPipeR.Close()
+		}
 		pw.Close()
 		pr.Close()
 		return err
 	}
 
-	// 【重要】启动后在父进程关闭写入端，否则会导致读取端无法收到 EOF
+	if grabPipeR != nil {
+		grabPipeR.Close()
+	}
 	pw.Close()
 
 	s.recorderOutput = pr
 	return nil
 }
-
 func (s *Session) X11RunXfce4Session() {
 	// 等待 1 秒让 Xvfb 初始化完成
 	cmd := exec.CommandContext(s.ctx, "dbus-run-session", "xfce4-session")

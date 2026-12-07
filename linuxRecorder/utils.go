@@ -4,89 +4,142 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"runtime"
+	"scrmux/consts"
+	"strings"
+	"sync"
 )
 
-// GetBestH264Encoder 自动检测最佳 H.264 编码器
-func GetBestH264Encoder() string {
+const jellyfinFFmpegPath = "/usr/lib/jellyfin-ffmpeg/ffmpeg"
 
-	// 1. 检查是否存在瑞芯微硬件编码器 (Rockchip)
-	if HasEncoder("h264_rkmpp") {
-		return "h264_rkmpp"
+var encoderProbeCache sync.Map // key: "ffmpegBin|encoder" -> bool
+
+func isExecutableFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir() && info.Mode()&0111 != 0
+}
+
+// resolveFFmpegBinary 优先返回 /usr/lib/jellyfin-ffmpeg/ffmpeg，否则回退到 PATH 中的 ffmpeg。
+func resolveFFmpegBinary() string {
+	if isExecutableFile(jellyfinFFmpegPath) {
+		return jellyfinFFmpegPath
+	}
+	if p, err := exec.LookPath("ffmpeg"); err == nil {
+		return p
+	}
+	return "ffmpeg"
+}
+
+func appendJellyfinEnv(env []string, ffmpegBin string) []string {
+	if ffmpegBin != jellyfinFFmpegPath {
+		return env
+	}
+	const jfLib = "/usr/lib/jellyfin-ffmpeg/lib"
+	for i, kv := range env {
+		if strings.HasPrefix(kv, "LD_LIBRARY_PATH=") {
+			oldVal := strings.TrimPrefix(kv, "LD_LIBRARY_PATH=")
+			if !strings.Contains(oldVal, jfLib) {
+				if oldVal == "" {
+					env[i] = "LD_LIBRARY_PATH=" + jfLib
+				} else {
+					env[i] = "LD_LIBRARY_PATH=" + jfLib + ":" + oldVal
+				}
+			}
+			return env
+		}
+	}
+	return append(env, "LD_LIBRARY_PATH="+jfLib)
+}
+
+// resolveBestEncoder 按优先级探测可用编码器：RKMPP -> Intel -> NVIDIA -> AMD -> 软件编码。
+func resolveBestEncoder(ffmpegBin string, codec string) string {
+	isHEVC := codec == "hevc" || codec == consts.CODEC_TYPE_H265
+	var candidates []string
+	if isHEVC {
+		candidates = []string{
+			"hevc_rkmpp", // 1. Rockchip RKMPP
+			"hevc_qsv",   // 2. Intel QSV
+			"hevc_vaapi", //    Intel / AMD VAAPI
+			"hevc_nvenc", // 3. NVIDIA NVENC
+			"hevc_amf",   // 4. AMD AMF
+		}
+	} else {
+		candidates = []string{
+			"h264_rkmpp", // 1. Rockchip RKMPP
+			"h264_qsv",   // 2. Intel QSV
+			"h264_vaapi", //    Intel / AMD VAAPI
+			"h264_nvenc", // 3. NVIDIA NVENC
+			"h264_amf",   // 4. AMD AMF
+		}
 	}
 
-	// 2. 检查是否存在 NVIDIA 硬件编码器 (PC N卡)
-	if HasEncoder("h264_nvenc") {
-		return "h264_nvenc"
+	for _, enc := range candidates {
+		if hasEncoderWithBin(ffmpegBin, enc) {
+			return enc
+		}
 	}
-
-	// 3. 检查是否存在 Intel 硬件编码器 (PC 核显)
-	if HasEncoder("h264_qsv") {
-		return "h264_qsv"
+	if isHEVC {
+		return "libx265"
 	}
-
-	// 4. Android Termux 下常用的硬件编码 (MediaCodec)
-	if HasEncoder("h264_mediacodec") {
-		return "h264_mediacodec"
-	}
-
-	// 5. v4l2m2m
-	if HasEncoder("h264_v4l2m2m") {
-		return "h264_v4l2m2m"
-	}
-
-	// 5. 默认回退到软件编码 (通用)
 	return "libx264"
 }
 
-// GetBestHEVCEncoder 自动检测最佳 H.265 (HEVC) 编码器
-func GetBestHEVCEncoder() string {
-	// 1. Rockchip 瑞芯微
-	if HasEncoder("hevc_rkmpp") {
-		return "hevc_rkmpp"
-	}
-
-	// 2. NVIDIA (PC N卡)
-	if HasEncoder("hevc_nvenc") {
-		return "hevc_nvenc"
-	}
-
-	// 3. Intel QSV (PC 核显)
-	if HasEncoder("hevc_qsv") {
-		return "hevc_qsv"
-	}
-
-	// 4. AMD AMF (PC A卡)
-	if HasEncoder("hevc_amf") {
-		return "hevc_amf"
-	}
-
-	// 5. Apple VideoToolbox (Mac)
-	if HasEncoder("hevc_videotoolbox") {
-		return "hevc_videotoolbox"
-	}
-
-	// 6. Android/Termux MediaCodec (手机通用)
-	if HasEncoder("hevc_mediacodec") {
-		return "hevc_mediacodec"
-	}
-
-	// 7. VAAPI (Linux 通用硬件加速接口)
-	if HasEncoder("hevc_vaapi") {
-		return "hevc_vaapi"
-	}
-
-	// 8. 软件编码
-	// 除非是强劲的 PC CPU，否则在 ARM 上跑 libx265 可能会只有 1-5 FPS
-	return "libx265"
+// GetBestH264Encoder 自动检测最佳 H.264 编码器（优先 Jellyfin FFmpeg）。
+func GetBestH264Encoder() string {
+	return resolveBestEncoder(resolveFFmpegBinary(), consts.CODEC_TYPE_H264)
 }
 
-// HasEncoder 运行一个真实的编码测试，验证编码器及真实硬件/驱动是否可用
+// GetBestHEVCEncoder 自动检测最佳 H.265 (HEVC) 编码器（优先 Jellyfin FFmpeg）。
+func GetBestHEVCEncoder() string {
+	return resolveBestEncoder(resolveFFmpegBinary(), consts.CODEC_TYPE_H265)
+}
+
+// HasEncoder 使用默认解析出的 FFmpeg 验证编码器及真实硬件驱动是否可用。
 func HasEncoder(name string) bool {
-	// 使用 lavfi 生成1帧 256x256 的黑屏帧，并使用指定编码器尝试编码，输出到 null 设备
-	// 这样可以真实地唤起底层硬件驱动，若无实际硬件或驱动损坏则会失败
-	cmd := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256", "-vframes", "1", "-c:v", name, "-f", "null", "-")
-	err := cmd.Run()
-	return err == nil
+	return hasEncoderWithBin(resolveFFmpegBinary(), name)
+}
+
+func hasEncoderWithBin(ffmpegBin string, name string) bool {
+	cacheKey := ffmpegBin + "|" + name
+	if v, ok := encoderProbeCache.Load(cacheKey); ok {
+		return v.(bool)
+	}
+
+	var args []string
+	if strings.HasSuffix(name, "_vaapi") {
+		if _, err := os.Stat("/dev/dri/renderD128"); err != nil {
+			encoderProbeCache.Store(cacheKey, false)
+			return false
+		}
+		args = []string{
+			"-hide_banner", "-v", "error",
+			"-vaapi_device", "/dev/dri/renderD128",
+			"-f", "lavfi", "-i", "color=c=black:s=256x256",
+			"-vf", "format=nv12,hwupload",
+			"-vframes", "1", "-c:v", name, "-f", "null", "-",
+		}
+	} else {
+		args = []string{
+			"-hide_banner", "-v", "error",
+			"-f", "lavfi", "-i", "color=c=black:s=256x256",
+			"-vframes", "1", "-c:v", name, "-f", "null", "-",
+		}
+	}
+
+	cmd := exec.Command(ffmpegBin, args...)
+	cmd.Env = appendJellyfinEnv(os.Environ(), ffmpegBin)
+	ok := cmd.Run() == nil
+	encoderProbeCache.Store(cacheKey, ok)
+	return ok
+}
+
+func wrapWithBigCoreAffinity(bin string, args []string) (string, []string) {
+	if runtime.NumCPU() >= 8 {
+		if tasksetBin, err := exec.LookPath("taskset"); err == nil {
+			return tasksetBin, append([]string{"-c", "4-7", bin}, args...)
+		}
+	}
+	return bin, args
 }
 
 // SplitNALU 是 bufio.SplitFunc 的实现，用于切分 H.264 Annex B 流

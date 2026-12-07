@@ -229,51 +229,59 @@ func (ic *InputController) HandleMouseEvent(action byte, deltaX, deltaY int32, b
 	}
 }
 
-// 映射公式: (当前坐标 / 屏幕最大值) * uinput最大值
-func scaleCoord(val uint16, screenMax uint16, uinputMax int32) int32 {
-	if screenMax == 0 {
+// scaleNormalizedToRange 将 0-65535 归一化坐标精确映射到 [0, size-1] 像素区间
+func scaleNormalizedToRange(val uint16, size int) int {
+	if size <= 1 {
 		return 0
 	}
-	return int32(uint32(val) * uint32(uinputMax) / uint32(screenMax))
+	return int((uint32(val)*uint32(size-1) + 32767) / 65535)
 }
 
 // HandleTouchEvent 处理触摸事件（协议与 touch.js 保持一致）
 func (ic *InputController) HandleTouchEvent(action, ptrID byte, x, y, pressure uint16, buttons byte) {
-	_ = ptrID
 	_ = pressure
+	_ = buttons
 
-	// log.Printf("Touch Event - Action: %d, PtrID: %d, X: %d, Y: %d", action, ptrID, x, y)
+	w, h := int(ic.screenWidth), int(ic.screenHeight)
+	if w <= 0 || h <= 0 {
+		return
+	}
 
-	// 传入的 x/y 为屏幕坐标
+	absX := scaleNormalizedToRange(x, w)
+	absY := scaleNormalizedToRange(y, h)
+
 	if ic.controllerType == CONTROLLER_TYPE_WAYLAND {
 		if ic.touch == nil {
 			return
 		}
 
-		finger := ic.touch.GetContacts()[ptrID%10] // 取模以防 ptrID 超出范围
+		contacts := ic.touch.GetContacts()
+		if len(contacts) == 0 {
+			return
+		}
+		finger := contacts[int(ptrID)%len(contacts)]
 
 		switch action {
 		case TouchActionDown, TouchActionMove:
-			finger.TouchDownAt(int32(x), int32(y))
-		case TouchActionUp:
+			finger.TouchDownAt(int32(absX), int32(absY))
+		case TouchActionUp, 3: // 3: TouchActionCancel
 			finger.TouchUp()
 		}
-
 		return
-	} else {
-		// X11: 将归一化坐标映射到根窗口绝对坐标
-		// absX := scaleNormalizedToRange(x, ic.rootWidth)
-		// absY := scaleNormalizedToRange(y, ic.rootHeight)
-		xproto.WarpPointer(ic.conn, 0, ic.root, 0, 0, 0, 0, int16(x), int16(y))
+	}
 
-		// X11/XTest 原生态不支持多点触控（由于X11核心协议是在触摸屏流行之前设计的）。
-		// 在这里我们将单点触控降级为鼠标操作来实现基本的“点击”和“滑动”：
-		switch action {
-		case TouchActionDown:
-			ic.triggerMouseButton(MouseBtnLeft, true)
-		case TouchActionUp:
-			ic.triggerMouseButton(MouseBtnLeft, false)
-		}
+	// X11 不支持原生多点触控，仅追踪主触控点 (ptrID == 0) 模拟鼠标，避免多指拖拽时光标跳变
+	if ptrID != 0 {
+		return
+	}
+
+	xproto.WarpPointer(ic.conn, 0, ic.root, 0, 0, 0, 0, int16(absX), int16(absY))
+
+	switch action {
+	case TouchActionDown:
+		ic.triggerMouseButton(MouseBtnLeft, true)
+	case TouchActionUp, 3: // 抬起或取消时释放左键，防止拖拽卡死
+		ic.triggerMouseButton(MouseBtnLeft, false)
 	}
 }
 
