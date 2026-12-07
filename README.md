@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 
 **Scrmux unifies everything into one lightweight web interface:**
 
-* 🤖 **MCP Ready**: Ready for the agentic era — turn every connected phone or desktop into a real-time playground for LLMs with native vision capture and sub-10ms input control, shipped inside a single Go binary.
+* 🤖 **MCP Ready**: Ready for the agentic era — turn every connected phone or desktop into a real-time playground for LLMs with native vision capture and input control, shipped inside a single Go binary.
 * 🏹 **Share Screen with Limited Permissions**: Share your screen with friends in a single click. Customize control permissions and set time-limited access—once your streaming session ends, the share link automatically expires.
 * 🔍 **Client-Side WebSR Super Resolution**: Upscale bad streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks or old games without extra server GPU load.
 * 🌐 **Instant LLM OCR Translation**: Playing untranslated games or watching foreign streams? Select any region on screen to extract and translate text on the fly via your preferred LLM endpoint.
@@ -101,6 +101,8 @@ scrmux follows a three-tier architecture: **Browser (Viewer)** ↔ **scrmux Serv
 
 ### 2. Server Side (Where scrmux Runs)
 Depending on which backends you plan to host, prepare the corresponding environment on your server (Linux, Windows, macOS, Docker, or Termux):
+
+For all targets: `ffmpeg` if you want to use `mcp`
 
 | Target Backend | Server Requirements |
 | :--- | :--- |
