@@ -28,6 +28,7 @@ type WebMasterConfig struct {
 
 	JWTSecret  string   `yaml:"jwt_secret"`
 	MCPSecret  string   `yaml:"mcp_secret"`
+	DisableMCP bool     `yaml:"disable_mcp"`
 	TrustedIPs []string `yaml:"trusted_ips"`
 	PIN        string   `yaml:"pin"`
 	MTU        uint16   `yaml:"mtu"`
@@ -42,8 +43,10 @@ func LoadConfig(path string) (WebMasterConfig, error) {
 	defaultConfig := WebMasterConfig{
 		Domain:     "localhost",
 		Listen:     "127.0.0.1:8081",
+		TLS:        false,
 		JWTSecret:  "",
 		MCPSecret:  "",
+		DisableMCP: false,
 		TrustedIPs: []string{"127.0.0.1", "::1"},
 		PIN:        "000000",
 		MTU:        1400,

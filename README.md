@@ -220,6 +220,7 @@ You might also change/add these options in `data/config.yml`:
 - `domain`: A string value. To be included in the TLS cert.
 - `jwt_secret`: A string value.
 - `mcp_secret`: A strong, private token required for every `/mcp` request as `Authorization: Bearer <mcp_secret>`. Newly generated configurations include a random token; set one in existing configurations. If empty, MCP is unavailable. Use HTTPS when accessing it over a network.
+- `disable_mcp`: A bool value. Whether to disable `/mcp`.
 - `trusted_ips`: A list of strings. Access from these IPs can have PIN unlock.
 - `pin`: A string value. Must be 6 digits.
 - `mtu`: A int value.
