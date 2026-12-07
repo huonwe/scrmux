@@ -30,7 +30,7 @@
             <div class="flex items-center gap-3 min-w-0">
                 <!-- <span
                     class="material-symbols-rounded text-3xl text-[var(--md-sys-color-primary)] shrink-0">devices</span> -->
-                    <img src="/static/favicon/logo.svg" alt="Logo" class="w-8 h-8 shrink-0">
+                <img src="/static/favicon/logo.svg" alt="Logo" class="w-8 h-8 shrink-0">
                 <h1 class="text-lg md:text-2xl font-semibold tracking-tight truncate" data-i18n="app_title">
                     Scrmux
                 </h1>
@@ -54,19 +54,22 @@
                 <button type="button" id="accountSettingsBtn"
                     class="p-2 rounded-full hover:bg-white/10 transition-colors inline-flex items-center justify-center"
                     data-i18n-title="account_settings" title="Account settings">
-                    <span class="material-symbols-rounded text-[#e3e3e3] leading-none" aria-hidden="true">account_circle</span>
+                    <span class="material-symbols-rounded text-[#e3e3e3] leading-none"
+                        aria-hidden="true">account_circle</span>
                     <span class="sr-only" data-i18n="account_settings">账户设置</span>
                 </button>
                 <button type="button" id="globalSettingsBtn"
                     class="inline-flex items-center gap-1.5 px-3 py-2 rounded-full hover:bg-white/10 transition-colors text-sm font-medium text-[#e3e3e3]"
                     data-i18n-title="global_settings" title="Global Settings">
-                    <span class="material-symbols-rounded text-xl leading-none text-[var(--md-sys-color-primary)]">tune</span>
+                    <span
+                        class="material-symbols-rounded text-xl leading-none text-[var(--md-sys-color-primary)]">tune</span>
                     <span class="hidden sm:inline" data-i18n="global_settings">全局设置</span>
                 </button>
                 <button type="button" id="clearStorageBtn"
                     class="p-2 rounded-full hover:bg-white/10 transition-colors inline-flex items-center justify-center"
                     data-i18n-title="clear_local_storage" title="Clear local storage">
-                    <span class="material-symbols-rounded text-[#e3e3e3] leading-none" aria-hidden="true">delete_sweep</span>
+                    <span class="material-symbols-rounded text-[#e3e3e3] leading-none"
+                        aria-hidden="true">delete_sweep</span>
                     <span class="sr-only" data-i18n="clear_local_storage">清空本地存储</span>
                 </button>
                 <button type="button" id="refreshDevicesBtn"
@@ -148,6 +151,10 @@
 
     <!-- Toast Container -->
     <div id="toast-container"></div>
+    <script type="module">
+        import { initFeedbackToast } from "/static/feedback.js";
+        initFeedbackToast({ repoUrl: "https://github.com/huonwe/scrmux" });
+    </script>
 </body>
 
 </html>
