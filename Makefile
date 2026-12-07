@@ -35,19 +35,13 @@ MAIN_OUT := $(DIST_DIR)/scrmux$(SUFFIX)$(EXE)
 
 # --- 构建目标 ---
 
-all: build-LinuxRecorder build-main
+all: build-main
 
 ci: all
 
-# 构建 Linux Recorder
-build-LinuxRecorder:
-	@echo ">> [1/2] Building LinuxRecorder for linux/$(GOARCH)..."
-	@echo "   Output Directory (for embed): $(RECORDER_DIR)"
-	@mkdir -p $(RECORDER_DIR)
-	GOOS=linux go build -v -ldflags "$(LDFLAGS)" -o "$(RECORDER_OUT)" ./linuxRecorder
 
 # 构建主程序
-build-main: build-LinuxRecorder
+build-main:
 	@echo ">> [2/2] Building Main App for $(GOOS)/$(GOARCH)..."
 	@echo "   LDFLAGS: $(LDFLAGS)"
 	@echo "   Output: $(MAIN_OUT)"
@@ -56,5 +50,4 @@ build-main: build-LinuxRecorder
 
 # 清理
 clean:
-	rm -f scrmux* $(RECORDER_DIR)/*
 	rm -rf dist
