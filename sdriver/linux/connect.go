@@ -3,7 +3,7 @@ package linuxDriver
 import "os/exec"
 
 func GetDevices() ([]LinuxDevice, error) {
-	if _, err := exec.LookPath("ffmpeg"); err == nil {
+	if hasFFmpeg() && hasXvfb() {
 		return []LinuxDevice{
 			{
 				DeviceID: "Linux Desktop",
@@ -13,4 +13,18 @@ func GetDevices() ([]LinuxDevice, error) {
 		}, nil
 	}
 	return nil, nil
+}
+
+func hasXvfb() bool {
+	if _, err := exec.LookPath("Xvfb"); err == nil {
+		return true
+	}
+	return false
+}
+
+func hasFFmpeg() bool {
+	if _, err := exec.LookPath("ffmpeg"); err == nil {
+		return true
+	}
+	return false
 }
