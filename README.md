@@ -72,15 +72,13 @@ services:
     network_mode: host
     restart: unless-stopped
     volumes:
-      - /dev/bus/usb:/dev/bus/usb
       - ./data:/scrmux/data
-    privileged: true
     environment:
       - TLS=true
       - LISTEN="0.0.0.0:8081"
 ```
 
-You might also change/add these options in `data/config.yml`
+You might also change/add options in `data/config.yml`
 </details>
 
 TODO:
@@ -205,9 +203,7 @@ services:
     network_mode: host
     restart: unless-stopped
     volumes:
-      - /dev/bus/usb:/dev/bus/usb
       - ./data:/scrmux/data
-    privileged: true
     environment:
       - TLS=true
       - LISTEN="0.0.0.0:8081"
