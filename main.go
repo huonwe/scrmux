@@ -27,7 +27,17 @@ import (
 //go:embed public
 var publicFS embed.FS
 
+var (
+	Version   = "dev"
+	Commit    = "none"
+	BuildTime = "unknown"
+)
+
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "-v" || os.Args[1] == "--version") {
+		fmt.Printf("scrmux %s (commit: %s, built at: %s)\n", Version, Commit, BuildTime)
+		return
+	}
 	gin.SetMode(gin.ReleaseMode)
 
 	var DATA_DIR string
