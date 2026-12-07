@@ -64,7 +64,7 @@ func TestDeviceResponseFieldsAndRename(t *testing.T) {
 	if err := db.InsertDevice(database, record); err != nil {
 		t.Fatal(err)
 	}
-	view := buildDeviceViews([]db.DeviceInfo{record}, nil, map[string]string{"serial": "device"}, nil, nil, nil)[0]
+	view := buildDeviceViews([]db.DeviceInfo{record}, nil, map[string]string{"serial": "device"}, nil, nil, nil, nil)[0]
 	encoded, err := json.Marshal(view)
 	if err != nil {
 		t.Fatal(err)
@@ -195,14 +195,14 @@ func TestDeviceViewsKeepRuntimeStatesSeparate(t *testing.T) {
 		{DeviceType: consts.DEVICE_TYPE_ANDROID, DeviceID: "missing"},
 	}
 	states := map[string]string{"authorized": "device", "unauthorized": "unauthorized"}
-	views := buildDeviceViews(records, nil, states, nil, nil, nil)
+	views := buildDeviceViews(records, nil, states, nil, nil, nil, nil)
 	if views[0].DeviceAvailability != "online" || views[0].DeviceADBState != "device" ||
 		views[1].DeviceAvailability != "online" || views[1].DeviceADBState != "unauthorized" ||
 		views[2].DeviceAvailability != "offline" || views[2].DeviceADBState != "absent" ||
 		views[0].DevicePairing != "unknown" {
 		t.Fatalf("unexpected views: %+v", views)
 	}
-	views = buildDeviceViews(records, nil, states, errors.New("adb failed"), nil, nil)
+	views = buildDeviceViews(records, nil, states, errors.New("adb failed"), nil, nil, nil)
 	for _, view := range views {
 		if view.DeviceAvailability != "unknown" || view.DeviceADBState != "unknown" {
 			t.Fatalf("failed scan must be unknown: %+v", view)

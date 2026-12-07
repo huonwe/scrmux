@@ -231,6 +231,7 @@ async function updateUIBasedOnCapabilities(caps, permission) {
                 await loadScript('/static/capabilities/mouse.js');
                 await loadScript('/static/capabilities/keyboard.js');
                 await loadScript('/static/capabilities/touch.js');
+                await loadScript('/static/capabilities/trackpad.js');
             }
             if (caps.is_windows) {
                 await loadScript('/static/capabilities/mouse.js');

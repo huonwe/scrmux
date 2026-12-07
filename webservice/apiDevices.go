@@ -14,6 +14,7 @@ import (
 	linuxDriver "scrmux/sdriver/linux"
 	rockchipDriver "scrmux/sdriver/rockchip-hdmirx"
 	"scrmux/sdriver/scrcpy"
+	"scrmux/sdriver/vnc"
 	"uuid"
 
 	"github.com/gin-gonic/gin"
@@ -36,7 +37,8 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	linuxDevices, linuxErr := linuxDriver.GetDevices()
 	rockchipDevices, rockchipErr := rockchipDriver.GetDevices()
 	gamestreamDevices, gamestreamErr := gamestream.GetDevices()
-	for name, err := range map[string]error{"Android": androidErr, "Linux": linuxErr, "Rockchip": rockchipErr, "GameStream": gamestreamErr} {
+	vncDevices, vncErr := vnc.GetDevices()
+	for name, err := range map[string]error{"Android": androidErr, "Linux": linuxErr, "Rockchip": rockchipErr, "GameStream": gamestreamErr, "VNC": vncErr} {
 		if err != nil {
 			log.Printf("[device-list] %s discovery failed: %v", name, err)
 		}
@@ -64,6 +66,9 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	for _, d := range gamestreamDevices {
 		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DeviceIPv6: d.IPv6, DevicePreferredIP: d.PreferredIP, DevicePort: d.GetPort()})
 	}
+	for _, d := range vncDevices {
+		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
+	}
 	for i := range discovered {
 		normalizeDeviceAddress(&discovered[i])
 		if err := wm.registerDevice(discovered[i]); err != nil {
@@ -78,7 +83,7 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 		c.JSON(500, gin.H{"error": "Internal server error"})
 		return
 	}
-	views := buildDeviceViews(records, discovered, adbStates, androidErr, linuxErr, rockchipErr)
+	views := buildDeviceViews(records, discovered, adbStates, androidErr, linuxErr, rockchipErr, vncErr)
 	if err := updateGameStreamStatuses(c.Request.Context(), views); err != nil {
 		log.Printf("[device-list] GameStream status check interrupted: %v", err)
 		return
@@ -89,7 +94,7 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	c.JSON(200, gin.H{"devices": views})
 }
 
-func buildDeviceViews(records, discovered []db.DeviceInfo, adbStates map[string]string, androidErr, linuxErr, rockchipErr error) []deviceView {
+func buildDeviceViews(records, discovered []db.DeviceInfo, adbStates map[string]string, androidErr, linuxErr, rockchipErr, vncErr error) []deviceView {
 	views := make([]deviceView, 0, len(records))
 	for _, record := range records {
 		view := deviceView{DeviceInfo: record, DeviceAvailability: consts.DEVICE_AVAILABILITY_UNKNOWN, DevicePairing: "unknown"}
@@ -153,6 +158,9 @@ func (wm *WebMaster) handleDeviceConfigDescription(c *gin.Context) {
 		c.JSON(200, desc)
 	case consts.DEVICE_TYPE_GAMESTREAM:
 		desc := gamestream.ConfigDescription()
+		c.JSON(200, desc)
+	case consts.DEVICE_TYPE_VNC:
+		desc := vnc.ConfigDescription()
 		c.JSON(200, desc)
 	case "universal":
 		desc := nexus.ConfigDescription()

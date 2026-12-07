@@ -11,6 +11,7 @@ import (
 	linuxDriver "scrmux/sdriver/linux"
 	rockchiphdmirx "scrmux/sdriver/rockchip-hdmirx"
 	"scrmux/sdriver/scrcpy"
+	"scrmux/sdriver/vnc"
 	"strconv"
 	"sync"
 	"time"
@@ -458,6 +459,17 @@ func setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error
 		driver, err = gamestream.New(config)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create gamestream driver for remoteUUID %s: %v", remoteUUID, err)
+		}
+	case consts.DEVICE_TYPE_VNC:
+		if config["device_ip"] == "" {
+			config["device_ip"] = deviceInfo.DeviceIP
+		}
+		if config["device_port"] == "" && deviceInfo.DevicePort > 0 {
+			config["device_port"] = strconv.Itoa(deviceInfo.DevicePort)
+		}
+		driver, err = vnc.New(config)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create vnc driver for remoteUUID %s: %v", remoteUUID, err)
 		}
 	default:
 		return nil, fmt.Errorf("unsupported device type: %s", deviceInfo.DeviceType)

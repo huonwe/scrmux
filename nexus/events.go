@@ -72,8 +72,8 @@ func parseMouseEvent(raw []byte) (*sdriver.MouseEvent, error) {
 	e := &sdriver.MouseEvent{
 		// [0] 是 Type，调用者可能已经判断过了，这里跳过
 		Action:      raw[1],                                     // Offset 1
-		DX:          binary.BigEndian.Uint32(raw[2:6]),          // Offset 2-5 (4 bytes)
-		DY:          binary.BigEndian.Uint32(raw[6:10]),         // Offset 6-9 (4 bytes)
+		DX:          int32(binary.BigEndian.Uint32(raw[2:6])),   // Offset 2-5 (4 bytes)
+		DY:          int32(binary.BigEndian.Uint32(raw[6:10])),  // Offset 6-9 (4 bytes)
 		Buttons:     binary.BigEndian.Uint32(raw[10:14]),        // Offset 10-13 (4 bytes)
 		WheelDeltaX: int16(binary.BigEndian.Uint16(raw[14:16])), // Offset 14-15 (2 bytes)
 		WheelDeltaY: int16(binary.BigEndian.Uint16(raw[16:18])), // Offset 16-17 (2 bytes)

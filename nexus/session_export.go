@@ -184,7 +184,7 @@ func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int16, hold_ms uint32, st
 			continue
 		}
 		if err := s.sendControl(&sdriver.MouseEvent{
-			Action: sdriver.INPUT_ACTION_MOVE, DX: uint32(stepX), DY: uint32(stepY),
+			Action: sdriver.INPUT_ACTION_MOVE, DX: int32(stepX), DY: int32(stepY),
 		}); err != nil {
 			releaseErr := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY})
 			return errors.Join(err, releaseErr)
@@ -276,7 +276,7 @@ func (s *ViewSession) RelativeMouseMove(deltaX, deltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	return s.sendControl(&sdriver.MouseEvent{
-		Action: sdriver.INPUT_ACTION_MOVE, DX: uint32(deltaX), DY: uint32(deltaY),
+		Action: sdriver.INPUT_ACTION_MOVE, DX: int32(deltaX), DY: int32(deltaY),
 	})
 }
 

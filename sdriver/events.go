@@ -88,8 +88,8 @@ func (e TouchEvent) Type() EventType {
 
 type MouseEvent struct {
 	Action      uint8
-	DX          uint32
-	DY          uint32
+	DX          int32
+	DY          int32
 	Buttons     uint32
 	WheelDeltaX int16
 	WheelDeltaY int16
