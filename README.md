@@ -30,6 +30,17 @@ Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf
 > [!NOTE]
 > For the best performance and compatibility, Chrome or **Chromium-based** browser is highly recommended.
 
+> [!NOTE]
+> ## MCP Tips (Please read this before using MCP functions)
+> ### MCP function needs to use `ffmpeg`. 
+> - `winget install Gyan.FFmpeg` on Windows
+> - `sudo apt install ffmpeg` on Linux
+> - URL is at `/mcp`, streamable HTTP. Add `Authorization=Bearer <mcp_secret>` to your request header. Check `mcp_secret` in `./data/config.yml`. If you didn't find this item, add it manually.
+> ### Take care of your private data if you use an online LLM API provider.
+> ### Don't set video bitrate or resolution so high or use a non-h264 codec if you connect to the device before MCP agents.
+> - **It's recommended that you let MCP agents start a device master session first; then you join the streaming**. Remember to ask agents to close sessions after they finish their work.
+> - The first session of a device is called `master session`. When the master session is closed, all other sessions will also be closed. The remote streaming config depends on the master session's config.
+
 [简体中文](./README.zh.md) • [日本語](./README.jp.md)
 
 ---
