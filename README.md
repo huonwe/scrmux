@@ -44,8 +44,6 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 
 ## ⚡ Why scrmux?
 
-**Scrmux unifies everything into one lightweight web interface:**
-
 * 🤖 **MCP Ready**: Ready for the agentic era — turn every connected phone or desktop into a real-time playground for LLMs with native vision capture and input control (external ffmpeg package needed).
 * 🏹 **Share Screen with Limited Permissions**: Share your screen with friends in a single click. Customize control permissions and set time-limited access—once your streaming session ends, the share link automatically expires.
 * 🔍 **Client-Side WebSR Super Resolution**: Upscale bad streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks or old games without extra server GPU load.
