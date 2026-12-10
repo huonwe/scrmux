@@ -54,11 +54,11 @@ type LineArgs struct {
 	Sessions
 }
 
-type MouseClickArgs struct {
-	Point
-	Sessions
-	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
-}
+// type MouseClickArgs struct {
+// 	Point
+// 	Sessions
+// 	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
+// }
 
 type TouchWaitThenCaptureArgs struct {
 	Point
@@ -145,14 +145,16 @@ type InputTextArgs struct {
 }
 
 type KeyArgs struct {
-	Key     string `json:"key" jsonschema:"W3CKeyboardEventCode, e.g., 'Enter', 'ArrowUp', 'KeyA', 'Digit3', 'F1', 'ShiftLeft'"`
-	Release bool   `json:"release" jsonschema:"Whether to release the key (for key up)"`
+	Key       string   `json:"key" jsonschema:"W3CKeyboardEventCode, e.g., 'Enter', 'ArrowUp', 'KeyA', 'Digit3', 'F1', 'ShiftLeft'"`
+	Modifiers []string `json:"modifiers,omitempty" jsonschema:"List of modifier keys (Shift, Control, Alt, Meta)"`
+	Release   bool     `json:"release" jsonschema:"Whether to release the key (for key up)"`
 	Sessions
 }
 
 type KeyAndroidKeyCodeArgs struct {
-	AndroidKeyCode uint32 `json:"android_key_code" jsonschema:"Android key code to press"`
-	Release        bool   `json:"release" jsonschema:"Whether to release the key after pressing"`
+	AndroidKeyCode uint32   `json:"android_key_code" jsonschema:"Android key code to press"`
+	Modifiers      []string `json:"modifiers,omitempty" jsonschema:"List of modifier keys (Shift, Ctrl, Alt, Meta)"`
+	Release        bool     `json:"release" jsonschema:"Whether to release the key after pressing"`
 	Sessions
 }
 
@@ -674,7 +676,7 @@ func (m *MCPManager) InitTools() {
 	addAction(m, "key",
 		"Press a key with optional release flag."+sessionIDDesc,
 		func(ctx context.Context, a KeyArgs) (string, error) {
-			err := m.manager.Key(a.Key, a.Release, a.SessionIDs...)
+			err := m.manager.Key(a.Key, a.Modifiers, a.Release, a.SessionIDs...)
 			return fmt.Sprintf("key: %s (release: %v)", a.Key, a.Release), err
 		})
 
@@ -682,21 +684,21 @@ func (m *MCPManager) InitTools() {
 		"Release a key."+sessionIDDesc,
 		func(ctx context.Context, a KeyArgs) (string, error) {
 			a.Release = true
-			err := m.manager.KeyRelease(a.Key, a.SessionIDs...)
+			err := m.manager.KeyRelease(a.Key, a.Modifiers, a.SessionIDs...)
 			return fmt.Sprintf("key: %s (release: %v)", a.Key, a.Release), err
 		})
 
 	addAction(m, "key_android_key_code",
 		"Press an Android key with optional release flag. Also can be used to non-Android devices. Useful when you want to send a key that only exists on Android, e.g., Home(3)."+sessionIDDesc,
 		func(ctx context.Context, a KeyAndroidKeyCodeArgs) (string, error) {
-			err := m.manager.KeyAndroidKeyCode(a.AndroidKeyCode, a.Release, a.SessionIDs...)
+			err := m.manager.KeyAndroidKeyCode(a.AndroidKeyCode, a.Modifiers, a.Release, a.SessionIDs...)
 			return fmt.Sprintf("Android key code: %d (release: %v)", a.AndroidKeyCode, a.Release), err
 		})
 
 	addAction(m, "key_android_key_code_release",
 		"Release an Android key. Also can be used to non-Android devices."+sessionIDDesc,
 		func(ctx context.Context, a KeyAndroidKeyCodeArgs) (string, error) {
-			err := m.manager.KeyAndroidKeyCodeRelease(a.AndroidKeyCode, a.SessionIDs...)
+			err := m.manager.KeyAndroidKeyCodeRelease(a.AndroidKeyCode, a.Modifiers, a.SessionIDs...)
 			return fmt.Sprintf("Android key code: %d (release: true)", a.AndroidKeyCode), err
 		})
 

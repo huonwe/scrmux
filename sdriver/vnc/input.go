@@ -65,14 +65,185 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 	}
 }
 
+const (
+	ametaShiftMask    uint32 = 0x01 | 0x40 | 0x80       // AMETA_SHIFT_ON | LEFT | RIGHT
+	ametaAltMask      uint32 = 0x02 | 0x10 | 0x20       // AMETA_ALT_ON | LEFT | RIGHT
+	ametaCtrlMask     uint32 = 0x1000 | 0x2000 | 0x4000 // AMETA_CTRL_ON | LEFT | RIGHT
+	ametaMetaMask     uint32 = 0x10000 | 0x20000 | 0x40000
+	ametaCapsLockMask uint32 = 0x100000 // AMETA_CAPS_LOCK_ON
+)
+
+const (
+	vncModShift uint8 = 1 << iota // 1
+	vncModCtrl                    // 2
+	vncModAlt                     // 4
+	vncModMeta                    // 8
+)
+const (
+	xkShiftL   uint32 = 0xFFE1
+	xkShiftR   uint32 = 0xFFE2
+	xkControlL uint32 = 0xFFE3
+	xkControlR uint32 = 0xFFE4
+	xkMetaL    uint32 = 0xFFE7
+	xkMetaR    uint32 = 0xFFE8
+	xkAltL     uint32 = 0xFFE9
+	xkAltR     uint32 = 0xFFEA
+	xkSuperL   uint32 = 0xFFEB
+	xkSuperR   uint32 = 0xFFEC
+)
+
+var vncModTable = []struct {
+	ametaMask uint32
+	modBit    uint8
+	keySym    uint32
+}{
+	{ametaShiftMask, vncModShift, xkShiftL},
+	{ametaCtrlMask, vncModCtrl, xkControlL},
+	{ametaAltMask, vncModAlt, xkAltL},
+	{ametaMetaMask, vncModMeta, xkSuperL},
+}
+
 func (d *Driver) sendKeyEvent(e *sdriver.KeyEvent) error {
-	keySym := androidKeyToKeySym(e.KeyCode)
-	if keySym == 0 {
+	baseKeySym := androidKeyToKeySym(e.KeyCode)
+	if baseKeySym == 0 {
 		return fmt.Errorf("vnc: unsupported Android key code %d", e.KeyCode)
 	}
+
+	down := e.Action == 0
+	if down && e.Repeat > 0 {
+		return nil
+	}
+
 	d.inputMu.Lock()
 	defer d.inputMu.Unlock()
-	return d.rfb.sendKeyEvent(e.Action == 0, keySym)
+
+	if isModifierKeySym(baseKeySym) {
+		d.updateModifierState(baseKeySym, down)
+		return d.rfb.sendKeyEvent(down, baseKeySym)
+	}
+
+	if down {
+		if err := d.syncModifiers(e.Modifiers); err != nil {
+			return err
+		}
+
+		// 根据 Shift / CapsLock 将基础 KeySym 转换为实际字符对应的 KeySym（如 '/' -> '?'）
+		keySym := applyModifiersToKeySym(baseKeySym, e.Modifiers)
+		if d.pressedKeySyms == nil {
+			d.pressedKeySyms = make(map[uint32]uint32)
+		}
+		d.pressedKeySyms[e.KeyCode] = keySym
+
+		return d.rfb.sendKeyEvent(true, keySym)
+	}
+
+	// 抬起时优先释放 DOWN 阶段实际发出的 KeySym，避免先松开 Shift 导致 KeySym 不匹配
+	keySym := baseKeySym
+	if prev, ok := d.pressedKeySyms[e.KeyCode]; ok {
+		keySym = prev
+		delete(d.pressedKeySyms, e.KeyCode)
+	}
+
+	if err := d.rfb.sendKeyEvent(false, keySym); err != nil {
+		return err
+	}
+	return d.syncModifiers(e.Modifiers)
+}
+
+// applyModifiersToKeySym 按美式键盘布局将未偏移的 KeySym 转换为 Shift/CapsLock 后的 KeySym
+func applyModifiersToKeySym(keySym uint32, meta uint32) uint32 {
+	shift := meta&ametaShiftMask != 0
+	capsLock := meta&ametaCapsLockMask != 0
+
+	// 字母 a-z (0x0061..0x007A)：Shift 与 CapsLock 异或决定大小写
+	if keySym >= 'a' && keySym <= 'z' {
+		if shift != capsLock {
+			return keySym - 0x20 // 转为 'A'..'Z' (0x0041..0x005A)
+		}
+		return keySym
+	}
+
+	if !shift {
+		return keySym
+	}
+
+	// 数字 0-9 (0x0030..0x0039) -> )!@#$%^&*(
+	if keySym >= '0' && keySym <= '9' {
+		const shiftedDigits = ")!@#$%^&*("
+		return uint32(shiftedDigits[keySym-'0'])
+	}
+
+	// 标点符号 Shift 映射
+	switch keySym {
+	case '`': // 0x0060
+		return '~' // 0x007E
+	case '-': // 0x002D
+		return '_' // 0x005F
+	case '=': // 0x003D
+		return '+' // 0x002B
+	case '[': // 0x005B
+		return '{' // 0x007B
+	case ']': // 0x005D
+		return '}' // 0x007D
+	case '\\': // 0x005C
+		return '|' // 0x007C
+	case ';': // 0x003B
+		return ':' // 0x003A
+	case '\'': // 0x0027
+		return '"' // 0x0022
+	case ',': // 0x002C
+		return '<' // 0x003C
+	case '.': // 0x002E
+		return '>' // 0x003E
+	case '/': // 0x002F
+		return '?' // 0x003F
+	default:
+		return keySym
+	}
+}
+
+func (d *Driver) syncModifiers(meta uint32) error {
+	for _, m := range vncModTable {
+		want := meta&m.ametaMask != 0
+		have := d.activeMods&m.modBit != 0
+		if want == have {
+			continue
+		}
+		if err := d.rfb.sendKeyEvent(want, m.keySym); err != nil {
+			return err
+		}
+		if want {
+			d.activeMods |= m.modBit
+		} else {
+			d.activeMods &^= m.modBit
+		}
+	}
+	return nil
+}
+
+func (d *Driver) updateModifierState(keySym uint32, down bool) {
+	var bit uint8
+	switch keySym {
+	case xkShiftL, xkShiftR:
+		bit = vncModShift
+	case xkControlL, xkControlR:
+		bit = vncModCtrl
+	case xkAltL, xkAltR:
+		bit = vncModAlt
+	case xkMetaL, xkMetaR, xkSuperL, xkSuperR:
+		bit = vncModMeta
+	default:
+		return
+	}
+	if down {
+		d.activeMods |= bit
+	} else {
+		d.activeMods &^= bit
+	}
+}
+
+func isModifierKeySym(ks uint32) bool {
+	return ks >= 0xFFE1 && ks <= 0xFFEE
 }
 
 // sendTextEvent 支持 ASCII 以及通过 X11 Unicode KeySym (0x01000000 | rune) 直接输入多语言字符。

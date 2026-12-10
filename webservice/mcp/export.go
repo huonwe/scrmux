@@ -266,19 +266,19 @@ func (m *Manager) DragRelease(x, y uint32, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.DragRelease(x, y) })
 }
 
-func (m *Manager) Key(W3CKeyboardEventCode string, release bool, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.Key(W3CKeyboardEventCode, release) })
+func (m *Manager) Key(W3CKeyboardEventCode string, modifiers []string, release bool, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.Key(W3CKeyboardEventCode, modifiers, release) })
 }
-func (m *Manager) KeyRelease(W3CKeyboardEventCode string, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyRelease(W3CKeyboardEventCode) })
-}
-
-func (m *Manager) KeyAndroidKeyCode(AndroidKeyCode uint32, release bool, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyAndroidKeyCode(AndroidKeyCode, release) })
+func (m *Manager) KeyRelease(W3CKeyboardEventCode string, modifiers []string, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyRelease(W3CKeyboardEventCode, modifiers) })
 }
 
-func (m *Manager) KeyAndroidKeyCodeRelease(AndroidKeyCode uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyAndroidKeyCodeRelease(AndroidKeyCode) })
+func (m *Manager) KeyAndroidKeyCode(AndroidKeyCode uint32, modifiers []string, release bool, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyAndroidKeyCode(AndroidKeyCode, modifiers, release) })
+}
+
+func (m *Manager) KeyAndroidKeyCodeRelease(AndroidKeyCode uint32, modifiers []string, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.KeyAndroidKeyCodeRelease(AndroidKeyCode, modifiers) })
 }
 
 func (m *Manager) Text(text string, sessionIDs ...string) error {

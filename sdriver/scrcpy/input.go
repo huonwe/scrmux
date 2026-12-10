@@ -56,11 +56,11 @@ func (da *ScrcpyDriver) SendKeyEvent(e *sdriver.KeyEvent) error {
 
 	buf := make([]byte, 14)
 
-	buf[0] = TYPE_INJECT_KEYCODE                    // Type
-	buf[1] = e.Action                               // Action
-	binary.BigEndian.PutUint32(buf[2:6], e.KeyCode) // KeyCode (4 bytes)
-	binary.BigEndian.PutUint32(buf[6:10], 0)        // Repeat (4 bytes)
-	binary.BigEndian.PutUint32(buf[10:14], 0)       // Meta (4 bytes)
+	buf[0] = TYPE_INJECT_KEYCODE                        // Type
+	buf[1] = e.Action                                   // Action
+	binary.BigEndian.PutUint32(buf[2:6], e.KeyCode)     // KeyCode (4 bytes)
+	binary.BigEndian.PutUint32(buf[6:10], e.Repeat)     // Repeat (4 bytes)
+	binary.BigEndian.PutUint32(buf[10:14], e.Modifiers) // Meta (4 bytes)
 
 	return da.writeControl(buf)
 }

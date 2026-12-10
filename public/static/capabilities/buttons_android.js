@@ -4,87 +4,61 @@ import { SendPacket } from '../connection.js';
 const TYPE_KEY = 0x00; // key event
 const TYPE_KEY_ACTION_DOWN = 0;
 const TYPE_KEY_ACTION_UP = 1;
-
-function homeButton() {
-    // KEYCODE_HOME = 3
-    const KEYCODE_HOME = 3;
-
-    // Send Down
-    let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_HOME);
-    SendPacket(p);
-
-    // Send Up
-    p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_HOME);
-    SendPacket(p);
-}
-
-function volumeUpButton() {
-    const KEYCODE_VOLUME_UP = 24;
-    let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_VOLUME_UP);
-    SendPacket(p);
-    p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_VOLUME_UP);
-    SendPacket(p);
-}
-
-function volumeDownButton() {
-    const KEYCODE_VOLUME_DOWN = 25;
-    let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_VOLUME_DOWN);
-    SendPacket(p);
-    p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_VOLUME_DOWN);
-    SendPacket(p);
-}
-
-function powerButton() {
-    const KEYCODE_POWER = 26;
-    let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_POWER);
-    SendPacket(p);
-    p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_POWER);
-    SendPacket(p);
-}
+const TYPE_ROTATE = 0x0B; // rotate event
 
 function pressButton(keyCode) {
-    let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, keyCode);
-    SendPacket(p);
+    SendPacket(createKeyPacket(TYPE_KEY_ACTION_DOWN, keyCode));
 }
 
 function releaseButton(keyCode) {
-    let p = createKeyPacket(TYPE_KEY_ACTION_UP, keyCode);
-    SendPacket(p);
+    SendPacket(createKeyPacket(TYPE_KEY_ACTION_UP, keyCode));
+}
+
+function clickButton(keyCode) {
+    pressButton(keyCode);
+    releaseButton(keyCode);
+}
+
+function homeButton() {
+    clickButton(3); // KEYCODE_HOME
 }
 
 function backButton() {
-    const KEYCODE_BACK = 4;
-    let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_BACK);
-    SendPacket(p);
-    p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_BACK);
-    SendPacket(p);
+    clickButton(4); // KEYCODE_BACK
+}
+
+function volumeUpButton() {
+    clickButton(24); // KEYCODE_VOLUME_UP
+}
+
+function volumeDownButton() {
+    clickButton(25); // KEYCODE_VOLUME_DOWN
+}
+
+function powerButton() {
+    clickButton(26); // KEYCODE_POWER
 }
 
 function menuButton() {
-    const KEYCODE_APP_SWITCH = 187;
-    let p = createKeyPacket(TYPE_KEY_ACTION_DOWN, KEYCODE_APP_SWITCH);
-    SendPacket(p);
-    p = createKeyPacket(TYPE_KEY_ACTION_UP, KEYCODE_APP_SWITCH);
-    SendPacket(p);
+    clickButton(187); // KEYCODE_APP_SWITCH
 }
 
-
-
-
-
-const TYPE_ROTATE = 0x0B; // rotate event
 function createRotatePacket() {
     const buffer = new ArrayBuffer(1);
     const view = new DataView(buffer);
     view.setUint8(0, TYPE_ROTATE);
     return buffer;
 }
-function createKeyPacket(action, keyCode) {
-    const buffer = new ArrayBuffer(4);
+
+// 12 字节协议包: [Type(1B), Action(1B), KeyCode(2B), Repeat(4B), Modifiers(4B)]
+function createKeyPacket(action, keyCode, repeat = 0, modifiers = 0) {
+    const buffer = new ArrayBuffer(12);
     const view = new DataView(buffer);
     view.setUint8(0, TYPE_KEY);
     view.setUint8(1, action);
-    view.setUint16(2, keyCode);
+    view.setUint16(2, keyCode, false);
+    view.setUint32(4, repeat, false);
+    view.setUint32(8, modifiers, false);
     return buffer;
 }
 

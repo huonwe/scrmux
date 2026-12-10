@@ -464,56 +464,77 @@ func (s *ViewSession) DragRelease(posX, posY uint32) error {
 	return s.MouseRelease()
 }
 
-func (s *ViewSession) Key(W3CKeyboardEventKey string, release bool) error {
+const (
+	ametaShift uint32 = 0x01 | 0x40       // AMETA_SHIFT_ON | AMETA_SHIFT_LEFT_ON
+	ametaAlt   uint32 = 0x02 | 0x10       // AMETA_ALT_ON | AMETA_ALT_LEFT_ON
+	ametaCtrl  uint32 = 0x1000 | 0x2000   // AMETA_CTRL_ON | AMETA_CTRL_LEFT_ON
+	ametaMeta  uint32 = 0x10000 | 0x20000 // AMETA_META_ON | AMETA_META_LEFT_ON
+)
+
+var modifierToMeta = map[string]uint32{
+	"Shift":   ametaShift,
+	"Ctrl":    ametaCtrl,
+	"Control": ametaCtrl, // 兼容 W3C KeyboardEvent.key 标准名称
+	"Alt":     ametaAlt,
+	"Meta":    ametaMeta,
+}
+
+func parseModifiers(modifiers []string) uint32 {
+	var result uint32
+	for _, mod := range modifiers {
+		if m, ok := modifierToMeta[mod]; ok {
+			result |= m
+		}
+	}
+	return result
+}
+
+func (s *ViewSession) Key(W3CKeyboardEventKey string, modifiers []string, release bool) error {
+	androidKeyCode, ok := codeToKeyCode[W3CKeyboardEventKey]
+	if !ok || androidKeyCode == 0 {
+		return fmt.Errorf("unsupported key: %s", W3CKeyboardEventKey)
+	}
+	return s.KeyAndroidKeyCode(androidKeyCode, modifiers, release)
+}
+
+func (s *ViewSession) KeyAndroidKeyCode(AndroidKeyCode uint32, modifiers []string, release bool) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	androidKeyCode := codeToKeyCode[W3CKeyboardEventKey]
+
 	if err := s.sendControl(&sdriver.KeyEvent{
-		Action: sdriver.INPUT_ACTION_DOWN, KeyCode: androidKeyCode,
+		Action:    sdriver.INPUT_ACTION_DOWN,
+		KeyCode:   AndroidKeyCode,
+		Modifiers: parseModifiers(modifiers),
 	}); err != nil {
 		return err
 	}
 	if release {
 		time.Sleep(30 * time.Millisecond)
 		return s.sendControl(&sdriver.KeyEvent{
-			Action: sdriver.INPUT_ACTION_UP, KeyCode: androidKeyCode,
+			Action:    sdriver.INPUT_ACTION_UP,
+			KeyCode:   AndroidKeyCode,
+			Modifiers: 0, // 单次组合键释放时清零修饰位，防止 Sunshine 修饰键残留
 		})
 	}
 	return nil
 }
 
-func (s *ViewSession) KeyAndroidKeyCode(AndroidKeyCode uint32, release bool) error {
-	s.inputActionMutex.Lock()
-	defer s.inputActionMutex.Unlock()
-	if err := s.sendControl(&sdriver.KeyEvent{
-		Action: sdriver.INPUT_ACTION_DOWN, KeyCode: AndroidKeyCode,
-	}); err != nil {
-		return err
+func (s *ViewSession) KeyRelease(W3CKeyboardEventKey string, modifiers []string) error {
+	androidKeyCode, ok := codeToKeyCode[W3CKeyboardEventKey]
+	if !ok || androidKeyCode == 0 {
+		return fmt.Errorf("unsupported key: %s", W3CKeyboardEventKey)
 	}
-	if release {
-		time.Sleep(30 * time.Millisecond)
-		return s.sendControl(&sdriver.KeyEvent{
-			Action: sdriver.INPUT_ACTION_UP, KeyCode: AndroidKeyCode,
-		})
-	}
-	return nil
+	return s.KeyAndroidKeyCodeRelease(androidKeyCode, modifiers)
 }
 
-func (s *ViewSession) KeyRelease(W3CKeyboardEventKey string) error {
+func (s *ViewSession) KeyAndroidKeyCodeRelease(AndroidKeyCode uint32, modifiers []string) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	androidKeyCode := codeToKeyCode[W3CKeyboardEventKey]
 
 	return s.sendControl(&sdriver.KeyEvent{
-		Action: sdriver.INPUT_ACTION_UP, KeyCode: androidKeyCode,
-	})
-}
-
-func (s *ViewSession) KeyAndroidKeyCodeRelease(AndroidKeyCode uint32) error {
-	s.inputActionMutex.Lock()
-	defer s.inputActionMutex.Unlock()
-	return s.sendControl(&sdriver.KeyEvent{
-		Action: sdriver.INPUT_ACTION_UP, KeyCode: AndroidKeyCode,
+		Action:    sdriver.INPUT_ACTION_UP,
+		KeyCode:   AndroidKeyCode,
+		Modifiers: parseModifiers(modifiers),
 	})
 }
 

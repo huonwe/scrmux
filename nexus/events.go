@@ -83,12 +83,14 @@ func parseMouseEvent(raw []byte) (*sdriver.MouseEvent, error) {
 }
 
 func parseKeyEvent(raw []byte) (*sdriver.KeyEvent, error) {
-	if len(raw) != 4 {
+	if len(raw) != 12 {
 		return nil, fmt.Errorf("invalid key event message length: %d", len(raw))
 	}
 	e := &sdriver.KeyEvent{
-		Action:  raw[1],
-		KeyCode: uint32(binary.BigEndian.Uint16(raw[2:4])),
+		Action:    raw[1],
+		KeyCode:   uint32(binary.BigEndian.Uint16(raw[2:4])),
+		Repeat:    binary.BigEndian.Uint32(raw[4:8]),
+		Modifiers: binary.BigEndian.Uint32(raw[8:12]),
 	}
 	return e, nil
 }

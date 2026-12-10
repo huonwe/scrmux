@@ -45,11 +45,13 @@ type Driver struct {
 	forceIDR   atomic.Bool
 
 	// 输入状态
-	inputMu    sync.Mutex
-	mouseX     uint16
-	mouseY     uint16
-	buttonMask uint8
-	touchDown  bool
+	inputMu        sync.Mutex
+	mouseX         uint16
+	mouseY         uint16
+	buttonMask     uint8
+	touchDown      bool
+	activeMods     uint8
+	pressedKeySyms map[uint32]uint32 // e.KeyCode -> 实际发送的 KeySym
 }
 
 // New 初始化 VNC 会话（TCP 建连 + RFB 3.8 鉴权与分辨率协商）。

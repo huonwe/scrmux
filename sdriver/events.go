@@ -113,8 +113,10 @@ func (e AbsMouseEvent) Type() EventType {
 }
 
 type KeyEvent struct {
-	Action  uint8
-	KeyCode uint32
+	Action    uint8
+	KeyCode   uint32
+	Repeat    uint32 // 重复次数
+	Modifiers uint32 // 修饰键状态 (例如 Ctrl/Alt/Shift)
 }
 
 func (e KeyEvent) Type() EventType {
