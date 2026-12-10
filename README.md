@@ -4,7 +4,6 @@
   Scrmux
 </h1>
 <p align="center">
-  <img src="https://img.shields.io/badge/Code-AI--assisted%20%7C%20No%20vibe%20coding-0ea5e9" alt="Code Style">
   <a href="https://github.com/huonwe/scrmux/releases"><img src="https://img.shields.io/github/v/release/huonwe/scrmux?color=blue" alt="GitHub Release"></a>
   <a href="https://hub.docker.com/r/dukihiroi/webscreen"><img src="https://img.shields.io/docker/pulls/dukihiroi/webscreen?logo=docker&label=Docker%20Pulls" alt="Docker Pulls"></a>
   <a href="https://github.com/huonwe/scrmux/commits/main"><img src="https://img.shields.io/github/last-commit/huonwe/scrmux" alt="Last Commit"></a>
