@@ -417,29 +417,28 @@ func (s *ViewSession) fingerDrag(posX1, posY1, posX2, posY2, hold_ms uint32, ste
 	}
 
 	isPressed := false
+	needCleanup := true
 	releaseX, releaseY := posX1, posY1
 
 	defer func() {
-		// 中途任意环节报错（或正常释放失败）时，自动补发抬起事件，防止远程触控卡死
-		if isPressed {
+		// 仅在中间步骤报错提前返回时补发抬起，正常结束（含 release=false）不再触发
+		if needCleanup && isPressed {
 			_ = s.FingerOff(releaseX, releaseY)
 		}
 	}()
 
-	// 1. 起点按下（显式传 50ms 稳定时间，避免触发 FingerWithoutRelease 传 0 时的 300ms 默认长按）
 	if err := s.FingerOn(posX1, posY1); err != nil {
 		return err
 	}
 	isPressed = true
 	time.Sleep(time.Duration(hold_ms) * time.Millisecond)
 
-	// 2. 平滑滑动到终点
 	if err := s.FingerMove(posX1, posY1, posX2, posY2, uint32(steps)*10); err != nil {
 		return err
 	}
 	releaseX, releaseY = posX2, posY2
 	time.Sleep(time.Duration(settle_ms) * time.Millisecond)
-	// 3. 终点抬起释放
+
 	if release {
 		if err := s.FingerOff(posX2, posY2); err != nil {
 			return err
@@ -447,6 +446,7 @@ func (s *ViewSession) fingerDrag(posX1, posY1, posX2, posY2, hold_ms uint32, ste
 		isPressed = false
 	}
 
+	needCleanup = false
 	return nil
 }
 
@@ -461,7 +461,17 @@ func (s *ViewSession) DragRelease(posX, posY uint32) error {
 	if s.deviceCaps.IsAndroid {
 		return s.FingerOff(posX, posY)
 	}
-	return s.MouseRelease()
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
+	return s.sendControl(&sdriver.AbsMouseEvent{
+		Action:  sdriver.INPUT_ACTION_UP,
+		PosX:    posX,
+		PosY:    posY,
+		Buttons: sdriver.BUTTON_PRIMARY,
+	})
 }
 
 const (
