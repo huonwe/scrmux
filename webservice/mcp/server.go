@@ -20,7 +20,7 @@ func NewMCPServer(n *nexus.Nexus) *MCPManager {
 		Instructions: `You control remote screens (Android phones or desktops) through scrmux.
 Workflow:
 1. Call 'list_devices' to find devices, then 'start_session' with a device's remote_uuid. Use 'list_sessions' to see active sessions and their session_id values. Call 'stop_session' or 'stop_all_sessions' when finished.
-2. Input tools accept an optional 'session_id'. Omit it when exactly one session is active; with several sessions you must pass a session_id, or pass "all" to broadcast the action to every active session. 'screenshot' needs a single session.
+2. Input tools accept an optional 'session_ids'. Omit it when exactly one session is active or broadcast to all active sessions. 'screenshot' needs a single session.
 3. ALWAYS call 'screenshot' first to inspect the current screen if the last action has no screenshot returned or you are unsure of the current state.
 4. All coordinates use a normalized 0-1000 integer grid: (0, 0) is the top-left corner, (1000, 1000) is the bottom-right corner, and (500, 500) is the screen center. Aim at the visual center of the target.
 5. After each action, call 'screenshot' again to verify the result before the next step if this action did not return a screenshot.
