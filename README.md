@@ -85,7 +85,7 @@ services:
       - ./data:/scrmux/data
     environment:
       - TLS=true
-      - LISTEN="0.0.0.0:8081"
+      - LISTEN=0.0.0.0:8081
 ```
 
 You might also change/add options in `data/config.yml`
@@ -112,7 +112,7 @@ For all targets: `ffmpeg` if you want to use `mcp`
 
 | Target Backend | Server Requirements |
 | :--- | :--- |
-| **GameStream (`Sunshine` / `Wolf`), VNC** | **Zero extra dependencies** — works out of the box with the single scrmux binary. |
+| **GameStream (`Sunshine` / `Wolf`), VNC** | ffmpeg |
 | **Android (`scrcpy`)** | `adb` (`android-tools`) in your `PATH`. *(If missing, scrmux will attempt to download it automatically.)* Devices without an Opus encoder also need `ffmpeg` with AAC decoding and `libopus` encoding in `PATH`; otherwise audio is disabled. The AAC fallback supports 48 kHz stereo AAC-LC. |
 | **Linux Virtual Desktop** | `xvfb`, `ffmpeg`, `xfce4`, `sway`, `wf-recorder`, and `seatd` (plus `uinput` permissions for mouse/keyboard injection). |
 | **RK3588 HDMI-in** | Armbian/vendor kernel with `rk3588-hdmirx` enabled, FFmpeg with RKMPP support (e.g., `/usr/lib/jellyfin-ffmpeg/ffmpeg`), `v4l-utils`, and `sudo chmod 666 /dev/mpp_service`. |
@@ -214,7 +214,7 @@ services:
       - ./data:/scrmux/data
     environment:
       - TLS=true
-      - LISTEN="0.0.0.0:8081"
+      - LISTEN=0.0.0.0:8081
 
 ```
 
