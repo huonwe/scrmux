@@ -25,7 +25,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 	return []sdriver.ConfigParamDescription{
 		// {Name: "device_ip", Type: "string", Required: false, Default: "127.0.0.1", Badge: true, Description: "VNC server IP address"},
 		// {Name: "device_port", Type: "integer", Required: false, Default: 5900, Description: "VNC server port"},
-		{Name: "vnc_password", Type: "string", Required: false, Default: "", Description: "VNC server password"},
+		// {Name: "vnc_password", Type: "string", Required: false, Default: "", Description: "VNC server password"},
 		// {Name: "video_codec", Type: "string", Required: true, Default: "h264", Options: []string{"h264", "h265"}, Description: "video codec"},
 		{Name: "frame_rate", Type: "integer", Required: true, Default: 60, Options: []string{"30", "60", "90", "120"}, Description: "stream frame rate"},
 		{Name: "video_bit_rate", Type: "slider", Required: true, Default: 10, Min: 1, Max: 100, Step: 1, Unit: "Mbps", Badge: true, Description: "video bit rate"},
