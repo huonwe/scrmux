@@ -668,7 +668,9 @@ function bindToolbarEvents() {
         });
     });
     document.getElementById('openVncCreateBtn')?.addEventListener('click', () => {
-        openCreateVncDeviceModal();
+        openCreateVncDeviceModal({
+            onCreated: () => refreshDevices(),
+        });
     });
 }
 
