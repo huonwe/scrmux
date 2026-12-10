@@ -114,6 +114,13 @@ func main() {
 		}
 		log.Fatalln(consts.ColorRed + message + consts.ColorReset)
 	}
+	if !config.DisableMCP && (config.MCPSecret == "" || config.MCPSecret == "change_before_use") {
+		message := "MCP secret is not set or is the default value! Please set a proper MCP secret in the config.yml"
+		if err := showErrorDialog("Invalid MCP secret", message); err != nil {
+			log.Printf("Failed to show error dialog: %v", err)
+		}
+		log.Fatalln(consts.ColorRed + message + consts.ColorReset)
+	}
 
 	webMaster := webservice.New(config, pub)
 	log.Printf("Data directory: %s", DATA_DIR)
