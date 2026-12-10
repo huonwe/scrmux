@@ -22,6 +22,7 @@ const (
 	maxCaptureBytes    = 16 << 20
 	ffmpegRestartDelay = 1 * time.Second
 	captureFPS         = 5 // 每秒最多编码 N 帧（例如 5 帧 = 200ms 间隔，10 帧 = 100ms 间隔）
+	maxLength          = 1280
 )
 
 var (
@@ -107,8 +108,8 @@ func startResidentFFmpeg(parentCtx context.Context, codec string, fps int, state
 
 	minInterval := 1.0 / float64(fps)
 	vf := fmt.Sprintf(
-		"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,%.4f)',scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-		minInterval,
+		"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,%.4f)',scale='min(max_length,iw)':'min(max_length,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+		minInterval, maxLength,
 	)
 
 	ctx, cancel := context.WithCancel(parentCtx)
