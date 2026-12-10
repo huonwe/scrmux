@@ -4,6 +4,7 @@ const translations = {
     refresh: { en: "Refresh", cn: "刷新", jp: "更新" },
     close: { en: "Close", cn: "关闭", jp: "閉じる" },
     cancel: { en: "Cancel", cn: "取消", jp: "キャンセル" },
+    create: { en: "Create", cn: "创建", jp: "作成" },
     confirm: { en: "OK", cn: "确定", jp: "OK" },
     save_settings: { en: "Save Settings", cn: "保存设置", jp: "設定を保存" },
     clear_local_storage: { en: "Clear local storage", cn: "清空本地存储", jp: "ローカルストレージを消去" },
