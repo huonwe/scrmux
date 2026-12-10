@@ -72,7 +72,7 @@ func TestMigrateDevicesPreservesIdentity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		device, err := QueryDeviceTypeByUUID(database, "stable-uuid")
+		device, err := QueryDeviceByUUID(database, "stable-uuid")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +123,7 @@ func TestIPv6MigrationAndNewDatabase(t *testing.T) {
 					t.Fatal(err)
 				}
 				if legacy {
-					device, err := QueryDeviceTypeByUUID(database, "v6")
+					device, err := QueryDeviceByUUID(database, "v6")
 					if err != nil || device.DeviceIP != "" || device.DeviceIPv6 != "fe80::1%4" || device.DevicePreferredIP != "fe80::1%4" {
 						t.Fatalf("migrated device = %+v, error %v", device, err)
 					}
@@ -138,7 +138,7 @@ func TestIPv6MigrationAndNewDatabase(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					got, err := QueryDeviceTypeByUUID(database, "new")
+					got, err := QueryDeviceByUUID(database, "new")
 					if err != nil || got.DeviceIP != device.DeviceIP || got.DeviceIPv6 != device.DeviceIPv6 {
 						t.Fatalf("new device = %+v, error %v", got, err)
 					}

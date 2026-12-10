@@ -142,6 +142,7 @@ func (wm *WebMaster) setRouter() {
 		api.GET("/device/streaming/status", wm.handleDeviceStreamingStatus)
 		api.POST("/device/updateDisplayName", wm.handleUpdateDeviceDisplayName)
 		api.GET("/device/configDescription", wm.handleDeviceConfigDescription)
+		api.POST("/vnc/create", wm.handleCreateVncDevice)
 		api.GET("/gamestream/discover", wm.handleGameStreamDiscover)
 		api.POST("/gamestream/pair", wm.handleGameStreamPair)
 		api.POST("/android/discover", wm.handleAndroidDiscover)

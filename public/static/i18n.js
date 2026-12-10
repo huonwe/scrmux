@@ -82,7 +82,7 @@ const translations = {
     connect_device: { en: "Connect Device", cn: "连接设备", jp: "デバイス接続" },
     connect_new_device: { en: "Connect New Device", cn: "连接新设备", jp: "新しいデバイスを接続" },
     ip_address: { en: "IP Address", cn: "IP 地址", jp: "IPアドレス" },
-    port_default: { en: "Port (Default 5555)", cn: "端口 (默认 5555)", jp: "ポート (デフォルト 5555)" },
+    port_default: { en: "Port", cn: "端口", jp: "ポート" },
     connect: { en: "Connect", cn: "连接", jp: "接続" },
     enter_ip: { en: "Please enter IP address", cn: "请输入 IP 地址", jp: "IPアドレスを入力してください" },
     connected_success: { en: "Connected successfully!", cn: "连接成功！", jp: "接続成功！" },
@@ -129,6 +129,8 @@ const translations = {
     gamestream_port_default: { en: "Port (default 47989)", cn: "端口 (默认 47989)", jp: "ポート（デフォルト 47989）" },
     gamestream_pin: { en: "Pairing PIN (4 digits)", cn: "配对 PIN 码 (4位)", jp: "ペアリング PIN (4桁)" },
     gamestream_pair_waiting: { en: "Enter this PIN on the GameStream host to complete pairing. Waiting for the pairing result...", cn: "请前往 GameStream 服务端输入此 PIN 码完成配对，正在等待配对结果...", jp: "GameStream ホストでこの PIN を入力してペアリングを完了してください。結果を待っています..." },
+    create_vnc_device: { en: "Create VNC Device", cn: "创建 VNC 设备", jp: "VNC デバイスを作成" },
+    password: { en: "Password", cn: "密码", jp: "パスワード" },
     // Global & Device Settings
     global_settings: { en: "Global Settings", cn: "全局设置", jp: "グローバル設定" },
     account_settings: { en: "Account settings", cn: "账户设置", jp: "アカウント設定" },

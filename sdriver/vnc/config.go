@@ -23,8 +23,8 @@ func parseCodec(raw string, def string) (string, error) {
 
 func ConfigDescription() []sdriver.ConfigParamDescription {
 	return []sdriver.ConfigParamDescription{
-		{Name: "device_ip", Type: "string", Required: false, Default: "127.0.0.1", Badge: true, Description: "VNC server IP address"},
-		{Name: "device_port", Type: "integer", Required: false, Default: 5900, Description: "VNC server port"},
+		// {Name: "device_ip", Type: "string", Required: false, Default: "127.0.0.1", Badge: true, Description: "VNC server IP address"},
+		// {Name: "device_port", Type: "integer", Required: false, Default: 5900, Description: "VNC server port"},
 		{Name: "vnc_password", Type: "string", Required: false, Default: "", Description: "VNC server password"},
 		// {Name: "video_codec", Type: "string", Required: true, Default: "h264", Options: []string{"h264", "h265"}, Description: "video codec"},
 		{Name: "frame_rate", Type: "integer", Required: true, Default: 60, Options: []string{"30", "60", "90", "120"}, Description: "stream frame rate"},
@@ -45,16 +45,6 @@ type vncConfig struct {
 
 func parseConfig(cfg map[string]string) (*vncConfig, error) {
 	log.Println("Parsing VNC config", cfg)
-	ip := strings.TrimSpace(cfg["device_ip"])
-	if ip == "" {
-		return nil, fmt.Errorf("vnc: device_ip is required")
-	}
-
-	port, err := positiveInt(cfg["device_port"], 5900, "device_port")
-	if err != nil {
-		return nil, err
-	}
-
 	codec, err := parseCodec(cfg["video_codec"], "h264")
 	if err != nil {
 		return nil, err
@@ -69,6 +59,16 @@ func parseConfig(cfg map[string]string) (*vncConfig, error) {
 	}
 
 	bitrate, err := parseBitrateKbps(cfg["video_bit_rate"], 8000)
+	if err != nil {
+		return nil, err
+	}
+
+	ip := strings.TrimSpace(cfg["device_ip"])
+	if ip == "" {
+		return nil, fmt.Errorf("vnc: device_ip is required")
+	}
+
+	port, err := positiveInt(cfg["device_port"], 5900, "device_port")
 	if err != nil {
 		return nil, err
 	}
@@ -103,6 +103,14 @@ func parseBitrateKbps(raw string, def int) (int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return def, nil
+	}
+	if strings.HasSuffix(raw, "M") {
+		raw = strings.TrimSuffix(raw, "M")
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 {
+			return 0, fmt.Errorf("vnc: invalid video_bit_rate %q", raw)
+		}
+		return v * 1000, nil
 	}
 	v, err := strconv.Atoi(raw)
 	if err != nil || v <= 0 {

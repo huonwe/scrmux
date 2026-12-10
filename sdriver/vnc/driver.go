@@ -58,7 +58,6 @@ func New(config map[string]string) (*Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	rfb, err := dialRFB(cfg)
 	if err != nil {
 		return nil, err

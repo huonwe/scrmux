@@ -151,7 +151,7 @@ func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
 	}
 
 	if e.WheelDeltaY != 0 {
-		if err := d.pulseWheelLocked(e.WheelDeltaY > 0, true); err != nil {
+		if err := d.pulseWheelLocked(e.WheelDeltaY < 0, true); err != nil {
 			return err
 		}
 	}
@@ -198,7 +198,7 @@ func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
 func (d *Driver) sendScrollEvent(e *sdriver.ScrollEvent) error {
 	d.inputMu.Lock()
 	defer d.inputMu.Unlock()
-
+	// log.Println("Scroll event:", e)
 	if e.VScroll != 0 {
 		if err := d.pulseWheelLocked(e.VScroll > 0, true); err != nil {
 			return err

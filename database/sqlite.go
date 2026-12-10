@@ -81,6 +81,7 @@ const deviceSchema = `CREATE TABLE devices (
 	device_ipv6 TEXT,
 	device_preferred_ip TEXT,
 	device_port INTEGER,
+	device_password TEXT,
 	device_created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 )`
 
@@ -124,6 +125,11 @@ func migrateDevices(db *sql.DB) error {
 		}
 		if !columns["device_preferred_ip"] {
 			if _, err := tx.Exec("ALTER TABLE devices ADD COLUMN device_preferred_ip TEXT"); err != nil {
+				return err
+			}
+		}
+		if !columns["device_password"] {
+			if _, err := tx.Exec("ALTER TABLE devices ADD COLUMN device_password TEXT"); err != nil {
 				return err
 			}
 		}

@@ -67,8 +67,10 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 | :--- | :--- | :--- | :--- |
 | **Android (`scrcpy`)** | Low-latency H.264 / H.265 + Audio | Multi-touch (pressure), UHID Mouse / Keyboard / Gamepad | Bidirectional File Transfer, Clipboard Sync |
 | **GameStream (`Sunshine` / `Wolf`)** | Low-latency H.264 / H.265 + Audio | Mouse, Keyboard, Touch, Gamepad | AV1 requires host and browser support |
+| **VNC** | H.264 / H.265 Video | Mouse, Keyboard | - |
 | **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | Need to be maintained |
 | **RK3588 (`rk3588-hdmirx`)** | HDMI-in via RKMPP hardware encoding | View-only | Tested on OrangePi 5 Plus Armbian vendor kernel |
+
 
 <details>
 <summary><b>📦 Quickstart (Docker)</b></summary>
@@ -90,8 +92,6 @@ services:
 You might also change/add options in `data/config.yml`
 </details>
 
-TODO:
-- [ ] VNC Protocol Support
 
 In the stream view, the statistics button toggles an overlay updated approximately once per second. It shows source resolution and, when active, the super-resolution output canvas size and completed render FPS, as well as video payload bitrate and decoded FPS (neither FPS is display FPS). WebRTC also shows RTT, RTP loss and jitter when the browser provides them; WebSocket shows its decoder queue, client-side skips since the overlay was enabled, and application-level RTT over the browser-to-scrmux control connection (not to the remote device). Unavailable values appear as `—`.
 
@@ -113,7 +113,7 @@ For all targets: `ffmpeg` if you want to use `mcp`
 
 | Target Backend | Server Requirements |
 | :--- | :--- |
-| **GameStream (`Sunshine` / `Wolf`)** | **Zero extra dependencies** — works out of the box with the single scrmux binary. |
+| **GameStream (`Sunshine` / `Wolf`), VNC** | **Zero extra dependencies** — works out of the box with the single scrmux binary. |
 | **Android (`scrcpy`)** | `adb` (`android-tools`) in your `PATH`. *(If missing, scrmux will attempt to download it automatically.)* Devices without an Opus encoder also need `ffmpeg` with AAC decoding and `libopus` encoding in `PATH`; otherwise audio is disabled. The AAC fallback supports 48 kHz stereo AAC-LC. |
 | **Linux Virtual Desktop** | `xvfb`, `ffmpeg`, `xfce4`, `sway`, `wf-recorder`, and `seatd` (plus `uinput` permissions for mouse/keyboard injection). |
 | **RK3588 HDMI-in** | Armbian/vendor kernel with `rk3588-hdmirx` enabled, FFmpeg with RKMPP support (e.g., `/usr/lib/jellyfin-ffmpeg/ffmpeg`), `v4l-utils`, and `sudo chmod 666 /dev/mpp_service`. |

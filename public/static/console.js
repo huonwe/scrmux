@@ -29,6 +29,9 @@ import {
     openGameStreamPairModal,
 } from './console-modules/gamestream-pair-ui.js';
 import { openAccountSettings } from './console-modules/account-ui.js';
+import {
+    openCreateVncDeviceModal,
+} from './console-modules/vnc-device-ui.js';
 
 const STREAMING_POLL_INTERVAL_MS = 3000;
 
@@ -61,7 +64,7 @@ function formatBitrate(value) {
 function getDeviceIcon(deviceType) {
     const type = String(deviceType || '').toLowerCase();
     if (type === 'gamestream') return 'sports_esports';
-    if (type === 'linux' || type === 'xvfb' || type === 'windows' || type === 'desktop') return 'desktop_windows';
+    if (type === 'linux' || type === 'xvfb' || type === 'windows' || type === 'desktop' || type === 'vnc') return 'desktop_windows';
     return 'smartphone';
 }
 
@@ -600,7 +603,7 @@ function bindToolbarEvents() {
     // PIN 登录无权修改账户，隐藏入口（服务端同样会拒绝）
     fetch('/api/auth/status').then(r => r.json()).then(s => {
         if (s.login_method === 'pin') accountBtn?.classList.add('hidden');
-    }).catch(() => {});
+    }).catch(() => { });
     document.querySelectorAll('.lang-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
             const lang = btn.dataset.lang;
@@ -664,6 +667,9 @@ function bindToolbarEvents() {
             onPaired: () => refreshDevices(),
         });
     });
+    document.getElementById('openVncCreateBtn')?.addEventListener('click', () => {
+        openCreateVncDeviceModal();
+    });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -673,4 +679,3 @@ document.addEventListener('DOMContentLoaded', () => {
     startStreamingStatusPolling();
 });
 
-// showToast("The Project has been renamed to scrmux. Please see github for details.", 'success');

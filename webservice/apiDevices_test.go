@@ -100,7 +100,7 @@ func TestDeviceResponseFieldsAndRename(t *testing.T) {
 			t.Fatalf("rename status = %d, want %d: %s", recorder.Code, tt.status, recorder.Body.String())
 		}
 	}
-	updated, err := db.QueryDeviceTypeByUUID(database, record.DeviceUUID)
+	updated, err := db.QueryDeviceByUUID(database, record.DeviceUUID)
 	if err != nil || updated.DeviceDisplayName != "new name" {
 		t.Fatalf("renamed device = %+v, error %v", updated, err)
 	}

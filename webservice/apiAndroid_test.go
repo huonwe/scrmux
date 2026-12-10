@@ -200,7 +200,7 @@ func TestRegisterAndroidDevicesBySerial(t *testing.T) {
 	if err := wm.registerDevice(db.DeviceInfo{DeviceType: consts.DEVICE_TYPE_ANDROID, DeviceID: devices[0].DeviceID}); err != nil {
 		t.Fatal(err)
 	}
-	updated, err := db.QueryDeviceTypeByUUID(database, devices[0].DeviceUUID)
+	updated, err := db.QueryDeviceByUUID(database, devices[0].DeviceUUID)
 	if err != nil {
 		t.Fatal(err)
 	}

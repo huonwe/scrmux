@@ -424,7 +424,7 @@ func (v *ViewSession) readWebSocketControlMessages(n *Nexus) {
 
 func setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error) {
 	// Implement the logic to set up a remote device using the provided remoteID
-	deviceInfo, err := db.QueryDeviceTypeByUUID(consts.DB, remoteUUID)
+	deviceInfo, err := db.QueryDeviceByUUID(consts.DB, remoteUUID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get device type for remoteID %s: %v", remoteUUID, err)
 	}
@@ -461,12 +461,14 @@ func setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error
 			return nil, fmt.Errorf("failed to create gamestream driver for remoteUUID %s: %v", remoteUUID, err)
 		}
 	case consts.DEVICE_TYPE_VNC:
-		if config["device_ip"] == "" {
-			config["device_ip"] = deviceInfo.DeviceIP
+		log.Printf("Setting up VNC driver for remoteUUID %s with device info: %+v", remoteUUID, deviceInfo)
+		config["device_ip"] = deviceInfo.DeviceIP
+		config["device_port"] = strconv.Itoa(deviceInfo.DevicePort)
+		decrypted, err := db.Decrypt(deviceInfo.DevicePassword)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decrypt VNC password for remoteUUID %s: %v", remoteUUID, err)
 		}
-		if config["device_port"] == "" && deviceInfo.DevicePort > 0 {
-			config["device_port"] = strconv.Itoa(deviceInfo.DevicePort)
-		}
+		config["vnc_password"] = decrypted
 		driver, err = vnc.New(config)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create vnc driver for remoteUUID %s: %v", remoteUUID, err)
