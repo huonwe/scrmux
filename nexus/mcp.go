@@ -108,8 +108,8 @@ func startResidentFFmpeg(parentCtx context.Context, codec string, fps int, state
 
 	minInterval := 1.0 / float64(fps)
 	vf := fmt.Sprintf(
-		"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,%.4f)',scale='min(max_length,iw)':'min(max_length,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-		minInterval, maxLength,
+		"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,%.4f)',scale='min(%d,iw)':'min(%d,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+		minInterval, maxLength, maxLength,
 	)
 
 	ctx, cancel := context.WithCancel(parentCtx)
