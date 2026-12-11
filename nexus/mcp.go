@@ -163,6 +163,9 @@ func startResidentFFmpeg(parentCtx context.Context, codec string, fps int, state
 		for scanner.Scan() {
 			log.Printf("[nexus mcp ffmpeg] %s", scanner.Text())
 		}
+		if err := scanner.Err(); err != nil {
+			log.Printf("[nexus mcp ffmpeg] stderr scanner error: %v", err)
+		}
 	}()
 
 	go func() {

@@ -197,23 +197,23 @@ const (
 // Android KeyEvent MetaState 修饰键掩码常量
 const (
 	META_NONE           uint32 = 0
-	META_SHIFT_ON              = 0x01
-	META_ALT_ON                = 0x02
-	META_SYM_ON                = 0x04
-	META_FUNCTION_ON           = 0x08
-	META_ALT_LEFT_ON           = 0x10
-	META_ALT_RIGHT_ON          = 0x20
-	META_SHIFT_LEFT_ON         = 0x40
-	META_SHIFT_RIGHT_ON        = 0x80
-	META_CTRL_ON               = 0x1000
-	META_CTRL_LEFT_ON          = 0x2000
-	META_CTRL_RIGHT_ON         = 0x4000
-	META_META_ON               = 0x10000
-	META_META_LEFT_ON          = 0x20000
-	META_META_RIGHT_ON         = 0x40000
-	META_CAPS_LOCK_ON          = 0x100000
-	META_NUM_LOCK_ON           = 0x200000
-	META_SCROLL_LOCK_ON        = 0x400000
+	META_SHIFT_ON       uint32 = 0x01
+	META_ALT_ON         uint32 = 0x02
+	META_SYM_ON         uint32 = 0x04
+	META_FUNCTION_ON    uint32 = 0x08
+	META_ALT_LEFT_ON    uint32 = 0x10
+	META_ALT_RIGHT_ON   uint32 = 0x20
+	META_SHIFT_LEFT_ON  uint32 = 0x40
+	META_SHIFT_RIGHT_ON uint32 = 0x80
+	META_CTRL_ON        uint32 = 0x1000
+	META_CTRL_LEFT_ON   uint32 = 0x2000
+	META_CTRL_RIGHT_ON  uint32 = 0x4000
+	META_META_ON        uint32 = 0x10000
+	META_META_LEFT_ON   uint32 = 0x20000
+	META_META_RIGHT_ON  uint32 = 0x40000
+	META_CAPS_LOCK_ON   uint32 = 0x100000
+	META_NUM_LOCK_ON    uint32 = 0x200000
+	META_SCROLL_LOCK_ON uint32 = 0x400000
 )
 
 // BrowserKeyEvent 对应前端 KeyboardEvent 序列化结构
