@@ -93,7 +93,7 @@ func (m *Manager) StartSession(remoteUUID string) error {
 	return nil
 }
 
-func (m *Manager) StopSession(remoteUUID string) error {
+func (m *Manager) StopSessionByRemoteUUID(remoteUUID string) error {
 	m.Lock()
 	defer m.Unlock()
 	sessionID := m.remoteUUID2sessionID[remoteUUID]

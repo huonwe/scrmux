@@ -23,7 +23,7 @@ const (
 )
 
 type Sessions struct {
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to send the action to all active sessions or only one session exists."`
+	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to apply the action to all active sessions or only one session exists."`
 }
 type Wait struct {
 	WaitMs uint32 `json:"wait_ms" jsonschema:"Idle or wait duration in milliseconds. Use this when waiting for countdowns, ads, or long loading screens before taking a screenshot. For longer waits, call 'wait' multiple times."`
@@ -285,7 +285,7 @@ func (m *MCPManager) InitTools() {
 	addAction(m, "stop_session",
 		"Stop the control session for a device by its remote_uuid and release the connection.",
 		func(ctx context.Context, a RemoteArgs) (string, error) {
-			if err := m.manager.StopSession(a.RemoteUUID); err != nil {
+			if err := m.manager.StopSessionByRemoteUUID(a.RemoteUUID); err != nil {
 				return "", err
 			}
 			return "Session stopped for " + a.RemoteUUID + ".", nil
