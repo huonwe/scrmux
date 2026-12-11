@@ -2,6 +2,7 @@ package vnc
 
 import (
 	"fmt"
+	"os/exec"
 	"scrmux/consts"
 	"scrmux/sdriver"
 	"sync"
@@ -69,6 +70,12 @@ func New(config map[string]string) (*Driver, error) {
 	if fbSize <= 0 {
 		rfb.close()
 		return nil, fmt.Errorf("vnc: invalid initial framebuffer size %dx%d", rfb.width, rfb.height)
+	}
+
+	_, err = exec.LookPath("ffmpeg")
+	if err != nil {
+		rfb.close()
+		return nil, fmt.Errorf("vnc: ffmpeg not found in PATH")
 	}
 
 	d := &Driver{
