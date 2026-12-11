@@ -8,6 +8,7 @@ import { initAudioPipeline, syncAudioWithStreamWorker } from '/static/connection
 import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js';
 import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection-translate.js';
 
+import { Capability } from './sdk/utils.js';
 import { pluginManager } from './sdk/plugin-manager.js';
 import { BUILTIN_PLUGINS } from './connection-default-plugins.js';
 const params = new URLSearchParams(window.location.search);
@@ -204,11 +205,12 @@ function handleNexusHandshake(event) {
             if (data.capabilities) {
                 const remoteCaps = data.capabilities;
                 const permission = data.permission;
-                remoteCapabilities = remoteCaps;
-                pluginManager.syncWithCapabilities(remoteCaps, permission);
+                remoteCapabilities = new Capability(remoteCaps);
+                pluginManager.syncWithCapabilities(remoteCapabilities, permission);
             }
         }
         if (data.status === "complete") {
+            if (!shareToken) loadScript('/static/connection-share.js');
             ShowToast(data.message, 3000);
 
         }
@@ -219,4 +221,20 @@ function handleNexusHandshake(event) {
         HandleBinaryData(bytes);
     }
 
+}
+
+function loadScript(src) {
+    return new Promise((resolve, reject) => {
+        // Check if script is already loaded
+        if (document.querySelector(`script[src="${src}"]`)) {
+            resolve();
+            return;
+        }
+        const script = document.createElement('script');
+        script.src = src;
+        script.type = 'module';
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+    });
 }

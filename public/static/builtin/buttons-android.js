@@ -18,7 +18,7 @@ export default definePlugin({
     description: 'Toolbar hardware controls (Volume, Power, Back, Home, Overview, Rotate) and portrait auto-rotation for Android.',
     author: 'scrmux',
     match: {
-        requiresCapabilities: ['can_control'],
+        abilities: ['can_input'],
         platforms: ['android'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },

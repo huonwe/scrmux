@@ -116,7 +116,8 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 		scid: "00000000",
 
 		capabilities: sdriver.DriverCaps{
-			IsAndroid: true,
+			Platform: sdriver.PLATFORM_ANDROID,
+			Protocol: sdriver.PROTOCOL_SCRCPY,
 		},
 	}
 	da.ctx, da.cancel = context.WithCancel(context.Background())
@@ -302,7 +303,7 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 		}
 		log.Printf("[scrcpy] Connected Device: %s", da.deviceName)
 		da.videoConn = conn
-		da.capabilities.CanVideo = true
+		da.capabilities.Abilities |= sdriver.ABILITY_CAN_VIDEO
 		codecID := readCodecID(conn)
 		da.mediaMeta.VideoCodec = codecID
 	}
@@ -331,7 +332,7 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 			} else if da.audioTranscoderPath != "" {
 				return nil, fmt.Errorf("scrcpy returned Opus when AAC was requested")
 			}
-			da.capabilities.CanAudio = true
+			da.capabilities.Abilities |= sdriver.ABILITY_CAN_AUDIO
 			da.mediaMeta.AudioCodec = codecID
 			log.Println("Scrcpy Audio Connection Established")
 		}
@@ -345,9 +346,9 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 			return nil, fmt.Errorf("failed to accept connection from scrcpy-server: %v", err)
 		}
 		da.controlConn = conn
-		da.capabilities.CanControl = true
-		da.capabilities.CanUHID = true
-		da.capabilities.CanClipboard = true
+		da.capabilities.Abilities |= sdriver.ABILITY_CAN_INPUT
+		da.capabilities.Abilities |= sdriver.ABILITY_CAN_UHID
+		da.capabilities.Abilities |= sdriver.ABILITY_CAN_CLIPBOARD
 		log.Println("Scrcpy Control Connection Established")
 	}
 

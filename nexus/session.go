@@ -93,7 +93,7 @@ func (v *ViewSession) handleInputMessage(message []byte) error {
 	if v.inputEventHandler == nil {
 		return fmt.Errorf("input handler is not available")
 	}
-	if v.Permission&PERMISSION_CONTROL == 0 {
+	if v.Permission&PERMISSION_INPUT == 0 {
 		return nil
 	}
 	event, err := parseEvent(message)
@@ -200,7 +200,7 @@ func (v *ViewSession) PushingAVM() {
 		log.Printf("[nexus] PushPacket: videoCh or audioCh is nil, reject to pushing")
 		return
 	}
-	if v.Permission&PERMISSION_READ == 0 {
+	if v.Permission&PERMISSION_VIEW == 0 {
 		log.Printf("[nexus] ViewSession %s does not have read permission, cannot push AV", v.SessionID)
 		return
 	}

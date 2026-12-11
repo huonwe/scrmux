@@ -16,7 +16,7 @@ export default definePlugin({
     description: 'Multi-touch direct screen input and mouse-to-touch emulation with Windows DirectTouch hover pre-warm.',
     author: 'scrmux',
     match: {
-        requiresCapabilities: ['can_control'],
+        abilities: ['can_input'],
         platforms: ['linux', 'windows', 'android'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },

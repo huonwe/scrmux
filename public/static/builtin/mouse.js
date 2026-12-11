@@ -29,7 +29,7 @@ export default definePlugin({
     description: 'Relative mouse movement, multi-button clicks, and wheel forwarding via Pointer Lock.',
     author: 'scrmux',
     match: {
-        requiresCapabilities: ['can_control'],
+        abilities: ['can_input'],
         platforms: ['linux', 'windows'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },

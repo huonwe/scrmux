@@ -113,7 +113,7 @@ func (n *Nexus) AndroidFileDevice(sessionID, userID string) (deviceID string, fo
 	session := b.viewers[sessionID]
 	master := b.viewers[b.masterSessionID]
 	if session == nil || master == nil || session.UserID != userID || master.UserID != userID ||
-		b.sdriver == nil || !b.sdriver.Capabilities().IsAndroid || !b.sdriver.Capabilities().CanControl {
+		b.sdriver == nil || !b.sdriver.Capabilities().IsAndroid() || !b.sdriver.Capabilities().CanInput() {
 		return "", true, false
 	}
 	return b.RemoteConfig["device_id"], true, true

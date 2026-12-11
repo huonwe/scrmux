@@ -26,7 +26,7 @@ func TestSharedWebSocketAuthentication(t *testing.T) {
 
 	newSession := func(userID string) *nexus.ViewSession {
 		t.Helper()
-		session, err := n.NewViewSession(userID, nexus.PERMISSION_READ, "h264", false)
+		session, err := n.NewViewSession(userID, nexus.PERMISSION_VIEW, "h264", false)
 		if err != nil {
 			t.Fatal(err)
 		}

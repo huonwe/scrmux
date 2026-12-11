@@ -6,20 +6,11 @@ import {
     PACKET_TYPE,
 } from './index.js';
 
+import { Capability } from './utils.js';
+
 const STORAGE_EXTERNAL_KEY = 'scrmux:plugins:external';
 const STORAGE_DISABLED_KEY = 'scrmux:plugins:disabled';
 
-function resolvePlatforms(caps) {
-    if (!caps) return [];
-    const platforms = [];
-    if (caps.is_android) platforms.push('android');
-    if (caps.is_windows) platforms.push('windows');
-    if (caps.is_linux) platforms.push('linux');
-    if (typeof caps.platform === 'string' && !platforms.includes(caps.platform)) {
-        platforms.push(caps.platform);
-    }
-    return platforms;
-}
 
 export class PluginManager {
     constructor() {
@@ -28,7 +19,7 @@ export class PluginManager {
         /** @type {Set<string>} */
         this.disabledIds = new Set();
 
-        /** @type {Record<string, any> | null} */
+        /** @type {Capability | null} */
         this.currentCaps = null;
         /** @type {number | null} */
         this.currentPermission = null;
@@ -225,7 +216,7 @@ export class PluginManager {
     // =========================================================================
 
     async syncWithCapabilities(caps, permission) {
-        this.currentCaps = caps || null;
+        this.currentCaps = caps instanceof Capability ? caps : new Capability(caps || { platform: 0, abilities: 0, protocol: 0 });
         this.currentPermission = typeof permission === 'number' ? permission : 0;
 
         const tasks = [];
@@ -306,17 +297,33 @@ export class PluginManager {
         const match = manifest?.match;
         if (!match) return true;
 
-        if (Array.isArray(match.requiresCapabilities)) {
-            for (const capKey of match.requiresCapabilities) {
-                if (!this.currentCaps[capKey]) return false;
+        if (Array.isArray(match.abilities)) {
+            for (const capKey of match.abilities) {
+                if (!this.currentCaps.checkAbility(capKey)) return false;
             }
         }
 
-        if (Array.isArray(match.platforms) && match.platforms.length > 0) {
-            const currentPlatforms = resolvePlatforms(this.currentCaps);
-            if (currentPlatforms.length > 0 && !currentPlatforms.some((p) => match.platforms.includes(p))) {
-                return false;
+        if (Array.isArray(match.platforms)) {
+            let platformMatched = false;
+            for (const platform of match.platforms) {
+                if (this.currentCaps.checkPlatform(platform)) {
+                    platformMatched = true;
+                    break;
+                }
             }
+            
+            if (!platformMatched) return false;
+        }
+        if (Array.isArray(match.protocols)) {
+            let protocolMatched = false;
+            for (const proto of match.protocols) {
+                if (this.currentCaps.checkProtocol(proto)) {
+                    protocolMatched = true;
+                    break;
+                }
+            }
+            console.log('Protocol matched:', protocolMatched);
+            if (!protocolMatched) return false;
         }
 
         if (typeof match.requiredPermissionMask === 'number') {

@@ -247,8 +247,8 @@ func (v *ViewSession) PushingAVMMCP() {
 		log.Printf("[nexus] PushPacket: videoCh or audioCh is nil, reject to pushing")
 		return
 	}
-	if v.Permission&PERMISSION_READ == 0 {
-		log.Printf("[nexus] ViewSession %s does not have read permission, cannot push AV", v.SessionID)
+	if v.Permission&PERMISSION_VIEW == 0 {
+		log.Printf("[nexus] ViewSession %s does not have view permission, cannot push AV", v.SessionID)
 		return
 	}
 	log.Println("[nexus] ViewSession PushingAVBox started, sessionID:", v.SessionID, "protocol: MCP, codec:", v.ConnectionConfig.VideoCodec)

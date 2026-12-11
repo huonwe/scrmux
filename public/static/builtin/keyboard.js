@@ -108,7 +108,7 @@ export default definePlugin({
     description: 'Physical keyboard input forwarding with Android AMETA modifier tracking.',
     author: 'scrmux',
     match: {
-        requiresCapabilities: ['can_control'],
+        abilities: ['can_input'],
         platforms: ['linux', 'windows', 'android'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },

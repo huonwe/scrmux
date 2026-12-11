@@ -323,12 +323,15 @@ func (d *LinuxDriver) RequestIDR(firstFrame bool) {
 
 func (d *LinuxDriver) Capabilities() sdriver.DriverCaps {
 	return sdriver.DriverCaps{
-		CanAudio:     false,
-		CanVideo:     true,
-		CanControl:   true,
-		CanClipboard: false,
-		CanUHID:      false,
-		IsLinux:      true,
+		// CanAudio:     false,
+		// CanVideo:     true,
+		// CanControl:   true,
+		// CanClipboard: false,
+		// CanUHID:      false,
+		// IsLinux:      true,
+		Abilities: sdriver.ABILITY_CAN_VIDEO | sdriver.ABILITY_CAN_INPUT,
+		Platform:  sdriver.PLATFORM_LINUX,
+		Protocol:  sdriver.PROTOCOL_UNKNOWN,
 	}
 }
 

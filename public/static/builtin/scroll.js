@@ -11,12 +11,12 @@ function clampInt16(val) {
 
 export default definePlugin({
     id: 'scrmux.builtin.scroll',
-    name: 'Android Wheel Scroll',
+    name: 'Wheel Scroll',
     version: '1.0.0',
-    description: 'Forwards mouse wheel events as Scrcpy coordinate-based scroll packets on Android.',
+    description: 'Forwards mouse wheel events as coordinate-based scroll packets.',
     author: 'scrmux',
     match: {
-        requiresCapabilities: ['can_control'],
+        abilities: ['can_input'],
         platforms: ['android'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },

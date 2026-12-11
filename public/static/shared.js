@@ -63,8 +63,8 @@ function addInfo(key, value, { mono = false, full = false } = {}) {
 
 function renderPermissions(permissionMask) {
     const defs = [
-        [0b100, 'share_read', false],
-        [0b010, 'share_write', true],
+        [0b100, 'share_view', false],
+        [0b010, 'share_input', true],
         [0b001, 'share_advanced', true]
     ];
     const active = defs.filter(([bit]) => (permissionMask & bit) !== 0);

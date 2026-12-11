@@ -9,7 +9,7 @@ export default definePlugin({
     author: 'scrmux',
     match: {
         // 不限制 platforms，适用于所有支持 can_clipboard 的远端平台
-        requiresCapabilities: ['can_clipboard'],
+        abilities: ['can_clipboard'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
     permissions: ['clipboard:read', 'clipboard:write', 'ui:toolbar'],

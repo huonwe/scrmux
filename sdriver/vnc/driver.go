@@ -151,11 +151,9 @@ func (d *Driver) RequestIDR(force bool) {
 }
 func (d *Driver) Capabilities() sdriver.DriverCaps {
 	return sdriver.DriverCaps{
-		IsLinux:      true,
-		CanVideo:     true,
-		CanAudio:     false,
-		CanControl:   !d.cfg.viewOnly,
-		CanClipboard: !d.cfg.viewOnly,
+		Abilities: sdriver.ABILITY_CAN_VIDEO | sdriver.ABILITY_CAN_INPUT, // CanVideo
+		Platform:  sdriver.PLATFORM_LINUX,                                // Linux
+		Protocol:  sdriver.PROTOCOL_VNC,                                  // VNC
 	}
 }
 

@@ -159,7 +159,11 @@ func (d *Driver) RequestIDR(firstFrame bool) {
 }
 
 func (d *Driver) Capabilities() sdriver.DriverCaps {
-	return sdriver.DriverCaps{CanVideo: true, IsLinux: true}
+	return sdriver.DriverCaps{
+		Abilities: sdriver.ABILITY_CAN_VIDEO,
+		Platform:  sdriver.PLATFORM_LINUX,
+		Protocol:  sdriver.PROTOCOL_UNKNOWN,
+	}
 }
 
 func (d *Driver) MediaMeta() sdriver.MediaMeta {

@@ -160,10 +160,9 @@ func (d *Driver) RequestIDR(force bool) {
 
 func (d *Driver) Capabilities() sdriver.DriverCaps {
 	return sdriver.DriverCaps{
-		CanVideo:   true,
-		CanAudio:   true,
-		CanControl: true,
-		IsWindows:  true,
+		Platform:  sdriver.PLATFORM_WINDOWS,
+		Abilities: sdriver.ABILITY_CAN_VIDEO | sdriver.ABILITY_CAN_AUDIO | sdriver.ABILITY_CAN_INPUT,
+		Protocol:  sdriver.PROTOCOL_SUNSHINE,
 	}
 }
 

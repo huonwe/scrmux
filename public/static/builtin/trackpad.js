@@ -24,7 +24,7 @@ export default definePlugin({
     description: 'Relative trackpad pointer control with two-finger scroll, pinch-to-zoom, and tap gestures.',
     author: 'scrmux',
     match: {
-        requiresCapabilities: ['can_control'],
+        abilities: ['can_input'],
         platforms: ['linux', 'windows'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },

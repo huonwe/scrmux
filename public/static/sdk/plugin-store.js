@@ -1,355 +1,37 @@
 // /static/sdk/plugin-store.js
 import { addControlButton } from '../screen.js';
 import { pluginManager } from './plugin-manager.js';
+import { i18n } from '../i18n.js';
 
 const STORAGE_REGISTRY_URL_KEY = 'scrmux:plugin-store:registry-url';
 const DEFAULT_REGISTRY_URL = 'https://huonwe.github.io/scrmux-plugins/registry.json';
+const STORE_CSS_URL = '/static/sdk/store.css';
 
-// 权限人类可读说明与风险等级标注
-const PERMISSION_META = Object.freeze({
-    'input:mouse':     { label: '鼠标控制', desc: '发送鼠标移动、点击与滚轮事件到远端设备', level: 'warn' },
-    'input:keyboard':  { label: '键盘控制', desc: '发送按键与组合快捷键到远端设备', level: 'warn' },
-    'input:touch':     { label: '触控模拟', desc: '向远端屏幕注入单点或多点触控手势', level: 'warn' },
-    'input:gamepad':   { label: '手柄仿真', desc: '创建虚拟手柄并发送摇杆与按键输入', level: 'warn' },
-    'clipboard:read':  { label: '读取剪贴板', desc: '读取本地或远端同步的剪贴板内容', level: 'high' },
-    'clipboard:write': { label: '写入剪贴板', desc: '向本地或远端设备写入剪贴板文本', level: 'warn' },
-    'net:custom':      { label: '扩展消息通道', desc: '收发插件自定义协议数据包 (0x80–0xFE)', level: 'warn' },
-    'net:raw':         { label: '底层原始发包', desc: '直接向控制连接发送任意二进制数据帧', level: 'high' },
-    'screen:read':     { label: '读取画面信息', desc: '读取远程画布尺寸、视频流帧或截图数据', level: 'warn' },
-    'ui:toolbar':      { label: '工具栏按钮', desc: '在顶部控制栏添加操作按钮或分隔符', level: 'safe' },
-    'ui:overlay':      { label: '屏幕悬浮层', desc: '在远程视频画面上方渲染自定义浮层 UI', level: 'safe' },
-    'storage':         { label: '本地配置存储', desc: '在浏览器 localStorage 中保存插件独立配置', level: 'safe' },
+const SUPPORTED_PLATFORMS = Object.freeze(['android', 'linux', 'windows', 'macos']);
+
+const PERMISSION_LEVELS = Object.freeze({
+    'input:mouse': 'warn',
+    'input:keyboard': 'warn',
+    'input:touch': 'warn',
+    'input:gamepad': 'warn',
+    'clipboard:read': 'high',
+    'clipboard:write': 'warn',
+    'net:custom': 'warn',
+    'net:raw': 'high',
+    'screen:read': 'warn',
+    'ui:toolbar': 'safe',
+    'ui:overlay': 'safe',
+    'storage': 'safe',
 });
 
-const STORE_CSS = `
-    #scrmux-store-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 9999;
-        background: rgba(8, 10, 14, 0.72);
-        backdrop-filter: blur(6px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
-        box-sizing: border-box;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        color: #e8eaed;
-    }
-    #scrmux-store-backdrop[hidden] {
-        display: none;
-    }
-    .scrmux-store-modal {
-        width: min(860px, 100%);
-        height: min(640px, 90vh);
-        background: #181a20;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 14px;
-        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        position: relative;
-    }
-    .scrmux-store-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 14px 20px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-        background: #1e2128;
-        gap: 12px;
-    }
-    .scrmux-store-title {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 16px;
-        font-weight: 700;
-    }
-    .scrmux-store-tabs {
-        display: flex;
-        gap: 6px;
-        background: rgba(0, 0, 0, 0.28);
-        padding: 4px;
-        border-radius: 10px;
-    }
-    .scrmux-store-tab {
-        border: none;
-        background: transparent;
-        color: #9aa0a6;
-        padding: 6px 14px;
-        border-radius: 7px;
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.15s;
-    }
-    .scrmux-store-tab.active {
-        background: #2d323e;
-        color: #8ab4f8;
-    }
-    .scrmux-store-close {
-        width: 30px;
-        height: 30px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        background: rgba(255, 255, 255, 0.06);
-        color: #e8eaed;
-        font-size: 18px;
-        line-height: 1;
-        cursor: pointer;
-    }
-    .scrmux-store-close:hover {
-        background: rgba(242, 139, 130, 0.2);
-        color: #f28b82;
-    }
-    .scrmux-store-body {
-        flex: 1;
-        overflow-y: auto;
-        padding: 18px 20px;
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-    }
-    .scrmux-store-toolbar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        align-items: center;
-    }
-    .scrmux-store-input {
-        flex: 1;
-        min-width: 180px;
-        height: 34px;
-        padding: 0 12px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: #111318;
-        color: #e8eaed;
-        font-size: 13px;
-        outline: none;
-    }
-    .scrmux-store-input:focus {
-        border-color: #8ab4f8;
-    }
-    .scrmux-btn {
-        height: 34px;
-        padding: 0 14px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: rgba(255, 255, 255, 0.08);
-        color: #e8eaed;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        white-space: nowrap;
-        transition: background 0.12s;
-    }
-    .scrmux-btn:hover {
-        background: rgba(255, 255, 255, 0.15);
-    }
-    .scrmux-btn.primary {
-        background: #8ab4f8;
-        border-color: #8ab4f8;
-        color: #0b192c;
-    }
-    .scrmux-btn.primary:hover {
-        background: #aecbfa;
-    }
-    .scrmux-btn.danger {
-        border-color: rgba(242, 139, 130, 0.4);
-        color: #f28b82;
-        background: rgba(242, 139, 130, 0.1);
-    }
-    .scrmux-btn.danger:hover {
-        background: rgba(242, 139, 130, 0.22);
-    }
-    .scrmux-btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
-    .scrmux-plugin-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-        gap: 12px;
-    }
-    .scrmux-plugin-card {
-        background: #20232b;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 12px;
-        padding: 14px 16px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 12px;
-    }
-    .scrmux-card-top {
-        display: flex;
-        align-items: flex-start;
-        gap: 12px;
-    }
-    .scrmux-card-icon {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        background: rgba(138, 180, 248, 0.14);
-        color: #8ab4f8;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-    }
-    .scrmux-card-meta {
-        flex: 1;
-        min-width: 0;
-    }
-    .scrmux-card-title-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-    }
-    .scrmux-card-name {
-        font-size: 14px;
-        font-weight: 700;
-        color: #fff;
-    }
-    .scrmux-badge {
-        font-size: 11px;
-        padding: 2px 7px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.08);
-        color: #bdc1c6;
-    }
-    .scrmux-badge.ok {
-        background: rgba(129, 201, 149, 0.16);
-        color: #81c995;
-    }
-    .scrmux-badge.warn {
-        background: rgba(253, 214, 99, 0.16);
-        color: #fdd663;
-    }
-    .scrmux-badge.err {
-        background: rgba(242, 139, 130, 0.16);
-        color: #f28b82;
-    }
-    .scrmux-card-sub {
-        font-size: 11px;
-        color: #9aa0a6;
-        margin-top: 2px;
-    }
-    .scrmux-card-desc {
-        font-size: 12.5px;
-        color: #cfd3d8;
-        line-height: 1.45;
-        margin-top: 6px;
-    }
-    .scrmux-card-tags {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-        margin-top: 8px;
-    }
-    .scrmux-card-footer {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding-top: 10px;
-        border-top: 1px solid rgba(255, 255, 255, 0.07);
-    }
-    .scrmux-switch {
-        position: relative;
-        display: inline-flex;
-        align-items: center;
-        width: 38px;
-        height: 22px;
-        cursor: pointer;
-    }
-    .scrmux-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-    .scrmux-switch-slider {
-        position: absolute;
-        inset: 0;
-        border-radius: 999px;
-        background: #3c4043;
-        transition: 0.18s;
-    }
-    .scrmux-switch-slider::before {
-        content: "";
-        position: absolute;
-        width: 16px;
-        height: 16px;
-        left: 3px;
-        top: 3px;
-        border-radius: 50%;
-        background: #fff;
-        transition: 0.18s;
-    }
-    .scrmux-switch input:checked + .scrmux-switch-slider {
-        background: #8ab4f8;
-    }
-    .scrmux-switch input:checked + .scrmux-switch-slider::before {
-        transform: translateX(16px);
-        background: #0b192c;
-    }
-    /* 权限审查遮罩层 */
-    .scrmux-perm-sheet {
-        position: absolute;
-        inset: 0;
-        background: rgba(16, 18, 24, 0.96);
-        z-index: 20;
-        padding: 24px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 16px;
-    }
-    .scrmux-perm-sheet[hidden] {
-        display: none;
-    }
-    .scrmux-perm-list {
-        flex: 1;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        margin: 8px 0;
-    }
-    .scrmux-perm-item {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 10px 12px;
-        border-radius: 9px;
-        background: #20232b;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .scrmux-dev-box {
-        background: #20232b;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 12px;
-        padding: 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-    }
-    .scrmux-empty {
-        text-align: center;
-        padding: 36px 16px;
-        color: #9aa0a6;
-        font-size: 13px;
-    }
-`;
+function t(key, params) {
+    return i18n?.t ? i18n.t(key, params) : key;
+}
+
+function tWithFallback(key, fallback, params) {
+    const translated = t(key, params);
+    return translated === key ? fallback : translated;
+}
 
 function escapeHtml(str) {
     return String(str ?? '')
@@ -367,9 +49,28 @@ function renderIconSvg(pathData) {
     return `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="${escapeHtml(d)}"/></svg>`;
 }
 
-/**
- * 兼容适配 pluginManager 的状态读取与操作方法
- */
+function formatPlatformLabel(platform) {
+    return tWithFallback(`store_platform_${platform}`, platform);
+}
+
+function formatAbilityLabel(ability) {
+    return tWithFallback(`store_ability_${ability}`, ability);
+}
+
+function formatProtocolLabel(protocol) {
+    return tWithFallback(`store_protocol_${protocol}`, protocol);
+}
+
+function getPermissionInfo(perm) {
+    const normalized = perm.replace(/[^a-zA-Z0-9]/g, '_');
+    const level = PERMISSION_LEVELS[perm] || 'warn';
+    return {
+        label: tWithFallback(`store_perm_${normalized}_label`, perm),
+        desc: tWithFallback(`store_perm_${normalized}_desc`, t('store_perm_custom_desc')),
+        level,
+    };
+}
+
 function getManagedPlugins() {
     if (typeof pluginManager.listPlugins === 'function') {
         return pluginManager.listPlugins();
@@ -383,49 +84,6 @@ function getManagedPlugins() {
     return [];
 }
 
-function getCurrentSessionInfo() {
-    if (typeof pluginManager.getSessionContext === 'function') {
-        return pluginManager.getSessionContext();
-    }
-    return {
-        caps: pluginManager.currentCaps || null,
-        permission: pluginManager.currentPermission ?? null,
-    };
-}
-
-function checkCompatibility(match) {
-    const { caps, permission } = getCurrentSessionInfo();
-    if (!caps || !match) return { compatible: true, reason: '' };
-
-    const missingCaps = (match.requiresCapabilities || []).filter((c) => !caps[c]);
-    if (missingCaps.length > 0) {
-        return { compatible: false, reason: `缺少能力: ${missingCaps.join(', ')}` };
-    }
-
-    if (Array.isArray(match.platforms) && match.platforms.length > 0) {
-        const currentPlatform = caps.is_android
-            ? 'android'
-            : caps.is_windows
-              ? 'windows'
-              : caps.is_linux
-                ? 'linux'
-                : '';
-        if (currentPlatform && !match.platforms.includes(currentPlatform)) {
-            return { compatible: false, reason: `仅支持: ${match.platforms.join('/')}` };
-        }
-    }
-
-    if (
-        typeof match.requiredPermissionMask === 'number' &&
-        typeof permission === 'number' &&
-        (permission & match.requiredPermissionMask) !== match.requiredPermissionMask
-    ) {
-        return { compatible: false, reason: '会话控制权限不足' };
-    }
-
-    return { compatible: true, reason: '' };
-}
-
 class PluginStoreUI {
     constructor(options = {}) {
         this.registryUrl =
@@ -435,26 +93,28 @@ class PluginStoreUI {
 
         this.activeTab = 'discover';
         this.searchQuery = '';
+        this.selectedPlatform = 'all';
         this.selectedCategory = 'all';
         this.remotePlugins = [];
         this.loading = false;
         this.fetchError = '';
-        this.pendingInstallItem = null;
+        this.pendingDetailItem = null;
         this.backdrop = null;
     }
 
     init() {
         if (!document.getElementById('scrmux-store-styles')) {
-            const style = document.createElement('style');
-            style.id = 'scrmux-store-styles';
-            style.textContent = STORE_CSS;
-            document.head.appendChild(style);
+            const link = document.createElement('link');
+            link.id = 'scrmux-store-styles';
+            link.rel = 'stylesheet';
+            link.href = STORE_CSS_URL;
+            document.head.appendChild(link);
         }
 
         if (!document.getElementById('pluginStoreToggleBtn')) {
             addControlButton(
                 'pluginStoreToggleBtn',
-                'Plugin Store',
+                t('store_title'),
                 'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z'
             ).addEventListener('click', () => this.toggle());
         }
@@ -475,24 +135,23 @@ class PluginStoreUI {
         backdrop.id = 'scrmux-store-backdrop';
         backdrop.hidden = true;
         backdrop.innerHTML = `
-            <div class="scrmux-store-modal" role="dialog" aria-modal="true" aria-label="scrmux Plugin Store">
+            <div class="scrmux-store-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(t('store_title'))}">
                 <div class="scrmux-store-header">
                     <div class="scrmux-store-title">
-                        <span>Plugin Store</span>
+                        <span>${escapeHtml(t('store_title'))}</span>
                         <div class="scrmux-store-tabs">
-                            <button type="button" class="scrmux-store-tab active" data-tab="discover">发现商店</button>
-                            <button type="button" class="scrmux-store-tab" data-tab="installed">已安装管理</button>
-                            <button type="button" class="scrmux-store-tab" data-tab="dev">本地调试</button>
+                            <button type="button" class="scrmux-store-tab active" data-tab="discover">${escapeHtml(t('store_tab_discover'))}</button>
+                            <button type="button" class="scrmux-store-tab" data-tab="installed">${escapeHtml(t('store_tab_installed'))}</button>
+                            <button type="button" class="scrmux-store-tab" data-tab="dev">${escapeHtml(t('store_tab_dev'))}</button>
                         </div>
                     </div>
-                    <button type="button" class="scrmux-store-close" data-close title="关闭 (Esc)">×</button>
+                    <button type="button" class="scrmux-store-close" data-close title="${escapeHtml(t('store_close'))}">×</button>
                 </div>
                 <div class="scrmux-store-body" data-body></div>
                 <div class="scrmux-perm-sheet" data-perm-sheet hidden></div>
             </div>
         `;
 
-        // 点击遮罩空白处关闭
         backdrop.addEventListener('click', (e) => {
             if (e.target === backdrop) this.close();
         });
@@ -505,12 +164,11 @@ class PluginStoreUI {
                 backdrop.querySelectorAll('[data-tab]').forEach((b) =>
                     b.classList.toggle('active', b === tabBtn)
                 );
-                this.closePermissionSheet();
+                this.closeDetailSheet();
                 this.renderBody();
             });
         });
 
-        // 拦截 Esc 键，避免穿透发送给远端设备
         document.addEventListener(
             'keydown',
             (e) => {
@@ -518,8 +176,8 @@ class PluginStoreUI {
                 if (e.key === 'Escape') {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (this.pendingInstallItem) {
-                        this.closePermissionSheet();
+                    if (this.pendingDetailItem) {
+                        this.closeDetailSheet();
                     } else {
                         this.close();
                     }
@@ -544,7 +202,7 @@ class PluginStoreUI {
 
     close() {
         if (!this.backdrop) return;
-        this.closePermissionSheet();
+        this.closeDetailSheet();
         this.backdrop.hidden = true;
         document.getElementById('pluginStoreToggleBtn')?.classList.remove('active');
     }
@@ -572,7 +230,7 @@ class PluginStoreUI {
             }
             const data = await res.json();
             if (!data || !Array.isArray(data.plugins)) {
-                throw new Error('registry.json 格式无效：缺少 plugins 数组');
+                throw new Error(t('store_invalid_registry'));
             }
             this.remotePlugins = data.plugins;
         } catch (err) {
@@ -585,26 +243,45 @@ class PluginStoreUI {
         }
     }
 
-    openPermissionSheet(item) {
-        this.pendingInstallItem = item;
+    openDetailSheet(item, isInstalled = false) {
+        this.pendingDetailItem = item;
         const sheet = this.backdrop.querySelector('[data-perm-sheet]');
+        const match = item.match || {};
+        const platforms = Array.isArray(match.platforms) ? match.platforms : [];
+        const abilities = Array.isArray(match.abilities) ? match.abilities : [];
+        const protocols = Array.isArray(match.protocols) ? match.protocols : [];
         const perms = Array.isArray(item.permissions) ? item.permissions : [];
+
+        const platformBadges =
+            platforms.length > 0
+                ? platforms.map((p) => `<span class="scrmux-badge ok">${escapeHtml(formatPlatformLabel(p))}</span>`).join(' ')
+                : `<span class="scrmux-badge">${escapeHtml(t('store_req_all_platforms'))}</span>`;
+
+        const abilityBadges =
+            abilities.length > 0
+                ? abilities.map((a) => `<span class="scrmux-badge warn">${escapeHtml(formatAbilityLabel(a))}</span>`).join(' ')
+                : `<span class="scrmux-badge">${escapeHtml(t('store_req_no_abilities'))}</span>`;
+
+        const protocolBadges =
+            protocols.length > 0
+                ? protocols.map((pr) => `<span class="scrmux-badge ok">${escapeHtml(formatProtocolLabel(pr))}</span>`).join(' ')
+                : `<span class="scrmux-badge">${escapeHtml(t('store_req_all_protocols'))}</span>`;
 
         const permRows =
             perms.length === 0
-                ? `<div class="scrmux-empty">该插件未申请任何敏感权限。</div>`
+                ? `<div class="scrmux-empty" style="padding:16px;">${escapeHtml(t('store_perm_empty'))}</div>`
                 : perms
-                      .map((p) => {
-                          const info = PERMISSION_META[p] || {
-                              label: p,
-                              desc: '插件声明的自定义或扩展权限',
-                              level: 'warn',
-                          };
-                          const badgeClass =
-                              info.level === 'high' ? 'err' : info.level === 'warn' ? 'warn' : 'ok';
-                          const badgeText =
-                              info.level === 'high' ? '敏感权限' : info.level === 'warn' ? '控制权限' : '基础权限';
-                          return `
+                    .map((p) => {
+                        const info = getPermissionInfo(p);
+                        const badgeClass =
+                            info.level === 'high' ? 'err' : info.level === 'warn' ? 'warn' : 'ok';
+                        const badgeText =
+                            info.level === 'high'
+                                ? t('store_perm_level_high')
+                                : info.level === 'warn'
+                                    ? t('store_perm_level_warn')
+                                    : t('store_perm_level_safe');
+                        return `
                             <div class="scrmux-perm-item">
                                 <div>
                                     <div style="font-weight:700;font-size:13px;">
@@ -613,53 +290,91 @@ class PluginStoreUI {
                                     </div>
                                     <div style="font-size:12px;color:#bdc1c6;margin-top:3px;">${escapeHtml(info.desc)}</div>
                                 </div>
-                                <span class="scrmux-badge ${badgeClass}">${badgeText}</span>
+                                <span class="scrmux-badge ${badgeClass}">${escapeHtml(badgeText)}</span>
                             </div>
                         `;
-                      })
-                      .join('');
+                    })
+                    .join('');
+
+        const footerButtons = isInstalled
+            ? `
+                <button type="button" class="scrmux-btn danger" data-detail-uninstall>${escapeHtml(t('store_btn_uninstall'))}</button>
+                <button type="button" class="scrmux-btn primary" data-perm-cancel>${escapeHtml(t('store_close'))}</button>
+            `
+            : `
+                <button type="button" class="scrmux-btn" data-perm-cancel>${escapeHtml(t('store_btn_cancel'))}</button>
+                <button type="button" class="scrmux-btn primary" data-perm-confirm>${escapeHtml(t('store_btn_confirm_install'))}</button>
+            `;
 
         sheet.innerHTML = `
             <div>
-                <div style="font-size:16px;font-weight:700;">权限审查与安装确认</div>
+                <div style="font-size:16px;font-weight:700;">${escapeHtml(t('store_detail_title'))}</div>
                 <div style="font-size:12.5px;color:#9aa0a6;margin-top:4px;">
-                    即将从外部源加载 <strong>${escapeHtml(item.name)}</strong> (${escapeHtml(item.id)} v${escapeHtml(item.version)})，请确认以下权限：
+                    ${escapeHtml(t('store_detail_subtitle', { name: item.name, id: item.id, version: item.version }))}
                 </div>
+                ${item.description ? `<div style="font-size:12.5px;color:#cfd3d8;margin-top:6px;">${escapeHtml(item.description)}</div>` : ''}
                 <div style="font-size:11px;color:#8ab4f8;margin-top:6px;word-break:break-all;">
-                    入口地址: ${escapeHtml(item.entryUrl)}
+                    ${escapeHtml(t('store_detail_entry_url', { url: item.entryUrl }))}
                 </div>
             </div>
-            <div class="scrmux-perm-list">${permRows}</div>
+            <div class="scrmux-perm-list">
+                <div style="font-size:12px;font-weight:700;color:#9aa0a6;">${escapeHtml(t('store_req_section_title'))}</div>
+                <div class="scrmux-perm-item">
+                    <div>
+                        <div style="font-weight:700;font-size:13px;">${escapeHtml(t('store_req_platforms'))}</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${platformBadges}</div>
+                    </div>
+                </div>
+                <div class="scrmux-perm-item">
+                    <div>
+                        <div style="font-weight:700;font-size:13px;">${escapeHtml(t('store_req_abilities'))}</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${abilityBadges}</div>
+                    </div>
+                </div>
+                <div class="scrmux-perm-item">
+                    <div>
+                        <div style="font-weight:700;font-size:13px;">${escapeHtml(t('store_req_protocols'))}</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${protocolBadges}</div>
+                    </div>
+                </div>
+                <div style="font-size:12px;font-weight:700;color:#9aa0a6;margin-top:6px;">${escapeHtml(t('store_perm_section_title'))}</div>
+                ${permRows}
+            </div>
             <div style="display:flex;justify-content:flex-end;gap:10px;">
-                <button type="button" class="scrmux-btn" data-perm-cancel>取消</button>
-                <button type="button" class="scrmux-btn primary" data-perm-confirm>确认授权并安装</button>
+                ${footerButtons}
             </div>
         `;
 
         sheet.querySelector('[data-perm-cancel]').addEventListener('click', () => {
-            this.closePermissionSheet();
+            this.closeDetailSheet();
         });
 
-        sheet.querySelector('[data-perm-confirm]').addEventListener('click', async (e) => {
+        sheet.querySelector('[data-detail-uninstall]')?.addEventListener('click', async () => {
+            await pluginManager.uninstallExternal(item.id);
+            this.closeDetailSheet();
+            this.renderBody();
+        });
+
+        sheet.querySelector('[data-perm-confirm]')?.addEventListener('click', async (e) => {
             const btn = e.currentTarget;
             btn.disabled = true;
-            btn.textContent = '正在安装...';
+            btn.textContent = t('store_btn_installing');
             try {
                 await pluginManager.installExternal(item.entryUrl, item);
-                this.closePermissionSheet();
+                this.closeDetailSheet();
                 this.renderBody();
             } catch (err) {
-                alert(`插件安装失败: ${err?.message || err}`);
+                alert(t('store_install_failed', { error: err?.message || String(err) }));
                 btn.disabled = false;
-                btn.textContent = '确认授权并安装';
+                btn.textContent = t('store_btn_confirm_install');
             }
         });
 
         sheet.hidden = false;
     }
 
-    closePermissionSheet() {
-        this.pendingInstallItem = null;
+    closeDetailSheet() {
+        this.pendingDetailItem = null;
         if (!this.backdrop) return;
         const sheet = this.backdrop.querySelector('[data-perm-sheet]');
         if (sheet) sheet.hidden = true;
@@ -687,7 +402,15 @@ class PluginStoreUI {
         const q = this.searchQuery.trim().toLowerCase();
 
         const filtered = this.remotePlugins.filter((p) => {
-            if (this.selectedCategory !== 'all' && p.category !== this.selectedCategory) return false;
+            if (this.selectedPlatform !== 'all') {
+                const platforms = p.match?.platforms;
+                if (Array.isArray(platforms) && platforms.length > 0 && !platforms.includes(this.selectedPlatform)) {
+                    return false;
+                }
+            }
+            if (this.selectedCategory !== 'all' && p.category !== this.selectedCategory) {
+                return false;
+            }
             if (!q) return true;
             const haystack = [p.id, p.name, p.description, p.author, ...(p.tags || [])]
                 .join(' ')
@@ -697,22 +420,22 @@ class PluginStoreUI {
 
         let listHtml = '';
         if (this.loading) {
-            listHtml = `<div class="scrmux-empty">正在从商店源拉取插件清单...</div>`;
+            listHtml = `<div class="scrmux-empty">${escapeHtml(t('store_loading'))}</div>`;
         } else if (this.fetchError) {
             listHtml = `
                 <div class="scrmux-empty">
-                    <div style="color:#f28b82;font-weight:600;margin-bottom:6px;">商店列表加载失败</div>
+                    <div style="color:#f28b82;font-weight:600;margin-bottom:6px;">${escapeHtml(t('store_fetch_error'))}</div>
                     <div>${escapeHtml(this.fetchError)}</div>
                 </div>
             `;
         } else if (filtered.length === 0) {
-            listHtml = `<div class="scrmux-empty">未找到匹配的社区插件</div>`;
+            listHtml = `<div class="scrmux-empty">${escapeHtml(t('store_empty_discover'))}</div>`;
         } else {
             listHtml = `<div class="scrmux-plugin-grid">${filtered
                 .map((item) => {
                     const installed = installedMap.get(item.id);
-                    const compat = checkCompatibility(item.match);
                     const permCount = (item.permissions || []).length;
+                    const platforms = Array.isArray(item.match?.platforms) ? item.match.platforms : [];
 
                     return `
                         <div class="scrmux-plugin-card">
@@ -723,31 +446,28 @@ class PluginStoreUI {
                                         <div class="scrmux-card-title-row">
                                             <span class="scrmux-card-name">${escapeHtml(item.name)}</span>
                                             <span class="scrmux-badge">v${escapeHtml(item.version)}</span>
-                                            ${
-                                                compat.compatible
-                                                    ? `<span class="scrmux-badge ok">兼容当前设备</span>`
-                                                    : `<span class="scrmux-badge warn" title="${escapeHtml(compat.reason)}">${escapeHtml(compat.reason)}</span>`
-                                            }
+                                            ${platforms
+                                                .map((pl) => `<span class="scrmux-badge ok">${escapeHtml(formatPlatformLabel(pl))}</span>`)
+                                                .join('')}
                                         </div>
-                                        <div class="scrmux-card-sub">${escapeHtml(item.id)} · by ${escapeHtml(item.author)}</div>
+                                        <div class="scrmux-card-sub">${escapeHtml(item.id)} · ${escapeHtml(t('store_by_author', { author: item.author }))}</div>
                                     </div>
                                 </div>
                                 <div class="scrmux-card-desc">${escapeHtml(item.description)}</div>
                                 <div class="scrmux-card-tags">
-                                    <span class="scrmux-badge">申请 ${permCount} 项权限</span>
-                                    ${(item.tags || []).map((t) => `<span class="scrmux-badge">#${escapeHtml(t)}</span>`).join('')}
+                                    <span class="scrmux-badge">${escapeHtml(t('store_perm_count', { count: permCount }))}</span>
+                                    ${(item.tags || []).map((tag) => `<span class="scrmux-badge">#${escapeHtml(tag)}</span>`).join('')}
                                 </div>
                             </div>
                             <div class="scrmux-card-footer">
-                                <button type="button" class="scrmux-btn" data-inspect="${escapeHtml(item.id)}">查看权限</button>
-                                ${
-                                    installed
-                                        ? `<div style="display:flex;gap:8px;align-items:center;">
-                                               <span class="scrmux-badge ok">已安装</span>
-                                               <button type="button" class="scrmux-btn danger" data-uninstall="${escapeHtml(item.id)}">卸载</button>
+                                <button type="button" class="scrmux-btn" data-inspect="${escapeHtml(item.id)}">${escapeHtml(t('store_btn_details'))}</button>
+                                ${installed
+                            ? `<div style="display:flex;gap:8px;align-items:center;">
+                                               <span class="scrmux-badge ok">${escapeHtml(t('store_badge_installed'))}</span>
+                                               <button type="button" class="scrmux-btn danger" data-uninstall="${escapeHtml(item.id)}">${escapeHtml(t('store_btn_uninstall'))}</button>
                                            </div>`
-                                        : `<button type="button" class="scrmux-btn primary" data-install="${escapeHtml(item.id)}">安装</button>`
-                                }
+                            : `<button type="button" class="scrmux-btn primary" data-install="${escapeHtml(item.id)}">${escapeHtml(t('store_btn_install'))}</button>`
+                        }
                             </div>
                         </div>
                     `;
@@ -757,18 +477,26 @@ class PluginStoreUI {
 
         container.innerHTML = `
             <div class="scrmux-store-toolbar">
-                <input type="text" class="scrmux-store-input" data-search placeholder="搜索插件名称、ID、作者或标签..." value="${escapeHtml(this.searchQuery)}" />
-                <select class="scrmux-store-input" style="flex:0 0 140px;" data-category>
-                    ${categories
-                        .map(
-                            (c) =>
-                                `<option value="${escapeHtml(c)}" ${c === this.selectedCategory ? 'selected' : ''}>${
-                                    c === 'all' ? '全部分类' : escapeHtml(c)
-                                }</option>`
-                        )
-                        .join('')}
+                <input type="text" class="scrmux-store-input" data-search placeholder="${escapeHtml(t('store_search_placeholder'))}" value="${escapeHtml(this.searchQuery)}" />
+                <select class="scrmux-store-input" style="flex:0 0 135px;" data-platform>
+                    <option value="all" ${this.selectedPlatform === 'all' ? 'selected' : ''}>${escapeHtml(t('store_filter_all_platforms'))}</option>
+                    ${SUPPORTED_PLATFORMS.map(
+                        (pl) =>
+                            `<option value="${escapeHtml(pl)}" ${pl === this.selectedPlatform ? 'selected' : ''}>${escapeHtml(formatPlatformLabel(pl))}</option>`
+                    ).join('')}
                 </select>
-                <button type="button" class="scrmux-btn" data-refresh>刷新列表</button>
+                <select class="scrmux-store-input" style="flex:0 0 135px;" data-category>
+                    ${categories
+                .map((c) => {
+                    const label =
+                        c === 'all'
+                            ? t('store_filter_all_categories')
+                            : tWithFallback(`store_category_${c}`, c);
+                    return `<option value="${escapeHtml(c)}" ${c === this.selectedCategory ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                })
+                .join('')}
+                </select>
+                <button type="button" class="scrmux-btn" data-refresh>${escapeHtml(t('store_btn_refresh'))}</button>
             </div>
             ${listHtml}
         `;
@@ -776,12 +504,16 @@ class PluginStoreUI {
         container.querySelector('[data-search]').addEventListener('input', (e) => {
             this.searchQuery = e.target.value;
             this.renderBody();
-            // 恢复输入框光标位置
             const nextInput = this.backdrop.querySelector('[data-search]');
             if (nextInput) {
                 nextInput.focus();
                 nextInput.setSelectionRange(this.searchQuery.length, this.searchQuery.length);
             }
+        });
+
+        container.querySelector('[data-platform]').addEventListener('change', (e) => {
+            this.selectedPlatform = e.target.value;
+            this.renderBody();
         });
 
         container.querySelector('[data-category]').addEventListener('change', (e) => {
@@ -797,7 +529,9 @@ class PluginStoreUI {
             btn.addEventListener('click', () => {
                 const id = btn.dataset.inspect || btn.dataset.install;
                 const item = this.remotePlugins.find((p) => p.id === id);
-                if (item) this.openPermissionSheet(item);
+                if (item) {
+                    this.openDetailSheet(item, installedMap.has(id));
+                }
             });
         });
 
@@ -813,7 +547,7 @@ class PluginStoreUI {
     renderInstalledTab(container) {
         const all = getManagedPlugins();
         if (all.length === 0) {
-            container.innerHTML = `<div class="scrmux-empty">当前没有已注册的插件</div>`;
+            container.innerHTML = `<div class="scrmux-empty">${escapeHtml(t('store_empty_installed'))}</div>`;
             return;
         }
 
@@ -823,31 +557,31 @@ class PluginStoreUI {
         const renderSection = (title, items, isBuiltin) => {
             if (items.length === 0) {
                 return `
-                    <div style="font-size:13px;font-weight:700;color:#9aa0a6;">${title}</div>
-                    <div class="scrmux-empty" style="padding:18px;">暂无${title}</div>
+                    <div style="font-size:13px;font-weight:700;color:#9aa0a6;">${escapeHtml(title)}</div>
+                    <div class="scrmux-empty" style="padding:18px;">${escapeHtml(t('store_section_empty', { section: title }))}</div>
                 `;
             }
 
             return `
-                <div style="font-size:13px;font-weight:700;color:#9aa0a6;">${title} (${items.length})</div>
+                <div style="font-size:13px;font-weight:700;color:#9aa0a6;">${escapeHtml(title)} (${items.length})</div>
                 <div class="scrmux-plugin-grid">
                     ${items
-                        .map((entry) => {
-                            const m = entry.manifest || entry;
-                            const enabled = entry.enabled !== false;
-                            const mounted = Boolean(entry.mounted || entry.active);
-                            const errMsg = entry.error ? String(entry.error) : '';
+                    .map((entry) => {
+                        const m = entry.manifest || entry;
+                        const enabled = entry.enabled !== false;
+                        const mounted = Boolean(entry.mounted || entry.active);
+                        const errMsg = entry.error ? String(entry.error) : '';
 
-                            let statusBadge = `<span class="scrmux-badge">已禁用</span>`;
-                            if (errMsg) {
-                                statusBadge = `<span class="scrmux-badge err" title="${escapeHtml(errMsg)}">加载异常</span>`;
-                            } else if (enabled && mounted) {
-                                statusBadge = `<span class="scrmux-badge ok">运行中</span>`;
-                            } else if (enabled) {
-                                statusBadge = `<span class="scrmux-badge warn">待命 (设备不匹配)</span>`;
-                            }
+                        let statusBadge = `<span class="scrmux-badge">${escapeHtml(t('store_status_disabled'))}</span>`;
+                        if (errMsg) {
+                            statusBadge = `<span class="scrmux-badge err" title="${escapeHtml(errMsg)}">${escapeHtml(t('store_status_error'))}</span>`;
+                        } else if (enabled && mounted) {
+                            statusBadge = `<span class="scrmux-badge ok">${escapeHtml(t('store_status_running'))}</span>`;
+                        } else if (enabled) {
+                            statusBadge = `<span class="scrmux-badge warn">${escapeHtml(t('store_status_standby'))}</span>`;
+                        }
 
-                            return `
+                        return `
                                 <div class="scrmux-plugin-card">
                                     <div>
                                         <div class="scrmux-card-top">
@@ -859,32 +593,31 @@ class PluginStoreUI {
                                                 </div>
                                                 <div class="scrmux-card-sub">${escapeHtml(m.id)} · v${escapeHtml(m.version || '1.0.0')}</div>
                                             </div>
-                                            <label class="scrmux-switch" title="热插拔启用/禁用">
+                                            <label class="scrmux-switch" title="${escapeHtml(t('store_toggle_title'))}">
                                                 <input type="checkbox" data-toggle-id="${escapeHtml(m.id)}" ${enabled ? 'checked' : ''} />
                                                 <span class="scrmux-switch-slider"></span>
                                             </label>
                                         </div>
                                         <div class="scrmux-card-desc">${escapeHtml(m.description || '')}</div>
                                     </div>
-                                    ${
-                                        isBuiltin
-                                            ? ''
-                                            : `<div class="scrmux-card-footer">
-                                                   <button type="button" class="scrmux-btn" data-reload-id="${escapeHtml(m.id)}">热重载</button>
-                                                   <button type="button" class="scrmux-btn danger" data-remove-id="${escapeHtml(m.id)}">卸载插件</button>
+                                    ${isBuiltin
+                                ? ''
+                                : `<div class="scrmux-card-footer">
+                                                   <button type="button" class="scrmux-btn" data-reload-id="${escapeHtml(m.id)}">${escapeHtml(t('store_btn_reload'))}</button>
+                                                   <button type="button" class="scrmux-btn danger" data-remove-id="${escapeHtml(m.id)}">${escapeHtml(t('store_btn_remove'))}</button>
                                                </div>`
-                                    }
+                            }
                                 </div>
                             `;
-                        })
-                        .join('')}
+                    })
+                    .join('')}
                 </div>
             `;
         };
 
         container.innerHTML = `
-            ${renderSection('社区与外部插件', externals, false)}
-            ${renderSection('系统内置能力插件', builtins, true)}
+            ${renderSection(t('store_section_external'), externals, false)}
+            ${renderSection(t('store_section_builtin'), builtins, true)}
         `;
 
         container.querySelectorAll('[data-toggle-id]').forEach((checkbox) => {
@@ -927,46 +660,16 @@ class PluginStoreUI {
     renderDevTab(container) {
         container.innerHTML = `
             <div class="scrmux-dev-box">
-                <div style="font-size:14px;font-weight:700;">商店源配置 (Registry URL)</div>
-                <div style="font-size:12px;color:#9aa0a6;">
-                    支持指向 GitHub Pages、jsDelivr CDN 或自建静态服务器的 <code>registry.json</code>。
-                </div>
-                <div class="scrmux-store-toolbar">
-                    <input type="url" class="scrmux-store-input" data-reg-url value="${escapeHtml(this.registryUrl)}" />
-                    <button type="button" class="scrmux-btn primary" data-save-reg>保存并拉取</button>
-                    <button type="button" class="scrmux-btn" data-reset-reg>恢复默认</button>
-                </div>
-            </div>
-
-            <div class="scrmux-dev-box">
-                <div style="font-size:14px;font-weight:700;">本地开发者调试加载器</div>
+                <div style="font-size:14px;font-weight:700;">${escapeHtml(t('store_dev_title'))}</div>
                 <div style="font-size:12px;color:#9aa0a6;line-height:1.5;">
-                    在 <code>scrmux-plugins</code> 仓库运行 <code>npm run build && npm run preview</code> 后，可直接输入本地 ESM 产物地址进行实时挂载与热调试（需确保主站 <code>&lt;head&gt;</code> 已配置 <code>@scrmux/sdk</code> 的 importmap）。
+                    ${t('store_dev_desc')}
                 </div>
                 <div class="scrmux-store-toolbar">
-                    <input type="url" class="scrmux-store-input" data-dev-url placeholder="http://localhost:4173/plugins/macro-bar/index.js" />
-                    <button type="button" class="scrmux-btn primary" data-dev-load>加载并挂载</button>
+                    <input type="url" class="scrmux-store-input" data-dev-url placeholder="${escapeHtml(t('store_dev_placeholder'))}" />
+                    <button type="button" class="scrmux-btn primary" data-dev-load>${escapeHtml(t('store_dev_load'))}</button>
                 </div>
             </div>
         `;
-
-        container.querySelector('[data-save-reg]').addEventListener('click', () => {
-            const val = container.querySelector('[data-reg-url]').value.trim();
-            if (!val) return;
-            this.registryUrl = val;
-            localStorage.setItem(STORAGE_REGISTRY_URL_KEY, val);
-            this.activeTab = 'discover';
-            this.backdrop.querySelectorAll('[data-tab]').forEach((b) =>
-                b.classList.toggle('active', b.dataset.tab === 'discover')
-            );
-            this.fetchRegistry(true);
-        });
-
-        container.querySelector('[data-reset-reg]').addEventListener('click', () => {
-            this.registryUrl = DEFAULT_REGISTRY_URL;
-            localStorage.removeItem(STORAGE_REGISTRY_URL_KEY);
-            container.querySelector('[data-reg-url]').value = DEFAULT_REGISTRY_URL;
-        });
 
         container.querySelector('[data-dev-load]').addEventListener('click', async (e) => {
             const rawUrl = container.querySelector('[data-dev-url]').value.trim();
@@ -974,27 +677,26 @@ class PluginStoreUI {
 
             const btn = e.currentTarget;
             btn.disabled = true;
-            btn.textContent = '加载中...';
+            btn.textContent = t('store_dev_loading');
 
             try {
                 const bustUrl = new URL(rawUrl, window.location.href);
                 bustUrl.searchParams.set('_dev', String(Date.now()));
-                // 预加载模块以读取其导出的插件定义元数据
                 const mod = await import(/* @vite-ignore */ bustUrl.toString());
                 const def = mod?.default;
                 if (!def || !def.id) {
-                    throw new Error('目标模块未默认导出有效的 definePlugin({...}) 对象');
+                    throw new Error(t('store_dev_invalid_module'));
                 }
                 const previewItem = {
                     ...def,
                     entryUrl: bustUrl.toString(),
                 };
-                this.openPermissionSheet(previewItem);
+                this.openDetailSheet(previewItem, false);
             } catch (err) {
-                alert(`本地插件加载失败: ${err?.message || err}`);
+                alert(t('store_dev_load_failed', { error: err?.message || String(err) }));
             } finally {
                 btn.disabled = false;
-                btn.textContent = '加载并挂载';
+                btn.textContent = t('store_dev_load');
             }
         });
     }

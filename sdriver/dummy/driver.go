@@ -125,7 +125,11 @@ func (d *DummyDriver) RequestIDR(firstFrame bool) {
 
 // Capabilities reports what this driver supports.
 func (d *DummyDriver) Capabilities() sdriver.DriverCaps {
-	return sdriver.DriverCaps{CanClipboard: false, CanUHID: false, CanVideo: true, CanAudio: false, CanControl: false}
+	return sdriver.DriverCaps{
+		Abilities: sdriver.ABILITY_CAN_VIDEO,
+		Platform:  sdriver.PLATFORM_LINUX,
+		Protocol:  sdriver.PROTOCOL_UNKNOWN,
+	}
 }
 
 func (d *DummyDriver) MediaMeta() sdriver.MediaMeta {

@@ -14,8 +14,8 @@ func (s *ViewSession) sendControl(event sdriver.Event) error {
 		return errors.New("session is closed")
 	default:
 	}
-	if s.Permission&PERMISSION_CONTROL == 0 {
-		return errors.New("session does not have control permission")
+	if s.Permission&PERMISSION_INPUT == 0 {
+		return errors.New("session does not have input permission")
 	}
 	if s.inputEventHandler == nil {
 		return errors.New("input handler is not available")
@@ -161,7 +161,7 @@ func (s *ViewSession) AbsMove(posX, posY uint32) error {
 
 // RelativeMouseDrag holds a button while moving the pointer by a total signed delta
 func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int16, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
-	if s.deviceCaps.IsAndroid {
+	if s.deviceCaps.IsAndroid() {
 		return fmt.Errorf("relative mouse drag is not supported on Android")
 	}
 	s.inputActionMutex.Lock()
@@ -451,14 +451,14 @@ func (s *ViewSession) fingerDrag(posX1, posY1, posX2, posY2, hold_ms uint32, ste
 }
 
 func (s *ViewSession) Drag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
-	if s.deviceCaps.IsAndroid {
+	if s.deviceCaps.IsAndroid() {
 		return s.fingerDrag(posX1, posY1, posX2, posY2, hold_ms, steps, settle_ms, release)
 	}
 	return s.absDrag(posX1, posY1, posX2, posY2, hold_ms, steps, settle_ms, release)
 }
 
 func (s *ViewSession) DragRelease(posX, posY uint32) error {
-	if s.deviceCaps.IsAndroid {
+	if s.deviceCaps.IsAndroid() {
 		return s.FingerOff(posX, posY)
 	}
 	if err := validateCoordinates(posX, posY); err != nil {

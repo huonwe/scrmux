@@ -5,8 +5,8 @@ import "github.com/gorilla/websocket"
 type Permission uint8
 
 const (
-	PERMISSION_READ     Permission = 0b100
-	PERMISSION_CONTROL  Permission = 0b010
+	PERMISSION_VIEW     Permission = 0b100
+	PERMISSION_INPUT    Permission = 0b010
 	PERMISSION_ADVANCED Permission = 0b001
 )
 

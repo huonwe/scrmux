@@ -33,13 +33,58 @@ type MediaMeta struct {
 }
 
 type DriverCaps struct {
-	CanClipboard bool `json:"can_clipboard"`
-	CanUHID      bool `json:"can_uhid"`
-	CanVideo     bool `json:"can_video"`
-	CanAudio     bool `json:"can_audio"`
-	CanControl   bool `json:"can_control"`
-
-	IsAndroid bool `json:"is_android"` // If true, show the android-specific buttons, like vol buttons, back, home, recent apps.
-	IsLinux   bool `json:"is_linux"`
-	IsWindows bool `json:"is_windows"`
+	Abilities byte `json:"abilities"` // 0b00001: can_clipboard, 0b00010: can_uhid, 0b00100: can_input, 0b01000: can_audio, 0b10000: can_video
+	Platform  byte `json:"platform"`  // 0b0001: Android, 0b0010: Linux, 0b0100: Windows, 0b1000: MacOS
+	Protocol  byte `json:"protocol"`  // 0b11: Scrcpy, 0b10: Sunshine/GameStream, 0b01: VNC, 0b00: Unknown
 }
+
+func (d DriverCaps) IsAndroid() bool {
+	return d.Platform == PLATFORM_ANDROID
+}
+func (d DriverCaps) IsLinux() bool {
+	return d.Platform == PLATFORM_LINUX
+}
+func (d DriverCaps) IsWindows() bool {
+	return d.Platform == PLATFORM_WINDOWS
+}
+func (d DriverCaps) IsMacOS() bool {
+	return d.Platform == PLATFORM_MACOS
+}
+func (d DriverCaps) IsUnknown() bool {
+	return d.Platform == PLATFORM_UNKNOWN
+}
+
+func (d DriverCaps) CanClipboard() bool {
+	return d.Abilities&ABILITY_CAN_CLIPBOARD != 0
+}
+func (d DriverCaps) CanUHID() bool {
+	return d.Abilities&ABILITY_CAN_UHID != 0
+}
+func (d DriverCaps) CanInput() bool {
+	return d.Abilities&ABILITY_CAN_INPUT != 0
+}
+func (d DriverCaps) CanAudio() bool {
+	return d.Abilities&ABILITY_CAN_AUDIO != 0
+}
+func (d DriverCaps) CanVideo() bool {
+	return d.Abilities&ABILITY_CAN_VIDEO != 0
+}
+
+const (
+	ABILITY_CAN_CLIPBOARD = 0b00001
+	ABILITY_CAN_UHID      = 0b00010
+	ABILITY_CAN_INPUT     = 0b00100
+	ABILITY_CAN_AUDIO     = 0b01000
+	ABILITY_CAN_VIDEO     = 0b10000
+	PLATFORM_UNKNOWN      = 0b0000
+	PLATFORM_ANDROID      = 0b0001
+	PLATFORM_LINUX        = 0b0010
+	PLATFORM_WINDOWS      = 0b0100
+	PLATFORM_MACOS        = 0b1000
+
+	PROTOCOL_SCRCPY     = 0b11
+	PROTOCOL_SUNSHINE   = 0b10
+	PROTOCOL_GAMESTREAM = 0b10
+	PROTOCOL_VNC        = 0b01
+	PROTOCOL_UNKNOWN    = 0b00
+)
