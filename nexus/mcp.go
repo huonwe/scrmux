@@ -224,6 +224,17 @@ func readJPEGStream(r io.Reader, state *mcpCaptureState) {
 	}
 }
 
+func (v *ViewSession) ConnectToNexusMCP(n *Nexus) {
+	if v.isMCP {
+		n.Lock()
+		n.sessions[v.SessionID] = v
+		n.Unlock()
+		log.Printf("[nexus] ViewSession %s is an MCP session. MCP session don't need to connect to Nexus", v.SessionID)
+	} else {
+		log.Fatal("NON-MCP SESSION")
+	}
+}
+
 func (v *ViewSession) PushingAVMMCP() {
 	if !v.isMCP {
 		log.Printf("[nexus] ViewSession %s is not MCP, skipping PushingAVMMCP", v.SessionID)

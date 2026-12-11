@@ -216,17 +216,6 @@ func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, vide
 	return viewSession, nil
 }
 
-func (v *ViewSession) ConnectToNexusMCP(n *Nexus) {
-	if v.isMCP {
-		n.Lock()
-		n.sessions[v.SessionID] = v
-		n.Unlock()
-		log.Printf("[nexus] ViewSession %s is an MCP session. MCP session don't need to connect to Nexus", v.SessionID)
-	} else {
-		log.Fatal("NON-MCP SESSION")
-	}
-}
-
 // Implement the logic to connect to the Nexus using the provided configuration.
 // This might involve setting up a WebRTC connection, WebSocket, or other protocols based on cfg.Protocol.
 // This is NOT going to connect to a remote device directly.
