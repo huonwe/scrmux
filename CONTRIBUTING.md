@@ -52,7 +52,8 @@ scrmux/
 5. Add the new device/driver branch in `setupRemote()` method in `./nexus/nexus.go` (and update `handleListDevices()` method in `./webservice/apiDevices.go` to show at frontend).
 
 ### Frontend Changes
-* Place new functionality in dedicated ES modules under `./public/static/capabilities` and update `updateUIBasedOnCapabilities(caps, permission)` method in `./public/static/connection.js` rather than growing monolithic scripts.
+* Place new functionality in dedicated ES modules under `./public/static/builtin` and `./public/static/connection-default-plugins.js`. You might also consider contribute to [community plugin store](https://github.com/huonwe/scrmux-plugins).
+* Plugin management and plugin store logic are located at `./public/sdk`
 * Keep binary control packet formats (e.g., keyboard, pointer, and touch messages) strictly aligned with the backend decoders in `./nexus/events.go`.
 
 ## Pull Request Process
