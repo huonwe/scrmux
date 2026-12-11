@@ -64,7 +64,7 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 		}
 		return sd.SendTouchEvent(&sdriver.TouchEvent{Action: e.Action, PosX: e.PosX, PosY: e.PosY, Pressure: 65535})
 	case *sdriver.MouseEvent:
-		sd.SendMouseEvent(e)
+		return sd.SendMouseEvent(e)
 	case *sdriver.KeyEvent:
 		return sd.SendKeyEvent(e)
 	case *sdriver.TextEvent:

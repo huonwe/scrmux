@@ -1,0 +1,291 @@
+// /static/capabilities/trackpad.js
+import { definePlugin, INPUT_ACTION, MOUSE_BUTTON } from '@scrmux/sdk';
+
+const TRACKPAD_SENSITIVITY = 1.5;
+const DOUBLE_TAP_WINDOW_MS = 280;
+const DOUBLE_TAP_MAX_DIST = 40;
+const TWO_FINGER_LOCK_THRESHOLD = 10; // 区分“双指滚动”与“双指缩放”的判定阈值(px)
+const PINCH_SENSITIVITY = 18;         // 缩放灵敏度，数值越小缩放越快
+
+function getTwoFingerMetrics(touches) {
+    const dx = touches[1].clientX - touches[0].clientX;
+    const dy = touches[1].clientY - touches[0].clientY;
+    return {
+        x: (touches[0].clientX + touches[1].clientX) / 2,
+        y: (touches[0].clientY + touches[1].clientY) / 2,
+        dist: Math.hypot(dx, dy),
+    };
+}
+
+export default definePlugin({
+    id: 'scrmux.builtin.trackpad',
+    name: 'Touchpad Mode',
+    version: '1.0.0',
+    description: 'Relative trackpad pointer control with two-finger scroll, pinch-to-zoom, and tap gestures.',
+    author: 'scrmux',
+    match: {
+        requiresCapabilities: ['can_control'],
+        platforms: ['linux', 'windows'],
+        requiredPermissionMask: 0b010, // PERMISSION_CONTROL
+    },
+    permissions: ['input:mouse', 'input:keyboard', 'ui:toolbar'],
+
+    setup(ctx) {
+        const canvas = ctx.screen.getRemoteCanvas();
+        if (!canvas) return;
+
+        let enabled = false;
+        let tpMode = 'idle'; // 'idle' | 'one' | 'two'
+        let twoFingerIntent = 'undecided'; // 'undecided' | 'scroll' | 'pinch'
+        let tpStartTime = 0;
+        let tpMovedDist = 0;
+        let tpLastX = 0;
+        let tpLastY = 0;
+        let tpLastDist = 0;
+        let tpAccumX = 0;
+        let tpAccumY = 0;
+        let tpScrollAccumX = 0;
+        let tpScrollAccumY = 0;
+        let tpPinchAccum = 0;
+        let tpPanTotal = 0;
+        let tpPinchTotal = 0;
+
+        // 双击按住拖拽 & Ctrl 键状态
+        let lastTapTime = 0;
+        let lastTapX = 0;
+        let lastTapY = 0;
+        let isLeftDragging = false;
+        let isCtrlHeld = false;
+
+        const sendMouse = (action, dx, dy, buttons = MOUSE_BUTTON.NONE, wheelX = 0, wheelY = 0) => {
+            ctx.net.sendMouse(action, dx, dy, buttons, wheelX, wheelY);
+        };
+
+        const releaseLeftDrag = () => {
+            if (isLeftDragging) {
+                isLeftDragging = false;
+                sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+            }
+        };
+
+        const setCtrlHeld = (held) => {
+            if (isCtrlHeld !== held) {
+                isCtrlHeld = held;
+                // 通过服务总线调用标准键盘插件，若未启用键盘插件则静默忽略
+                ctx.services.invoke('keyboard:setModifier', 'ControlLeft', held);
+            }
+        };
+
+        const resetGestureState = () => {
+            releaseLeftDrag();
+            setCtrlHeld(false);
+            lastTapTime = 0;
+            tpMode = 'idle';
+            twoFingerIntent = 'undecided';
+        };
+
+        // 1. 注册到默认 'pointer' 互斥槽位（后续 touch 插件激活时会自动触发这里的 onDeactivate）
+        const pointerMode = ctx.input.registerMode('trackpad', {
+            onActivate() {
+                enabled = true;
+                btn.classList.add('active');
+                ctx.ui.toast(ctx.i18n.t('gamestream_trackpad_on', '触摸板模式已开启'), 1500);
+            },
+            onDeactivate() {
+                if (!enabled) return;
+                enabled = false;
+                resetGestureState();
+                btn.classList.remove('active');
+                ctx.ui.toast(ctx.i18n.t('gamestream_trackpad_off', '触摸板模式已关闭'), 1500);
+            },
+        });
+
+        // 2. 工具栏按钮（插件卸载时由 ctx.ui 自动从 DOM 移除）
+        const btn = ctx.ui.addButton({
+            id: 'gamestreamTrackpadToggleBtn',
+            title: 'Trackpad',
+            iconPath:
+                'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 11H4V6h16v9zM4 18v-1h7v1H4zm9 0v-1h7v1h-7z',
+            onClick: () => pointerMode.toggle(),
+        });
+
+        // 3. 触摸手势监听（绑定 ctx.signal，禁用或卸载时自动注销）
+        canvas.addEventListener(
+            'touchstart',
+            (e) => {
+                if (!enabled) return;
+                if (e.cancelable) e.preventDefault();
+
+                const now = Date.now();
+
+                if (e.touches.length === 1) {
+                    setCtrlHeld(false);
+                    const x = e.touches[0].clientX;
+                    const y = e.touches[0].clientY;
+
+                    tpMode = 'one';
+                    tpStartTime = now;
+                    tpMovedDist = 0;
+                    tpAccumX = 0;
+                    tpAccumY = 0;
+                    tpLastX = x;
+                    tpLastY = y;
+
+                    const distFromLastTap = Math.hypot(x - lastTapX, y - lastTapY);
+                    if (
+                        now - lastTapTime <= DOUBLE_TAP_WINDOW_MS &&
+                        distFromLastTap <= DOUBLE_TAP_MAX_DIST
+                    ) {
+                        lastTapTime = 0;
+                        isLeftDragging = true;
+                        sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                    }
+                } else if (e.touches.length === 2) {
+                    releaseLeftDrag();
+                    lastTapTime = 0;
+
+                    tpMode = 'two';
+                    twoFingerIntent = 'undecided';
+                    tpStartTime = now;
+                    tpMovedDist = 0;
+                    tpScrollAccumX = 0;
+                    tpScrollAccumY = 0;
+                    tpPinchAccum = 0;
+                    tpPanTotal = 0;
+                    tpPinchTotal = 0;
+
+                    const m = getTwoFingerMetrics(e.touches);
+                    tpLastX = m.x;
+                    tpLastY = m.y;
+                    tpLastDist = m.dist;
+                }
+            },
+            { passive: false, signal: ctx.signal }
+        );
+
+        canvas.addEventListener(
+            'touchmove',
+            (e) => {
+                if (!enabled) return;
+                if (e.cancelable) e.preventDefault();
+
+                if (tpMode === 'one' && e.touches.length === 1) {
+                    const dx = e.touches[0].clientX - tpLastX;
+                    const dy = e.touches[0].clientY - tpLastY;
+                    tpLastX = e.touches[0].clientX;
+                    tpLastY = e.touches[0].clientY;
+                    tpMovedDist += Math.hypot(dx, dy);
+
+                    tpAccumX += dx * TRACKPAD_SENSITIVITY;
+                    tpAccumY += dy * TRACKPAD_SENSITIVITY;
+                    const sendX = Math.trunc(tpAccumX);
+                    const sendY = Math.trunc(tpAccumY);
+                    if (sendX !== 0 || sendY !== 0) {
+                        tpAccumX -= sendX;
+                        tpAccumY -= sendY;
+                        const buttons = isLeftDragging ? MOUSE_BUTTON.LEFT : MOUSE_BUTTON.NONE;
+                        sendMouse(INPUT_ACTION.MOVE, sendX, sendY, buttons, 0, 0);
+                    }
+                } else if (tpMode === 'two' && e.touches.length >= 2) {
+                    const m = getTwoFingerMetrics(e.touches);
+                    const dx = m.x - tpLastX;
+                    const dy = m.y - tpLastY;
+                    const dDist = m.dist - tpLastDist; // > 0 双指张开(放大)，< 0 双指捏合(缩小)
+
+                    tpLastX = m.x;
+                    tpLastY = m.y;
+                    tpLastDist = m.dist;
+
+                    const panStep = Math.hypot(dx, dy);
+                    tpMovedDist += panStep;
+                    tpPanTotal += panStep;
+                    tpPinchTotal += Math.abs(dDist);
+
+                    // 1. 尚未锁定意图时，根据累计位移判断是“同向滚动”还是“双指缩放”
+                    if (twoFingerIntent === 'undecided') {
+                        if (tpPinchTotal > TWO_FINGER_LOCK_THRESHOLD && tpPinchTotal > tpPanTotal) {
+                            twoFingerIntent = 'pinch';
+                            setCtrlHeld(true);
+                        } else if (tpPanTotal > TWO_FINGER_LOCK_THRESHOLD) {
+                            twoFingerIntent = 'scroll';
+                        }
+                    }
+
+                    // 2. 执行对应的滚动或缩放
+                    if (twoFingerIntent === 'pinch') {
+                        tpPinchAccum -= dDist / PINCH_SENSITIVITY;
+                        const zoomStep = Math.trunc(tpPinchAccum);
+                        if (zoomStep !== 0) {
+                            tpPinchAccum -= zoomStep;
+                            sendMouse(INPUT_ACTION.MOVE, 0, 0, MOUSE_BUTTON.NONE, 0, zoomStep);
+                        }
+                    } else if (twoFingerIntent === 'scroll') {
+                        tpScrollAccumX += dx / 24;
+                        tpScrollAccumY -= dy / 24;
+                        const sx = Math.trunc(tpScrollAccumX);
+                        const sy = Math.trunc(tpScrollAccumY);
+                        if (sx !== 0 || sy !== 0) {
+                            tpScrollAccumX -= sx;
+                            tpScrollAccumY -= sy;
+                            sendMouse(INPUT_ACTION.MOVE, 0, 0, MOUSE_BUTTON.NONE, sx, sy);
+                        }
+                    }
+                }
+            },
+            { passive: false, signal: ctx.signal }
+        );
+
+        const endTrackpad = (e) => {
+            if (!enabled) return;
+            if (e.cancelable) e.preventDefault();
+
+            const now = Date.now();
+            const elapsed = now - tpStartTime;
+
+            if (e.touches.length === 0) {
+                setCtrlHeld(false);
+
+                if (isLeftDragging) {
+                    releaseLeftDrag();
+                } else if (tpMode === 'one' && elapsed < 250 && tpMovedDist < 8) {
+                    sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                    sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                    lastTapTime = now;
+                    lastTapX = tpLastX;
+                    lastTapY = tpLastY;
+                } else if (
+                    tpMode === 'two' &&
+                    twoFingerIntent === 'undecided' &&
+                    elapsed < 300 &&
+                    tpMovedDist < 12
+                ) {
+                    // 未触发滚动或缩放的双指轻触 -> 鼠标右键
+                    lastTapTime = 0;
+                    sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.RIGHT, 0, 0);
+                    sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.RIGHT, 0, 0);
+                }
+                tpMode = 'idle';
+                twoFingerIntent = 'undecided';
+            }
+        };
+
+        canvas.addEventListener('touchend', endTrackpad, { passive: false, signal: ctx.signal });
+        canvas.addEventListener('touchcancel', endTrackpad, { passive: false, signal: ctx.signal });
+        window.addEventListener('blur', resetGestureState, { signal: ctx.signal });
+        document.addEventListener(
+            'visibilitychange',
+            () => {
+                if (document.hidden) resetGestureState();
+            },
+            { signal: ctx.signal }
+        );
+
+        // 4. 卸载兜底
+        ctx.onCleanup(() => {
+            resetGestureState();
+        });
+
+        // 默认开启触摸板模式
+        pointerMode.activate();
+    },
+});

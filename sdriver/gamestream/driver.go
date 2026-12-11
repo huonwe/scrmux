@@ -43,6 +43,7 @@ type Driver struct {
 	modifiers  byte
 	padArrived [4]bool
 
+	absButtons   uint32        // 当前已按下的绝对鼠标按钮状态
 	keyHoldDelay time.Duration // 单次按键按下到抬起的保持时间，默认 8ms
 	keyInterval  time.Duration // 相邻字符之间的间隔时间，默认 12ms
 }

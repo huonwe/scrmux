@@ -16,8 +16,9 @@
     <script type="importmap">
     {
       "imports": {
-        "@websr/websr": "https://esm.sh/@websr/websr"
+        "@scrmux/sdk": "/static/sdk/index.js"
       }
+      
     }
     </script>
     <!-- <script type="module" src="/static/connection-superresolution.js"></script>
@@ -35,6 +36,8 @@
     <script type="module">
         import { StartSession } from '/static/connection.js';
         StartSession();
+        import { initPluginStore } from '/static/sdk/plugin-store.js';
+        initPluginStore();
     </script>
 </body>
 

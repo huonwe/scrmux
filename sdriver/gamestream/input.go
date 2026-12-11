@@ -68,11 +68,38 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 	}
 }
 
+const (
+	gsBtnLeft   uint8 = 0x01
+	gsBtnMiddle uint8 = 0x02
+	gsBtnRight  uint8 = 0x03
+	gsBtnX1     uint8 = 0x04
+	gsBtnX2     uint8 = 0x05
+)
+
+func extractMouseButtons(mask uint32) []uint8 {
+	var btns []uint8
+	if mask&0x01 != 0 {
+		btns = append(btns, gsBtnLeft)
+	}
+	if mask&0x02 != 0 {
+		btns = append(btns, gsBtnRight)
+	}
+	if mask&0x04 != 0 {
+		btns = append(btns, gsBtnMiddle)
+	}
+	if mask&0x08 != 0 {
+		btns = append(btns, gsBtnX1)
+	}
+	if mask&0x10 != 0 {
+		btns = append(btns, gsBtnX2)
+	}
+	return btns
+}
+
 func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
-	dx := int16(int32(e.DX))
-	dy := int16(int32(e.DY))
+	dx := int16(e.DX)
+	dy := int16(e.DY)
 	if dx != 0 || dy != 0 {
-		// NV_REL_MOUSE_MOVE_PACKET: size(4 BE=8) + magic(4 LE=0x07) + deltaX(2 BE) + deltaY(2 BE) = 12 bytes
 		pkt := make([]byte, 12)
 		binary.BigEndian.PutUint32(pkt[0:4], 8)
 		binary.LittleEndian.PutUint32(pkt[4:8], magicMouseRel)
@@ -83,24 +110,14 @@ func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
 		}
 	}
 
-	// Button down/up
 	if e.Action == 0 || e.Action == 1 {
-		magic := magicMouseBtnDown
+		magic := uint32(magicMouseBtnDown) // 0x08
 		if e.Action == 1 {
-			magic = magicMouseBtnUp
+			magic = uint32(magicMouseBtnUp) // 0x09
 		}
-		if btn := mapMouseButton(e.Buttons); btn != 0 {
-			bp := make([]byte, 9) // size(4) + magic(4) + button(1)
-			binary.BigEndian.PutUint32(bp[0:4], 5)
-			binary.LittleEndian.PutUint32(bp[4:8], magic)
-			bp[8] = btn
-			if err := d.ctrl.send(ctrlTypeInputData, bp, ctrlChannelMouse, true); err != nil {
-				return err
-			}
-		}
+		d.sendMouseButtons(magic, e.Buttons)
 	}
 
-	// log.Printf("[gamestream] mouse event: action=%d, buttons=%d, wheelX=%d, wheelY=%d, posX=%d, posY=%d", e.Action, e.Buttons, e.WheelDeltaX, e.WheelDeltaY, e.PosX, e.PosY)
 	if e.WheelDeltaY != 0 {
 		if err := d.sendVScroll(-e.WheelDeltaY); err != nil {
 			return err
@@ -114,8 +131,31 @@ func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
 	return nil
 }
 
+func (d *Driver) sendMouseButtons(magic uint32, mask uint32) error {
+	for _, btn := range extractMouseButtons(mask) {
+		bp := make([]byte, 9) // size(4) + magic(4) + button(1)
+		binary.BigEndian.PutUint32(bp[0:4], 5)
+		binary.LittleEndian.PutUint32(bp[4:8], magic)
+		bp[8] = btn
+		if err := d.ctrl.send(ctrlTypeInputData, bp, ctrlChannelMouse, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
-	// NV_ABS_MOUSE_MOVE_PACKET: size(4 BE=14) + magic(4 LE=0x05) + x(2 BE) + y(2 BE) + unused(2) + width(2 BE) + height(2 BE) = 18 bytes
+	// 1. 断触或切后台取消时，不移动光标（避免 (0,0) 跳变），直接释放所有已按下的键
+	if e.Action == sdriver.INPUT_ACTION_CANCEL {
+		if d.absButtons != 0 {
+			released := d.absButtons
+			d.absButtons = 0
+			return d.sendMouseButtons(magicMouseBtnUp, released)
+		}
+		return nil
+	}
+
+	// 2. 发送绝对坐标移动包（NV_ABS_MOUSE_MOVE_PACKET: 18 bytes）
 	width, height := d.meta.Width, d.meta.Height
 	if width < 1 || height < 1 || width > math.MaxInt16 || height > math.MaxInt16 {
 		return fmt.Errorf("invalid GameStream video size %dx%d for absolute mouse", width, height)
@@ -131,26 +171,31 @@ func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
 	binary.LittleEndian.PutUint32(pkt[4:8], magicMouseAbs)
 	binary.BigEndian.PutUint16(pkt[8:10], uint16(x))
 	binary.BigEndian.PutUint16(pkt[10:12], uint16(y))
-	// pkt[12:14] = 0 (unused)
 	binary.BigEndian.PutUint16(pkt[14:16], uint16(width))
 	binary.BigEndian.PutUint16(pkt[16:18], uint16(height))
 	if err := d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelMouse, true); err != nil {
 		return err
 	}
 
-	btn := mapMouseButton(e.Buttons)
-	if btn == 0 || (e.Action != sdriver.INPUT_ACTION_DOWN && e.Action != sdriver.INPUT_ACTION_UP) {
-		return nil
+	// 3. 处理按键按下与释放（兼容 UP 时传释放位或传 0 两种协议约定）
+	switch e.Action {
+	case sdriver.INPUT_ACTION_DOWN:
+		if e.Buttons != 0 {
+			d.absButtons |= e.Buttons
+			return d.sendMouseButtons(magicMouseBtnDown, e.Buttons)
+		}
+	case sdriver.INPUT_ACTION_UP:
+		releaseMask := e.Buttons
+		if releaseMask == 0 {
+			releaseMask = d.absButtons
+		}
+		d.absButtons &^= releaseMask
+		if releaseMask != 0 {
+			return d.sendMouseButtons(magicMouseBtnUp, releaseMask)
+		}
 	}
-	magic := magicMouseBtnDown
-	if e.Action == sdriver.INPUT_ACTION_UP {
-		magic = magicMouseBtnUp
-	}
-	bp := make([]byte, 9) // size(4) + magic(4) + button(1)
-	binary.BigEndian.PutUint32(bp[0:4], 5)
-	binary.LittleEndian.PutUint32(bp[4:8], magic)
-	bp[8] = btn
-	return d.ctrl.send(ctrlTypeInputData, bp, ctrlChannelMouse, true)
+
+	return nil
 }
 
 func (d *Driver) sendScrollEvent(e *sdriver.ScrollEvent) error {
@@ -191,6 +236,7 @@ func (d *Driver) sendHScroll(amt int16) error {
 }
 
 func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
+	// log.Println("[gamestream] sending touch event:", e)
 	var evType byte = 0x03 // LI_TOUCH_EVENT_MOVE
 	evType = toSunshineTouchEvent(e.Action)
 

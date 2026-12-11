@@ -5,8 +5,11 @@ import { HandleBinaryData } from './connection-handle-msg.js'
 import { SetupWebSocketTransport } from './connection-websocket.js'
 import { SetupLocal, SetRemoteDescription, SendDataChannelPacket } from './connection-webrtc.js';
 import { initAudioPipeline, syncAudioWithStreamWorker } from '/static/connection-audio.js';
-import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js'; 
+import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js';
 import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection-translate.js';
+
+import { pluginManager } from './sdk/plugin-manager.js';
+import { BUILTIN_PLUGINS } from './connection-default-plugins.js';
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
 
@@ -20,6 +23,12 @@ let currentVideoResolution;
 let remoteCapabilities;
 let currentSessionID;
 let shareToken;
+
+// 注册新版插件
+for (const [manifest, url] of BUILTIN_PLUGINS) {
+    pluginManager.registerBuiltin(manifest, url);
+}
+pluginManager.restoreInstalledPlugins();
 
 export async function StartSharedSession(socket, config, token) {
     Object.assign(sessionConfig, config);
@@ -128,6 +137,16 @@ export async function StartSession() {
         wsConnection.send(JSON.stringify(sessionConfig));
         wsConnection.binaryType = "arraybuffer"
         wsConnection.onmessage = handleNexusHandshake;
+        wsConnection.addEventListener('close', () => {
+            pluginManager.teardownSession();
+            console.log("WebSocket connection closed.");
+        });
+        wsConnection.addEventListener('message', (event) => {
+            const msgType = event.data[0];
+            if (msgType >= 0x80 && msgType <= 0xfe) {
+                pluginManager.dispatchIncomingMessage(msgType, view, event.data);
+            }
+        });
         initializeStreamWorker();
     }
 }
@@ -186,10 +205,7 @@ function handleNexusHandshake(event) {
                 const remoteCaps = data.capabilities;
                 const permission = data.permission;
                 remoteCapabilities = remoteCaps;
-                updateUIBasedOnCapabilities(remoteCaps, permission).catch(err => {
-                    console.error('Failed to initialize stream controls:', err);
-                    ShowToast(err.message || 'Failed to initialize stream controls', 3000);
-                });
+                pluginManager.syncWithCapabilities(remoteCaps, permission);
             }
         }
         if (data.status === "complete") {
@@ -203,93 +219,4 @@ function handleNexusHandshake(event) {
         HandleBinaryData(bytes);
     }
 
-}
-
-async function updateUIBasedOnCapabilities(caps, permission) {
-    if (!caps || permission === undefined) return;
-
-    await loadScript('/static/connection-statistics.js');
-    await loadScript('/static/connection-superresolution.js');
-    await loadScript('/static/connection-translate.js');
-    if (!shareToken) await loadScript('/static/connection-share.js');
-
-    // const toolButtons = ['websrToggleButton', 'gamestreamTranslateToggleBtn', 'statisticsToggleBtn', 'share-btn']
-    //     .map(id => document.getElementById(id))
-    //     .filter(Boolean);
-    // if (toolButtons.length) {
-    //     const group = addFoldableBtnContainer('stream-tools', i18n.t('stream_tools'), toolButtons);
-    //     const toggle = group.querySelector('.foldable-controls-toggle');
-    //     toggle.setAttribute('data-i18n-title', 'stream_tools');
-    //     toggle.querySelector('.visually-hidden').setAttribute('data-i18n', 'stream_tools');
-    // }
-
-    // Handle Control
-    if (caps.can_control && (permission & 0b010 /* PERMISSION_CONTROL */)) {
-        // Load control scripts
-        try {
-            if (caps.is_linux) {
-                await loadScript('/static/capabilities/mouse.js');
-                await loadScript('/static/capabilities/keyboard.js');
-                await loadScript('/static/capabilities/touch.js');
-                await loadScript('/static/capabilities/trackpad.js');
-            }
-            if (caps.is_windows) {
-                await loadScript('/static/capabilities/mouse.js');
-                await loadScript('/static/capabilities/keyboard.js');
-                await loadScript('/static/capabilities/touch.js');
-                await loadScript('/static/capabilities/trackpad.js');
-                await loadScript('/static/capabilities/gamepad_gs.js');
-            }
-            if (caps.is_android) {
-                await loadScript('/static/capabilities/files_android.js');
-                await loadScript('/static/capabilities/keyboard.js');
-                await loadScript('/static/capabilities/touch.js');
-                await loadScript('/static/capabilities/scroll.js');
-                await loadScript('/static/capabilities/buttons_android.js');
-                
-                // Handle UHID
-                if (caps.can_uhid) {
-                    try {
-                        await loadScript('/static/capabilities/mouse_uhid.js');
-                        await loadScript('/static/capabilities/keyboard_uhid.js');
-                        await loadScript('/static/capabilities/gamepad_uhid.js');
-                        console.log("UHID scripts loaded");
-                    } catch (e) {
-                        console.error("Failed to load UHID scripts", e);
-                    }
-                }
-            }
-
-            // Handle Clipboard
-            if (caps.can_clipboard) {
-                try {
-                    // Add timestamp to force cache busting
-                    await loadScript('/static/capabilities/clipboard.js');
-                } catch (e) {
-                    console.error("Failed to load clipboard script", e);
-                }
-            }
-
-            console.log("Control scripts loaded");
-        } catch (e) {
-            console.error("Failed to load control scripts", e);
-        }
-    }
-
-}
-
-function loadScript(src) {
-    return new Promise((resolve, reject) => {
-        // Check if script is already loaded
-        if (document.querySelector(`script[src="${src}"]`)) {
-            resolve();
-            return;
-        }
-        const script = document.createElement('script');
-        script.src = src;
-        script.type = 'module';
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
-    });
 }

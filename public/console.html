@@ -18,7 +18,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="/static/console.css">
+    
+    <script type="importmap">
+    {
+        "imports": {
+            "@scrmux/sdk": "/static/sdk/index.js"
+        }
+    }
+    </script>
     <script type="module" src="/static/console.js"></script>
+
 </head>
 
 <body class="min-h-screen flex flex-col bg-[#141414] text-[#e3e3e3] pb-20 md:pb-0">
@@ -164,6 +173,9 @@
     <script type="module">
         import { initFeedbackToast } from "/static/feedback.js";
         initFeedbackToast({ repoUrl: "https://github.com/huonwe/scrmux" });
+
+        import { initPluginStore } from '/static/sdk/plugin-store.js';
+        initPluginStore();
     </script>
 </body>
 

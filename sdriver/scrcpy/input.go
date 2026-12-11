@@ -45,8 +45,9 @@ func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) error {
 	return da.writeControl(buf)
 }
 
-func (da *ScrcpyDriver) SendMouseEvent(e *sdriver.MouseEvent) {
-	log.Println("Android can't handle mouse events directly. This event will be ignored.")
+func (da *ScrcpyDriver) SendMouseEvent(e *sdriver.MouseEvent) error {
+	// log.Println("Android can't handle mouse events directly. This event will be ignored.")
+	return fmt.Errorf("mouse events are not supported on Android via scrcpy")
 }
 
 func (da *ScrcpyDriver) SendKeyEvent(e *sdriver.KeyEvent) error {
