@@ -88,7 +88,7 @@ func (m *Manager) StartSession(remoteUUID string) error {
 		return err
 	}
 	go session.PushingAVMMCP()
-	m.ownedSessions[session.SessionID] = session
+	m.ownedSessions[remoteUUID] = session
 	m.remoteUUID2sessionID[remoteUUID] = session.SessionID
 	return nil
 }
