@@ -142,12 +142,10 @@ export async function StartSession() {
             pluginManager.teardownSession();
             console.log("WebSocket connection closed.");
         });
-        wsConnection.addEventListener('message', (event) => {
-            const msgType = event.data[0];
-            if (msgType >= 0x80 && msgType <= 0xfe) {
-                pluginManager.dispatchIncomingMessage(msgType, view, event.data);
-            }
-        });
+        // wsConnection.addEventListener('message', (event) => {
+        //     const msgType = event.data[0];
+            
+        // });
         initializeStreamWorker();
     }
 }
@@ -217,8 +215,8 @@ function handleNexusHandshake(event) {
 
     }
     if (event_data instanceof ArrayBuffer) {
-        const bytes = new Uint8Array(event_data);
-        HandleBinaryData(bytes);
+        // const bytes = new Uint8Array(event_data);
+        HandleBinaryData(event_data);
     }
 
 }

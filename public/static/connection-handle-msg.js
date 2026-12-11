@@ -1,4 +1,5 @@
 import { ShowToast } from './screen.js';
+import { pluginManager } from './sdk/plugin-manager.js';
 const decoder = new TextDecoder();
 
 export function HandleBinaryData(data) {
@@ -27,6 +28,12 @@ export function HandleBinaryData(data) {
             const height = (view[5] << 24) | (view[6] << 16) | (view[7] << 8) | view[8];
             console.log("Video meta updated from agent: Width=" + width + ", Height=" + height);
             // window.videoResolution = { width, height };
+            return;
+        }
+        default: {
+            if (view[0] >= 0x80 && view[0] <= 0xfe) {
+                pluginManager.dispatchIncomingMessage(view[0], view, data);
+            }
             return;
         }
     }
