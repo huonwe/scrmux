@@ -38,6 +38,7 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 
 **Scrmux はすべてを1つの軽量な Web インターフェースに統合します：**
 
+* 🤖 **MCP Ready**: Ready for the agentic era — turn every connected phone or desktop into a real-time playground for LLMs with native vision capture and input control (external ffmpeg package needed).
 * 🏹 **権限を制限した画面共有**：ワンクリックで友人に画面を共有し、操作権限と有効期間を設定できます。配信終了時に共有リンクは自動的に失効します。
 * 🔍 **クライアント側 WebSR 超解像**：ブラウザの WebGPU/WebGL シェーダーを使用して映像をアップスケール。サーバー側の GPU 負荷を増やさず、帯域幅が制限された環境や古いゲームでも鮮明な文字と映像を実現します。
 * 🌐 **即時 LLM OCR 翻訳**：未翻訳の海外ゲームをプレイ中、または外国語の配信を視聴中ですか？画面上の任意の領域をドラッグして選択するだけで、お好みの LLM エンドポイントを介してテキストをリアルタイムに抽出・翻訳できます。
@@ -45,7 +46,8 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 * 🧩 **オールインワン・ストリーミングハブ**：物理 Android 端末、**Redroid** クラウドフォン、**Sunshine/Wolf** ゲーミング PC、ヘッドレス **Linux** デスクトップ、および **RK3588 HDMI-in** キャプチャ映像を、単一の統合ダッシュボードから一元管理できます。
 * 🚀 **クライアント側セットアップ不要**：Linux、Windows、macOS、Docker、および **Android Termux**（`amd64` & `arm64`）でネイティブ動作。最新のブラウザから WebRTC または WebSocket 経由ですべてにアクセスでき、専用クライアントアプリは不要です。
 * 🔒 **パスキーでログイン**：パスキーでデータとデバイスを保護し、パスワード入力の手間を省けます。
-* ⭐ **ストリーミングだけではありません**：さらに高度な機能を開発中です！
+* 🧩 **[Community Plugin Store](https://github.com/huonwe/scrmux-plugins)**: Customize every session with one-click, hot-swappable extensions — install macro bars, UHID virtual gamepads, or trackpad modes with transparent permission sandboxing, or build and live-reload your own plugins using `@scrmux/sdk`.
+
 
 ## 🎯 主な対象ユーザー
 

@@ -41,6 +41,7 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 
 **Scrmux 将所有功能整合进一个轻量级的 Web 界面中：**
 
+* 🤖 **MCP Ready**: Ready for the agentic era — turn every connected phone or desktop into a real-time playground for LLMs with native vision capture and input control (external ffmpeg package needed).
 * 🏹 **权限可控的屏幕分享**：一键与朋友分享屏幕，自定义控制权限和访问有效期；串流结束后分享链接自动失效。
 * 🔍 **客户端 WebSR 超分辨率**：直接利用浏览器的 WebGPU/WebGL 着色器对画面进行超分 —— 无需消耗额外的服务端 GPU 算力，即可在受限网络或游玩老游戏时获得锐利的文字和清晰的游戏画面。
 * 🌐 **即时 LLM OCR 翻译**：正在玩未汉化的外语游戏或观看外语直播？只需在屏幕上框选任意区域，即可通过你偏好的 LLM 接口实时提取并翻译文本。
@@ -48,7 +49,8 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 * 🧩 **全能串流中枢**：在一个统一的仪表盘中管理物理 Android 手机、**Redroid** 云手机、**Sunshine/Wolf** 游戏主机、无头 **Linux** 桌面以及 **RK3588 HDMI-in** 采集画面。
 * 🚀 **客户端零安装**：原生支持 Linux、Windows、macOS、Docker 和 **Android Termux**（`amd64` & `arm64`）。通过任意现代浏览器使用 WebRTC 或 WebSocket 即可访问，无需安装任何客户端 App。
 * 🔒 **通行密钥登录**：使用通行密钥保护数据和设备，无需反复输入密码。
-* ⭐ **不止于串流**：更多高级功能正在开发中！
+* 🧩 **[Community Plugin Store](https://github.com/huonwe/scrmux-plugins)**: Customize every session with one-click, hot-swappable extensions — install macro bars, UHID virtual gamepads, or trackpad modes with transparent permission sandboxing, or build and live-reload your own plugins using `@scrmux/sdk`.
+
 
 ## 🎯 适用人群
 
