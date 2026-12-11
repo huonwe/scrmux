@@ -24,9 +24,6 @@
 Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Engineered for low latency and accessibility in a single binary, it delivers native-like control in your browser and native MCP (Model Context Protocol) endpoints for autonomous agents—complete with client-side AI super resolution, LLM translation, and passkey security.
 
 > [!NOTE]
-> **Project Renamed**: **Webscreen** is now **Scrmux** (Screen Multiplexer). If you use docker, remember to update the config!
-
-> [!NOTE]
 > For the best performance and compatibility, Chrome or **Chromium-based** browser is highly recommended.
 
 > [!NOTE]
@@ -34,7 +31,7 @@ Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf
 > ### MCP function needs to use `ffmpeg`. 
 > - `winget install Gyan.FFmpeg` on Windows
 > - `sudo apt install ffmpeg` on Linux
-> - URL is at `/mcp`, streamable HTTP. Add `Authorization=Bearer <mcp_secret>` to your request header. Check `mcp_secret` in `./data/config.yml`. If you didn't find this item, add it manually.
+> ### URL is at `/mcp`, streamable HTTP. Add `Authorization=Bearer <mcp_secret>` to your request header. Check `mcp_secret` in `./data/config.yml`. If you didn't find this item, add it manually.
 > ### Take care of your private data if you use an online LLM API provider.
 > ### Don't set video bitrate or resolution so high or use a non-h264 codec if you connect to the device before MCP agents.
 > - **It's recommended that you let MCP agents start a device master session first; then you join the streaming**. Remember to ask agents to close sessions after they finish their work.
@@ -59,7 +56,7 @@ https://github.com/user-attachments/assets/4cee8bc3-e9f4-4904-b286-02011972a32b
 * 🔍 **Client-Side WebSR Super Resolution**: Upscale bad streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks or old games without extra server GPU load.
 * 🌐 **Instant LLM OCR Translation**: Playing untranslated games or watching foreign streams? Select any region on screen to extract and translate text on the fly via your preferred LLM endpoint.
 * 📁 **Android Bidirectional File Transfer**: Drag and drop files directly onto the remote screen to save them to `/sdcard/Download` (`.apk` files will install automatically). You can also use the sidebar File Explorer to browse and download files from your Android device.
-* 🧩 **[Community Plugin Store](https://github.com/huonwe/scrmux-plugins)**: Customize every session with one-click, hot-swappable extensions — install macro bars, UHID virtual gamepads, or trackpad modes with transparent permission sandboxing, or build and live-reload your own plugins using `@scrmux/sdk`.
+* 🧩 **[Community Plugin Store](https://github.com/huonwe/scrmux-plugins)**: Customize every session with one-click, hot-swappable extensions — install extra plugins with transparent permission sandboxing, or build and live-reload your own plugins using `@scrmux/sdk`. **Currently undergoing testing via [rolling releases](https://github.com/huonwe/scrmux/releases/tag/rolling)**
 
 ## ✨ Supported Backends & Capabilities
 
