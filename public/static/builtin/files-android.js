@@ -36,7 +36,7 @@ export default definePlugin({
         abilities: ['can_input'],
         platforms: ['android'],
         protocols: ['scrcpy'],
-        requiredPermissionMask: 0b010, // PERMISSION_CONTROL
+        requiredPermissionMask: 0b011, // PERMISSION_CONTROL
     },
     permissions: ['ui:toolbar', 'ui:overlay'],
 

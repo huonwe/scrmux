@@ -26,7 +26,7 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 		return
 	}
 
-	device_id, found, allowed := wm.Nexus.AndroidFileDevice(sessionID, userid.(string))
+	device_id, found, allowed := wm.Nexus.HasAndroidAdvancedPermission(sessionID, userid.(string))
 	if !found {
 		abortWithError(ctx, 404, "Session not found")
 		return
@@ -111,7 +111,7 @@ func (wm *WebMaster) androidFileDevice(ctx *gin.Context) (string, bool) {
 		abortWithError(ctx, 403, "Forbidden")
 		return "", false
 	}
-	deviceID, found, allowed := wm.Nexus.AndroidFileDevice(sessionID, userID)
+	deviceID, found, allowed := wm.Nexus.HasAndroidAdvancedPermission(sessionID, userID)
 	if !found {
 		abortWithError(ctx, 404, "Session not found")
 		return "", false

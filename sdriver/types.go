@@ -55,27 +55,31 @@ func (d DriverCaps) IsUnknown() bool {
 }
 
 func (d DriverCaps) CanClipboard() bool {
-	return d.Abilities&ABILITY_CAN_CLIPBOARD != 0
+	return (d.Abilities & ABILITY_CAN_CLIPBOARD) != 0
 }
 func (d DriverCaps) CanUHID() bool {
-	return d.Abilities&ABILITY_CAN_UHID != 0
+	return (d.Abilities & ABILITY_CAN_UHID) != 0
 }
 func (d DriverCaps) CanInput() bool {
-	return d.Abilities&ABILITY_CAN_INPUT != 0
+	return (d.Abilities & ABILITY_CAN_INPUT) != 0
 }
 func (d DriverCaps) CanAudio() bool {
-	return d.Abilities&ABILITY_CAN_AUDIO != 0
+	return (d.Abilities & ABILITY_CAN_AUDIO) != 0
 }
 func (d DriverCaps) CanVideo() bool {
-	return d.Abilities&ABILITY_CAN_VIDEO != 0
+	return (d.Abilities & ABILITY_CAN_VIDEO) != 0
+}
+func (d DriverCaps) CanShell() bool {
+	return (d.Abilities & ABILITY_CAN_SHELL) != 0
 }
 
 const (
-	ABILITY_CAN_CLIPBOARD = 0b00001
-	ABILITY_CAN_UHID      = 0b00010
-	ABILITY_CAN_INPUT     = 0b00100
-	ABILITY_CAN_AUDIO     = 0b01000
-	ABILITY_CAN_VIDEO     = 0b10000
+	ABILITY_CAN_CLIPBOARD = 0b000001
+	ABILITY_CAN_UHID      = 0b000010
+	ABILITY_CAN_INPUT     = 0b000100
+	ABILITY_CAN_AUDIO     = 0b001000
+	ABILITY_CAN_VIDEO     = 0b010000
+	ABILITY_CAN_SHELL     = 0b100000
 	PLATFORM_UNKNOWN      = 0b0000
 	PLATFORM_ANDROID      = 0b0001
 	PLATFORM_LINUX        = 0b0010

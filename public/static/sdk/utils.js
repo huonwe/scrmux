@@ -1,11 +1,12 @@
 // Backend Definition for platform, abilities, and protocol constants
 // const (
-// 	ABILITY_CAN_CLIPBOARD = 0b00001
-// 	ABILITY_CAN_UHID      = 0b00010
-// 	ABILITY_CAN_INPUT     = 0b00100
-// 	ABILITY_CAN_AUDIO     = 0b01000
-// 	ABILITY_CAN_VIDEO     = 0b10000
-// 	PLATFORM_UNKNOWN      = 0b0000
+// 	ABILITY_CAN_CLIPBOARD = 0b000001
+// 	ABILITY_CAN_UHID      = 0b000010
+// 	ABILITY_CAN_INPUT     = 0b000100
+// 	ABILITY_CAN_AUDIO     = 0b001000
+// 	ABILITY_CAN_VIDEO     = 0b010000
+// 	ABILITY_CAN_SHELL     = 0b100000
+// 	PLATFORM_OTHER        = 0b0000
 // 	PLATFORM_ANDROID      = 0b0001
 // 	PLATFORM_LINUX        = 0b0010
 // 	PLATFORM_WINDOWS      = 0b0100
@@ -15,7 +16,7 @@
 // 	PROTOCOL_SUNSHINE   = 0b10
 // 	PROTOCOL_GAMESTREAM = 0b10
 // 	PROTOCOL_VNC        = 0b01
-// 	PROTOCOL_UNKNOWN    = 0b00
+// 	PROTOCOL_OTHER    = 0b00
 // )
 
 // type DriverCaps struct {
@@ -28,19 +29,20 @@ const PLATFORM_ANDROID = 0b0001;
 const PLATFORM_LINUX = 0b0010;
 const PLATFORM_WINDOWS = 0b0100;
 const PLATFORM_MACOS = 0b1000;
-const PLATFORM_UNKNOWN = 0b0000;
+const PLATFORM_OTHER = 0b0000;
 
-const ABILITY_CAN_CLIPBOARD = 0b00001;
-const ABILITY_CAN_UHID = 0b00010;
-const ABILITY_CAN_INPUT = 0b00100;
-const ABILITY_CAN_AUDIO = 0b01000;
-const ABILITY_CAN_VIDEO = 0b10000;
+const ABILITY_CAN_CLIPBOARD = 0b000001;
+const ABILITY_CAN_UHID = 0b000010;
+const ABILITY_CAN_INPUT = 0b000100;
+const ABILITY_CAN_AUDIO = 0b001000;
+const ABILITY_CAN_VIDEO = 0b010000;
+const ABILITY_CAN_SHELL = 0b100000;
 
 const PROTOCOL_SCRCPY = 0b11;
 const PROTOCOL_SUNSHINE = 0b10;
 const PROTOCOL_GAMESTREAM = 0b10;
 const PROTOCOL_VNC = 0b01;
-const PROTOCOL_UNKNOWN = 0b00;
+const PROTOCOL_OTHER = 0b00;
 
 // 这个类接收caps对象，实现一系列便捷函数。
 export class Capability {
@@ -66,7 +68,7 @@ export class Capability {
     }
 
     isPlatformOther() {
-        return (this.caps.platform & PLATFORM_UNKNOWN) !== 0;
+        return (this.caps.platform & PLATFORM_OTHER) !== 0;
     }
 
     canClipboard() {
@@ -79,6 +81,10 @@ export class Capability {
 
     canInput() {
         return (this.caps.abilities & ABILITY_CAN_INPUT) !== 0;
+    }
+
+    canShell() {
+        return (this.caps.abilities & ABILITY_CAN_SHELL) !== 0;
     }
 
     canAudio() {
@@ -106,7 +112,7 @@ export class Capability {
     }
 
     isProtocolOther() {
-        return this.caps.protocol == PROTOCOL_UNKNOWN;
+        return this.caps.protocol == PROTOCOL_OTHER;
     }
 
     checkAbility(ability) {
@@ -121,6 +127,8 @@ export class Capability {
                 return this.canAudio();
             case "can_video":
                 return this.canVideo();
+            case "can_shell":
+                return this.canShell();
             default:
                 return (this.caps.abilities & ability) !== 0;
         }
@@ -135,7 +143,7 @@ export class Capability {
                 return this.isProtocolGamestream();
             case "vnc":
                 return this.isProtocolVnc();
-            case "unknown":
+            case "other":
                 return this.isProtocolOther();
             default:
                 return (this.caps.protocol & protocol) !== 0;
@@ -151,7 +159,7 @@ export class Capability {
                 return this.isWindows();
             case "macos":
                 return this.isMacOS();
-            case "unknown":
+            case "other":
                 return this.isPlatformOther();
             default:
                 return (this.caps.platform & platform) !== 0;

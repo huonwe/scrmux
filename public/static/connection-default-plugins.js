@@ -64,6 +64,15 @@ export const BUILTIN_PLUGINS = [
     ],
     [
         {
+            id: 'scrmux.builtin.shell-android',
+            name: 'Android Shell',
+            match: { abilities: ['can_shell'], platforms: ['android'], requiredPermissionMask: 0b011 },
+            permissions: ['input:shell'],
+        },
+        '/static/builtin/shell-android.js',
+    ],
+    [
+        {
             id: 'scrmux.builtin.trackpad',
             name: 'Trackpad',
             match: { abilities: ['can_input'], platforms: ['linux', 'windows'], requiredPermissionMask: 0b010 },

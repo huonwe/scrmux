@@ -376,3 +376,15 @@ func (v *ViewSession) Close() {
 func (v *ViewSession) Done() <-chan struct{} {
 	return v.done
 }
+
+func (v *ViewSession) HavePermissionAdvanced() bool {
+	return v.Permission&0b001 != 0
+}
+
+func (v *ViewSession) HavePermissionInput() bool {
+	return v.Permission&0b010 != 0
+}
+
+func (v *ViewSession) HavePermissionView() bool {
+	return v.Permission&0b100 != 0
+}

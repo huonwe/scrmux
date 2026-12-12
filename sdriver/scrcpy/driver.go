@@ -116,8 +116,9 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 		scid: "00000000",
 
 		capabilities: sdriver.DriverCaps{
-			Platform: sdriver.PLATFORM_ANDROID,
-			Protocol: sdriver.PROTOCOL_SCRCPY,
+			Platform:  sdriver.PLATFORM_ANDROID,
+			Protocol:  sdriver.PROTOCOL_SCRCPY,
+			Abilities: sdriver.ABILITY_CAN_SHELL,
 		},
 	}
 	da.ctx, da.cancel = context.WithCancel(context.Background())

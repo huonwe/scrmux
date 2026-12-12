@@ -151,6 +151,7 @@ func (wm *WebMaster) setRouter() {
 		api.POST("/android/qr/pair", wm.handleAndroidQRPair)
 		api.POST("/android/connect", wm.handleAndroidConnect)
 		api.POST("/android/pushfile", wm.handleAndroidPushFile)
+		api.GET("/android/shell", wm.ServeAndroidShellWS)
 		api.GET("/android/listfiles", wm.handleAndroidListFiles)
 		api.GET("/android/downloadfile", wm.handleAndroidDownloadFile)
 	}

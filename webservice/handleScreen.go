@@ -2,7 +2,6 @@ package webservice
 
 import (
 	"log"
-	"net/http"
 	"scrmux/consts"
 	"scrmux/nexus"
 	"time"
@@ -12,9 +11,9 @@ import (
 )
 
 var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool {
-		return true // Allow all origins for development
-	},
+	// CheckOrigin: func(r *http.Request) bool {
+	// 	return true
+	// },
 }
 
 func (wm *WebMaster) handleScreenWS(c *gin.Context) {
@@ -76,9 +75,9 @@ func (wm *WebMaster) handleScreenWS(c *gin.Context) {
 		return
 	}
 
-	var permission nexus.Permission = 0b111
+	var defaultPermission nexus.Permission = 0b110
 
-	viewSession, err := wm.Nexus.NewViewSession(userID.(string), permission, connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
+	viewSession, err := wm.Nexus.NewViewSession(userID.(string), defaultPermission, connectionConfig.VideoCodec, connectionConfig.DontTrustRemoteTimestamp)
 	if err != nil {
 		log.Println("Failed to create view session:", err)
 		conn.WriteJSON(map[string]any{"status": "error", "message": err.Error()})

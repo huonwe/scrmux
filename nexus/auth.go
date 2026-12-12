@@ -98,8 +98,8 @@ func (n *Nexus) GetRemoteBindingBySessionID(sessionID string) (*remoteBinding, b
 	return b, exists
 }
 
-// AndroidFileDevice authorizes file operations against the current binding and session.
-func (n *Nexus) AndroidFileDevice(sessionID, userID string) (deviceID string, found, allowed bool) {
+// HasAndroidAdvancedPermission authorizes file operations against the current binding and session.
+func (n *Nexus) HasAndroidAdvancedPermission(sessionID, userID string) (deviceID string, found, allowed bool) {
 	n.RLock()
 	defer n.RUnlock()
 	remoteUUID, ok := n.sessionToRemote[sessionID]
@@ -113,7 +113,7 @@ func (n *Nexus) AndroidFileDevice(sessionID, userID string) (deviceID string, fo
 	session := b.viewers[sessionID]
 	master := b.viewers[b.masterSessionID]
 	if session == nil || master == nil || session.UserID != userID || master.UserID != userID ||
-		b.sdriver == nil || !b.sdriver.Capabilities().IsAndroid() || !b.sdriver.Capabilities().CanInput() {
+		b.sdriver == nil || !session.HavePermissionAdvanced() || !b.sdriver.Capabilities().IsAndroid() || !b.sdriver.Capabilities().CanInput() {
 		return "", true, false
 	}
 	return b.RemoteConfig["device_id"], true, true
