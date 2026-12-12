@@ -7,11 +7,8 @@ services:
     container_name: scrmux
     network_mode: host
     restart: unless-stopped
-    privileged: true
-    volumes:
-      - /dev/bus/usb:/dev/bus/usb
     environment:
       - DATA_DIR=./data
       - TLS=false
-      - DOMAIN="localhost"
-      - LISTEN="127.0.0.1:8081"
+      - DOMAIN=localhost
+      - LISTEN=127.0.0.1:8081
