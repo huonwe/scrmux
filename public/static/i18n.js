@@ -364,6 +364,9 @@ const translations = {
     store_toggle_title: { en: "Enable / Disable Plugin", cn: "热插拔启用/禁用", jp: "プラグインの有効/無効を切り替え" },
     store_btn_reload: { en: "Hot Reload", cn: "热重载", jp: "ホットリロード" },
     store_btn_remove: { en: "Uninstall Plugin", cn: "卸载插件", jp: "プラグインを削除" },
+    store_settings_save: { en: "Save", cn: "保存", jp: "保存" },
+    store_settings_reset: { en: "Reset to Default", cn: "恢复默认", jp: "デフォルトに戻す" },
+    store_btn_settings: { en: "Plugin Settings", cn: "插件设置", jp: "プラグイン設定" },
 
     // --- 本地调试 ---
     store_dev_title: { en: "Local Developer Loader", cn: "本地开发者调试加载器", jp: "ローカル開発者デバッグローダー" },
