@@ -237,34 +237,88 @@ html, body {
     color: #4caf50;
 }
 
-.foldable-controls,
-.foldable-controls-buttons:not([hidden]) {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-}
 
-.foldable-controls {
+/* 工具栏普通分隔线 */
+.control-separator {
+    width: 24px;
+    height: 1px;
+    margin: 2px 0;
     flex-shrink: 0;
+    background-color: rgba(255, 255, 255, 0.16);
 }
 
-.foldable-controls-toggle {
+/* 顶部折叠按钮激活态：增加柔和外发光 */
+.control-btn.scrmux-toolbar-fold-btn.active {
+    --fold-accent: #4caf50;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--fold-accent) 32%, transparent);
+    transition: box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+/* 展开后的组内按钮：基础归属样式（无动画） */
+.control-btn.scrmux-folded-item {
+    --fold-accent: #4caf50;
     position: relative;
+    background-color: color-mix(in srgb, var(--fold-accent) 7%, rgba(255, 255, 255, 0.06));
 }
 
-.foldable-controls-toggle::after {
-    content: '';
-    position: absolute;
-    right: 4px;
-    bottom: 4px;
-    border: 4px solid transparent;
-    border-top-color: currentColor;
-    transform: translateY(3px);
+/* 仅当前刚展开的分组触发阶梯滑入 */
+.control-btn.scrmux-folded-item.is-animating {
+    animation: scrmux-fold-item-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--fold-idx, 0) * 22ms);
 }
 
-.foldable-controls-toggle[aria-expanded="true"]::after {
-    transform: translateY(-1px) rotate(180deg);
+/* 折叠组底部收尾光条：基础光效（无动画） */
+.control-separator.scrmux-toolbar-fold-end {
+    --fold-accent: #4caf50;
+    width: 30px;
+    height: 2px;
+    margin: 3px 0;
+    flex-shrink: 0;
+    border-radius: 2px;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        var(--fold-accent) 20%,
+        var(--fold-accent) 80%,
+        transparent 100%
+    );
+    box-shadow: 0 0 8px color-mix(in srgb, var(--fold-accent) 55%, transparent);
+}
+
+/* 仅当前刚展开的分组触发光条舒展动画 */
+.control-separator.scrmux-toolbar-fold-end.is-animating {
+    transform-origin: center;
+    animation: scrmux-fold-bar-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes scrmux-fold-item-in {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.94);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes scrmux-fold-bar-in {
+    from {
+        opacity: 0;
+        transform: scaleX(0.2);
+    }
+    to {
+        opacity: 1;
+        transform: scaleX(1);
+    }
+}
+
+.control-btn svg {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    display: block;
+    pointer-events: none;
 }
 
 .visually-hidden {

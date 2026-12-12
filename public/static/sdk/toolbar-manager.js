@@ -89,6 +89,9 @@ export class ToolbarManager {
 
         this.renderScheduled = false;
         this.autoButtonSeq = 0;
+
+        this.expandedFolds = new Set();
+        this.justExpandedToken = null; // 记录刚触发“展开”的 fold token
     }
 
     #loadLayout() {
@@ -248,7 +251,7 @@ export class ToolbarManager {
     /**
      * 运行时绑定按钮实例与事件监听（供 ctx.ui.addButton 调用）
      */
-    bindButton(pluginId, options = {}, { signal = null, isSystem = false, hasToolbarPermission = false} = {}) {
+    bindButton(pluginId, options = {}, { signal = null, isSystem = false, hasToolbarPermission = false } = {}) {
         // 1. 底层硬拦截：无 ui:toolbar 权限直接抛错，绝不渲染到控制栏
         if (!isSystem && !hasToolbarPermission) {
             const err = new Error(
@@ -353,8 +356,13 @@ export class ToolbarManager {
         if (!this.container) return;
 
         const tokens = this.layoutTokens;
+        const justExpandedToken = this.justExpandedToken;
+        this.justExpandedToken = null;
+
         const fragment = document.createDocumentFragment();
+        const activeFoldPairs = [];
         let hasEmittedContent = false;
+        let hasTrailingFoldEnd = false;
         let pendingSepToken = null;
 
         const flushPendingSeparator = () => {
@@ -371,7 +379,7 @@ export class ToolbarManager {
             const token = tokens[i];
 
             if (isSeparatorToken(token)) {
-                if (hasEmittedContent && !pendingSepToken) {
+                if (hasEmittedContent && !hasTrailingFoldEnd && !pendingSepToken) {
                     pendingSepToken = token;
                 }
                 i++;
@@ -379,7 +387,6 @@ export class ToolbarManager {
             }
 
             if (isFoldToken(token)) {
-                // 向后收集直到下一个 sep:* 或 fold:* 之间的所有已挂载按钮
                 const foldedEntries = [];
                 let j = i + 1;
                 while (j < tokens.length && !isSeparatorToken(tokens[j]) && !isFoldToken(tokens[j])) {
@@ -390,7 +397,6 @@ export class ToolbarManager {
                     j++;
                 }
 
-                // 仅当折叠区内存在可用按钮时才渲染折叠触发器
                 if (foldedEntries.length > 0) {
                     flushPendingSeparator();
                     const isExpanded = this.expandedFolds.has(token);
@@ -408,17 +414,45 @@ export class ToolbarManager {
                     foldBtn.addEventListener('click', () => {
                         if (this.expandedFolds.has(token)) {
                             this.expandedFolds.delete(token);
+                            this.justExpandedToken = null;
                         } else {
                             this.expandedFolds.add(token);
+                            this.justExpandedToken = token;
                         }
                         this.render();
                     });
 
                     fragment.appendChild(foldBtn);
                     if (isExpanded) {
-                        for (const item of foldedEntries) {
+                        const shouldAnimate = justExpandedToken === token;
+
+                        foldedEntries.forEach((item, idx) => {
+                            item.element.classList.add('scrmux-folded-item');
+                            item.element.classList.toggle('is-animating', shouldAnimate);
+                            if (shouldAnimate) {
+                                item.element.style.setProperty('--fold-idx', String(Math.min(idx, 8)));
+                            } else {
+                                item.element.style.removeProperty('--fold-idx');
+                            }
                             fragment.appendChild(item.element);
+                        });
+
+                        const foldEndSep = document.createElement('div');
+                        foldEndSep.className = shouldAnimate
+                            ? 'control-separator scrmux-toolbar-fold-end is-animating'
+                            : 'control-separator scrmux-toolbar-fold-end';
+                        foldEndSep.dataset.foldEnd = token;
+                        foldEndSep.setAttribute('aria-hidden', 'true');
+                        fragment.appendChild(foldEndSep);
+
+                        activeFoldPairs.push({ foldBtn, foldEndSep, items: foldedEntries });
+                        hasTrailingFoldEnd = true;
+                    } else {
+                        for (const item of foldedEntries) {
+                            item.element.classList.remove('scrmux-folded-item', 'is-animating');
+                            item.element.style.removeProperty('--fold-idx');
                         }
+                        hasTrailingFoldEnd = false;
                     }
                     hasEmittedContent = true;
                 }
@@ -430,9 +464,13 @@ export class ToolbarManager {
             if (isButtonToken(token)) {
                 const mounted = this.mountedButtons.get(token);
                 if (mounted) {
+                    mounted.element.classList.remove('scrmux-folded-item', 'is-animating');
+                    mounted.element.style.removeProperty('--fold-idx');
+
                     flushPendingSeparator();
                     fragment.appendChild(mounted.element);
                     hasEmittedContent = true;
+                    hasTrailingFoldEnd = false;
                 }
             }
 
@@ -440,6 +478,24 @@ export class ToolbarManager {
         }
 
         this.container.replaceChildren(fragment);
+
+        for (const { foldBtn, foldEndSep, items } of activeFoldPairs) {
+            const styles = getComputedStyle(foldBtn);
+            const activeColor =
+                styles.borderTopColor &&
+                    styles.borderTopColor !== 'rgba(0, 0, 0, 0)' &&
+                    styles.borderTopColor !== 'transparent'
+                    ? styles.borderTopColor
+                    : styles.color;
+
+            if (activeColor) {
+                foldBtn.style.setProperty('--fold-accent', activeColor);
+                foldEndSep.style.setProperty('--fold-accent', activeColor);
+                for (const item of items) {
+                    item.element.style.setProperty('--fold-accent', activeColor);
+                }
+            }
+        }
     }
 
     // =========================================================================
