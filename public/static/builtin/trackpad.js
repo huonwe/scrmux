@@ -1,5 +1,8 @@
-// /static/capabilities/trackpad.js
-import { definePlugin, INPUT_ACTION, MOUSE_BUTTON } from '@scrmux/sdk';
+// /static/builtin/trackpad.js
+import { definePlugin, INPUT_ACTION, MOUSE_BUTTON, PERMISSIONS } from '@scrmux/sdk';
+
+const TRACKPAD_ICON_PATH =
+    'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 11H4V6h16v9zM4 18v-1h7v1H4zm9 0v-1h7v1h-7z';
 
 const TRACKPAD_SENSITIVITY = 1.5;
 const DOUBLE_TAP_WINDOW_MS = 280;
@@ -17,18 +20,33 @@ function getTwoFingerMetrics(touches) {
     };
 }
 
+export const TRACKPAD_TOOLBAR_BUTTONS = [
+    {
+        id: 'gamestreamTrackpadToggleBtn',
+        title: 'Trackpad',
+        iconPath: TRACKPAD_ICON_PATH,
+        toggle: true,
+    },
+];
+
 export default definePlugin({
     id: 'scrmux.builtin.trackpad',
     name: 'Touchpad Mode',
     version: '1.0.0',
     description: 'Relative trackpad pointer control with two-finger scroll, pinch-to-zoom, and tap gestures.',
     author: 'scrmux',
+    iconPath: TRACKPAD_ICON_PATH,
     match: {
         abilities: ['can_input'],
         platforms: ['linux', 'windows'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
-    permissions: ['input:mouse', 'input:keyboard', 'ui:toolbar'],
+    permissions: [
+        PERMISSIONS.INPUT_MOUSE,
+        PERMISSIONS.INPUT_KEYBOARD,
+        PERMISSIONS.UI_TOOLBAR,
+    ],
+    toolbarButtons: TRACKPAD_TOOLBAR_BUTTONS,
 
     setup(ctx) {
         const canvas = ctx.screen.getRemoteCanvas();
@@ -89,6 +107,7 @@ export default definePlugin({
             onActivate() {
                 enabled = true;
                 btn.classList.add('active');
+                btn.setAttribute('aria-pressed', 'true');
                 ctx.ui.toast(ctx.i18n.t('gamestream_trackpad_on', '触摸板模式已开启'), 1500);
             },
             onDeactivate() {
@@ -96,18 +115,17 @@ export default definePlugin({
                 enabled = false;
                 resetGestureState();
                 btn.classList.remove('active');
+                btn.setAttribute('aria-pressed', 'false');
                 ctx.ui.toast(ctx.i18n.t('gamestream_trackpad_off', '触摸板模式已关闭'), 1500);
             },
         });
 
-        // 2. 工具栏按钮（插件卸载时由 ctx.ui 自动从 DOM 移除）
+        // 2. 按 id 认领 manifest.toolbarButtons 中声明的按钮并绑定切换事件
         const btn = ctx.ui.addButton({
             id: 'gamestreamTrackpadToggleBtn',
-            title: 'Trackpad',
-            iconPath:
-                'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 11H4V6h16v9zM4 18v-1h7v1H4zm9 0v-1h7v1h-7z',
             onClick: () => pointerMode.toggle(),
         });
+        btn.setAttribute('aria-pressed', 'false');
 
         // 3. 触摸手势监听（绑定 ctx.signal，禁用或卸载时自动注销）
         canvas.addEventListener(

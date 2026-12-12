@@ -1,8 +1,17 @@
-// /static/capabilities/share.js
+// /static/builtin/share.js
 import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 
 const SHARE_ICON_PATH =
     'M18 16.08c-.76 0-1.44.3-1.96.77l-7.12-4.14a3.1 3.1 0 0 0 0-1.42l7.05-4.11a3 3 0 1 0-.94-1.73L7.98 9.56a3 3 0 1 0 0 4.88l7.12 4.16a3 3 0 1 0 2.9-2.52z';
+
+export const SHARE_TOOLBAR_BUTTONS = [
+    {
+        id: 'share-btn',
+        title: 'Share',
+        titleKey: 'share_title',
+        iconPath: SHARE_ICON_PATH,
+    },
+];
 
 export default definePlugin({
     id: 'scrmux.builtin.share',
@@ -15,6 +24,7 @@ export default definePlugin({
         requiredPermissionMask: 0b111,
     },
     permissions: [PERMISSIONS.UI_TOOLBAR],
+    toolbarButtons: SHARE_TOOLBAR_BUTTONS,
 
     setup(ctx) {
         const dialog = document.createElement('dialog');
@@ -134,10 +144,9 @@ export default definePlugin({
             checkIcon.hidden = true;
         }
 
+        // 按 id 认领 manifest.toolbarButtons 中声明的按钮并绑定事件
         ctx.ui.addButton({
             id: 'share-btn',
-            title: ctx.i18n.t('share_title'),
-            iconPath: SHARE_ICON_PATH,
             onClick() {
                 dialog.showModal();
             },

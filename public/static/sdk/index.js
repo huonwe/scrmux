@@ -4,8 +4,6 @@ import {
     getSrCanvas,
     getCanvasContainer,
     ShowToast,
-    addControlButton,
-    addControlSeparator,
     RequestPointerLock,
     ExitPointerLock,
     PointerLocked,
@@ -24,13 +22,8 @@ import { NormalizeCoords } from './coordinate.js';
 import { i18n } from '../i18n.js';
 
 import { GetPeerConnection } from '../connection-webrtc.js';
-import {
-    CurrentSRFps,
-    CurrentSROutputResolution,
-    RequestSRStatistics,
-    SetSRStatisticsEnabled,
-} from '../connection-superresolution.js';
 
+import { toolbarManager } from './toolbar-manager.js';
 // =========================================================================
 // 1. 公开协议常量与辅助函数
 // =========================================================================
@@ -78,6 +71,7 @@ export const PERMISSIONS = Object.freeze({
     NET_RAW: 'net:raw',
     SCREEN_READ: 'screen:read',
     UI_TOOLBAR: 'ui:toolbar',
+    UI_TOOLBAR_LAYOUT: 'ui:toolbar-layout',
     UI_OVERLAY: 'ui:overlay',
     STORAGE: 'storage',
 });
@@ -429,19 +423,18 @@ export function __createPluginContext(plugin, runtime) {
             return PointerLocked();
         },
         getSrStats() {
-            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.getSrStats()');
-            return {
-                fps: CurrentSRFps(),
-                outputResolution: CurrentSROutputResolution(),
-            };
+            return (
+                services.invoke('websr:getStats') || {
+                    fps: null,
+                    outputResolution: undefined,
+                }
+            );
         },
         setSrStatsEnabled(enabled) {
-            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.setSrStatsEnabled()');
-            SetSRStatisticsEnabled(Boolean(enabled));
+            services.invoke('websr:setStatsEnabled', Boolean(enabled));
         },
         requestSrStats() {
-            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.requestSrStats()');
-            RequestSRStatistics();
+            services.invoke('websr:requestStats');
         },
     });
 
@@ -641,7 +634,7 @@ export function __createPluginContext(plugin, runtime) {
 
     // --- 4.3 UI 挂载（自动追踪 DOM，卸载时一并销毁） ---
     const ui = Object.freeze({
-        toast(message, duration = 1500) {
+        toast(message, duration = 2200) {
             ShowToast(message, duration);
         },
         onConfigure(callback) {
@@ -650,23 +643,17 @@ export function __createPluginContext(plugin, runtime) {
             signal?.addEventListener('abort', off, { once: true });
             return off;
         },
-        addButton({ id, title, iconPath, className = '', onClick }) {
+        addButton(options) {
             requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.addButton()');
-            const fullId = id || `plugin-btn-${pluginId.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-            document.getElementById(fullId)?.remove();
-            const btn = addControlButton(fullId, title, iconPath, className);
-            if (typeof onClick === 'function') {
-                btn.addEventListener('click', onClick, { signal });
-            }
-            trackElement(btn);
-            return btn;
+            return toolbarManager.bindButton(plugin.id, options, { signal });
         },
-        addSeparator() {
-            requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.addSeparator()');
-            const sep = addControlSeparator();
-            trackElement(sep);
-            return sep;
-        },
+        // addSeparator() {
+        //     requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.addSeparator()');
+        //     console.warn(
+        //         `[Plugin "${plugin.id}"] ctx.ui.addSeparator() is deprecated; separators are now managed via toolbar layout tokens.`
+        //     );
+        //     return null;
+        // },
         createOverlay(className = '') {
             requirePerm(PERMISSIONS.UI_OVERLAY, 'ui.createOverlay()');
             const container = getCanvasContainer();
@@ -694,6 +681,18 @@ export function __createPluginContext(plugin, runtime) {
             document.head.appendChild(style);
             trackElement(style);
             return style;
+        },
+        getToolbarLayout() {
+            requirePerm(PERMISSIONS.UI_TOOLBAR_LAYOUT, 'ui.getToolbarLayout()');
+            return toolbarManager.getLayoutEntries();
+        },
+        setToolbarLayout(tokens) {
+            requirePerm(PERMISSIONS.UI_TOOLBAR_LAYOUT, 'ui.setToolbarLayout()');
+            toolbarManager.setLayoutTokens(tokens);
+        },
+        resetToolbarLayout() {
+            requirePerm(PERMISSIONS.UI_TOOLBAR_LAYOUT, 'ui.resetToolbarLayout()');
+            toolbarManager.resetLayoutTokens();
         },
     });
 

@@ -1,5 +1,16 @@
-// /static/capabilities/clipboard.js
-import { definePlugin } from '@scrmux/sdk';
+// /static/builtin/clipboard.js
+import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
+
+const CLIPBOARD_ICON_PATH =
+    'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z';
+
+export const CLIPBOARD_TOOLBAR_BUTTONS = [
+    {
+        id: 'setClipboardButton',
+        title: 'Set Clipboard (Browser -> Device)',
+        iconPath: CLIPBOARD_ICON_PATH,
+    },
+];
 
 export default definePlugin({
     id: 'scrmux.builtin.clipboard',
@@ -7,12 +18,18 @@ export default definePlugin({
     version: '1.0.0',
     description: 'Synchronizes clipboard text between the browser and the remote device across all platforms.',
     author: 'scrmux',
+    iconPath: CLIPBOARD_ICON_PATH,
     match: {
         // 不限制 platforms，适用于所有支持 can_clipboard 的远端平台
         abilities: ['can_clipboard'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
-    permissions: ['clipboard:read', 'clipboard:write', 'ui:toolbar'],
+    permissions: [
+        PERMISSIONS.CLIPBOARD_READ,
+        PERMISSIONS.CLIPBOARD_WRITE,
+        PERMISSIONS.UI_TOOLBAR,
+    ],
+    toolbarButtons: CLIPBOARD_TOOLBAR_BUTTONS,
 
     setup(ctx) {
         function syncBrowserToDevice() {
@@ -43,12 +60,9 @@ export default definePlugin({
             ctx.net.getClipboard(copyKey);
         });
 
-        // 2. 创建工具栏按钮（插件禁用或卸载时由 ctx.ui 自动移除）
+        // 2. 按 id 认领 manifest.toolbarButtons 中声明的按钮并绑定事件
         ctx.ui.addButton({
             id: 'setClipboardButton',
-            title: 'Set Clipboard (Browser -> Device)',
-            iconPath:
-                'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
             onClick: syncBrowserToDevice,
         });
 

@@ -5,7 +5,7 @@ import {
     ServiceBus,
     PACKET_TYPE,
 } from './index.js';
-
+import { toolbarManager } from './toolbar-manager.js';
 import { Capability } from './utils.js';
 
 const STORAGE_EXTERNAL_KEY = 'scrmux:plugins:external';
@@ -87,7 +87,9 @@ export class PluginManager {
             error: null,
         };
         this.entries.set(manifest.id, entry);
+        toolbarManager.registerManifest(entry.manifest);
         this.#notifySubscribers();
+        
 
         if (this.booted && entry.enabled && entry.manifest.scope === 'global') {
             this.#mountEntry(entry);
@@ -132,13 +134,14 @@ export class PluginManager {
                             ownedNodes: [],
                             error: null,
                         });
+                        toolbarManager.registerManifest(manifest);
                     }
                 }
             }
         } catch (err) {
             console.warn('[PluginManager] Failed to restore external plugins:', err);
         }
-
+        
         this.booted = true;
         this.#notifySubscribers();
         this.mountGlobalPlugins();
@@ -186,6 +189,7 @@ export class PluginManager {
         this.disabledIds.delete(mergedManifest.id);
         this.#persistDisabledIds();
 
+        toolbarManager.registerManifest(mergedManifest);
         const entry = {
             id: mergedManifest.id,
             manifest: mergedManifest,
@@ -220,6 +224,7 @@ export class PluginManager {
         this.#unmountEntry(entry);
         this.entries.delete(id);
         this.disabledIds.delete(id);
+        toolbarManager.unregisterPlugin(id);
 
         this.#persistExternalPlugins();
         this.#persistDisabledIds();
@@ -521,7 +526,7 @@ export class PluginManager {
                     entry.cleanupCallbacks.push(off);
                     return off;
                 },
-                
+
             });
 
             await definition.setup(ctx);

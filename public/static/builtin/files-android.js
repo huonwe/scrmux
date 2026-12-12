@@ -1,5 +1,7 @@
-// /static/capabilities/files_android.js
-import { definePlugin } from '@scrmux/sdk';
+// /static/builtin/files-android.js
+import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
+
+const FILES_ICON_PATH = 'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z';
 
 const DROP_OVERLAY_CSS = `
     .file-drop-overlay {
@@ -26,19 +28,31 @@ const DROP_OVERLAY_CSS = `
     }
 `;
 
+export const FILES_ANDROID_TOOLBAR_BUTTONS = [
+    {
+        id: 'android-files-btn',
+        title: 'File Manager',
+        titleKey: 'file_manager',
+        iconPath: FILES_ICON_PATH,
+        toggle: true,
+    },
+];
+
 export default definePlugin({
     id: 'scrmux.builtin.files-android',
     name: 'Android File Transfer & Manager',
     version: '1.0.0',
     description: 'Drag-and-drop file/APK push and remote /sdcard file browser for Android devices.',
     author: 'scrmux',
+    iconPath: FILES_ICON_PATH,
     match: {
         abilities: ['can_input'],
         platforms: ['android'],
         protocols: ['scrcpy'],
         requiredPermissionMask: 0b011, // PERMISSION_CONTROL
     },
-    permissions: ['ui:toolbar', 'ui:overlay'],
+    permissions: [PERMISSIONS.UI_TOOLBAR, PERMISSIONS.UI_OVERLAY],
+    toolbarButtons: FILES_ANDROID_TOOLBAR_BUTTONS,
 
     setup(ctx) {
         const container = ctx.screen.getContainer();
@@ -199,7 +213,7 @@ export default definePlugin({
         window.addEventListener('dragend', hideOverlay, { signal: ctx.signal });
         window.addEventListener('drop', hideOverlay, { signal: ctx.signal });
 
-        // 4. 注册跨插件服务（允许其他插件直接触发推送或打开文件管理器）
+        // 4. 注册跨插件服务（允许其他插件直接触发推送）
         ctx.services.register('android-files:push', (file) => pushFile(file));
     },
 });
@@ -319,25 +333,42 @@ function initFileManager(ctx, container) {
         }
     }
 
-    ctx.ui.addButton({
+    // 按 id 认领 manifest.toolbarButtons 中声明的按钮并同步面板开关态
+    const toggleBtn = ctx.ui.addButton({
         id: 'android-files-btn',
-        title: ctx.i18n.t('file_manager'),
-        iconPath: 'M10 4H2v16h20V6H12l-2-2zm10 14H4V8h16v10z',
         onClick: () => {
-            panel.hidden = !panel.hidden;
-            if (!panel.hidden) load(currentPath);
+            const nextOpen = panel.hidden;
+            panel.hidden = !nextOpen;
+            toggleBtn.classList.toggle('active', nextOpen);
+            toggleBtn.setAttribute('aria-pressed', String(nextOpen));
+            if (nextOpen) load(currentPath);
         },
     });
+    toggleBtn.setAttribute('aria-pressed', 'false');
 
-    close.addEventListener('click', () => {
-        panel.hidden = true;
-    }, { signal: ctx.signal });
+    close.addEventListener(
+        'click',
+        () => {
+            panel.hidden = true;
+            toggleBtn.classList.remove('active');
+            toggleBtn.setAttribute('aria-pressed', 'false');
+        },
+        { signal: ctx.signal }
+    );
 
-    up.addEventListener('click', () => {
-        load(currentPath.slice(0, currentPath.lastIndexOf('/')) || '/');
-    }, { signal: ctx.signal });
+    up.addEventListener(
+        'click',
+        () => {
+            load(currentPath.slice(0, currentPath.lastIndexOf('/')) || '/');
+        },
+        { signal: ctx.signal }
+    );
 
-    refresh.addEventListener('click', () => {
-        load(currentPath);
-    }, { signal: ctx.signal });
+    refresh.addEventListener(
+        'click',
+        () => {
+            load(currentPath);
+        },
+        { signal: ctx.signal }
+    );
 }

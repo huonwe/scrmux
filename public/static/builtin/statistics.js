@@ -1,6 +1,7 @@
 // /static/capabilities/statistics.js
 import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 
+const STATS_ICON_PATH = 'M3 3h2v18H3zm4 10h3v6H7zm5-5h3v11h-3zm5-4h3v15h-3z';
 const PING_TIMEOUT_MS = 3000;
 
 function delta(current, old, field) {
@@ -35,10 +36,19 @@ export default definePlugin({
     version: '1.0.0',
     description: 'Real-time bitrate, FPS, RTT, packet loss, and decode queue HUD.',
     author: 'scrmux',
+    iconPath: STATS_ICON_PATH,
     permissions: [
         PERMISSIONS.UI_TOOLBAR,
         PERMISSIONS.UI_OVERLAY,
         PERMISSIONS.SCREEN_READ,
+    ],
+    toolbarButtons: [
+        {
+            id: 'statisticsToggleBtn',
+            title: 'Stream statistics',
+            iconPath: STATS_ICON_PATH,
+            toggle: true,
+        },
     ],
 
     setup(ctx) {
@@ -81,7 +91,10 @@ export default definePlugin({
             previous = current;
 
             const srStats = ctx.screen.getSrStats();
-            const codec = ctx.session.getConfigValue('video_codec') || '—';
+            const codec =
+                ctx.session.getConfigValue('video_codec') ||
+                ctx.session.getSetting?.('video_codec') ||
+                '—';
 
             panel.textContent = [
                 'WebSocket / WebCodecs',
@@ -115,7 +128,8 @@ export default definePlugin({
             const { bitrate, fps } = video ? rates(video, previous, 'bytesReceived', 'framesDecoded') : {};
             const lost = video ? delta(video, previous, 'packetsLost') : null;
             const received = video ? delta(video, previous, 'packetsReceived') : null;
-            const loss = lost !== null && received !== null && lost + received > 0 ? (100 * lost) / (lost + received) : null;
+            const loss =
+                lost !== null && received !== null && lost + received > 0 ? (100 * lost) / (lost + received) : null;
             previous = video || null;
 
             const srStats = ctx.screen.getSrStats();
@@ -172,10 +186,9 @@ export default definePlugin({
             );
         }
 
+        // 仅传入 id 与事件回调，title / iconPath / toggle 自动从 manifest.toolbarButtons 继承
         const button = ctx.ui.addButton({
             id: 'statisticsToggleBtn',
-            title: 'Stream statistics',
-            iconPath: 'M3 3h2v18H3zm4 10h3v6H7zm5-5h3v11h-3zm5-4h3v15h-3z',
             onClick() {
                 enabled = !enabled;
                 generation++;
@@ -212,7 +225,6 @@ export default definePlugin({
         });
         button.setAttribute('aria-pressed', 'false');
 
-        // 断连或禁用插件时自动关闭采集与超分统计开关
         ctx.onCleanup(() => {
             enabled = false;
             generation++;

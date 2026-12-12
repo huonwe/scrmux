@@ -375,6 +375,31 @@ const translations = {
         cn: "在 <code>scrmux-plugins</code> 仓库运行 <code>npm run build && npm run preview</code> 后，可直接输入本地 ESM 产物地址进行实时挂载与热调试。",
         jp: "<code>scrmux-plugins</code> リポジトリで <code>npm run build && npm run preview</code> を実行後、ローカルの ESM ビルド URL を入力してリアルタイムにマウント・デバッグできます。",
     },
+
+    // --- Toolbar Layout ---
+    toolbar_layout_title: { en: "Toolbar Layout", cn: "控制栏布局", jp: "ツールバー配置" },
+    toolbar_layout_desc: {
+        en: "Drag or use arrows to reorder. Fold separators collapse buttons until the next separator.",
+        cn: "拖拽或使用箭头调整顺序。可折叠分隔符会收起其后方所有按钮，直到下一个分隔符。",
+        jp: "ドラッグまたは矢印で並べ替えます。折りたたみ区切りは次の区切りまでのボタンを収納します。"
+    },
+    toolbar_layout_add_sep: { en: "Separator", cn: "普通分隔符", jp: "区切り線" },
+    toolbar_layout_add_fold: { en: "Fold Group", cn: "可折叠分隔符", jp: "折りたたみ区切り" },
+    toolbar_layout_reset: { en: "Reset Default", cn: "恢复默认", jp: "デフォルトに戻す" },
+    toolbar_layout_reset_done: { en: "Toolbar layout reset to default", cn: "已恢复默认控制栏布局", jp: "ツールバー配置をリセットしました" },
+    toolbar_layout_hint: {
+        en: "Changes apply immediately. Inactive device buttons keep their slot.",
+        cn: "修改实时生效；当前设备不支持的按钮会保留排序占位。",
+        jp: "変更は即座に反映されます。非対応デバイスのボタンも位置を保持します。"
+    },
+    toolbar_layout_done: { en: "Done", cn: "完成", jp: "完了" },
+    toolbar_layout_sep_label: { en: "Separator", cn: "普通分隔符", jp: "区切り線" },
+    toolbar_layout_system_anchor: { en: "System Anchor", cn: "系统区锚点", jp: "システム基準" },
+    toolbar_layout_fold_label: { en: "Collapsible Group (Fold)", cn: "可折叠分隔符", jp: "折りたたみ区切り" },
+    toolbar_layout_folded_badge: { en: "Folded", cn: "已折叠", jp: "収納対象" },
+    toolbar_layout_active: { en: "Active", cn: "已挂载", jp: "有効" },
+    toolbar_layout_standby: { en: "Standby", cn: "待机占位", jp: "待機中" },
+    
     store_dev_placeholder: { en: "http://localhost:4173/plugins/macro-bar/index.js", cn: "http://localhost:4173/plugins/macro-bar/index.js", jp: "http://localhost:4173/plugins/macro-bar/index.js" },
     store_dev_load: { en: "Load & Mount", cn: "加载并挂载", jp: "読み込んでマウント" },
     store_dev_loading: { en: "Loading...", cn: "加载中...", jp: "読み込み中..." },

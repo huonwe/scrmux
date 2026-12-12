@@ -20,6 +20,7 @@ const PERMISSION_LEVELS = Object.freeze({
     'net:raw': 'high',
     'screen:read': 'warn',
     'ui:toolbar': 'safe',
+    'ui:toolbar-layout': 'warn',
     'ui:overlay': 'safe',
     'storage': 'safe',
 });

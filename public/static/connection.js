@@ -1,12 +1,12 @@
-import { ShowToast, getRemoteCanvas, addFoldableBtnContainer } from '/static/screen.js';
+import { ShowToast, getRemoteCanvas } from '/static/screen.js';
 import { i18n } from '/static/i18n.js';
 import { getSetting } from '/static/global-settings.js';
 import { HandleBinaryData } from './connection-handle-msg.js'
 import { SetupWebSocketTransport } from './connection-websocket.js'
 import { SetupLocal, SetRemoteDescription, SendDataChannelPacket } from './connection-webrtc.js';
 import { initAudioPipeline, syncAudioWithStreamWorker } from '/static/connection-audio.js';
-import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js';
-import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection-translate.js';
+// import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js';
+// import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection-translate.js';
 
 import { Capability } from './sdk/utils.js';
 import { pluginManager } from './sdk/plugin-manager.js';
@@ -186,8 +186,8 @@ function initializeStreamWorker() {
         console.error('Failed to initialize audio:', err);
         ShowToast(err.message, 3000);
     });
-    SyncWebSRWithStreamWorker(worker);
-    SyncOCRWithStreamWorker(worker);
+    // SyncWebSRWithStreamWorker(worker);
+    // SyncOCRWithStreamWorker(worker);
     const canvas = getRemoteCanvas();
     const offscreen = canvas.transferControlToOffscreen();
     worker.postMessage({ type: 'bind-2d-canvas', canvas: offscreen }, [offscreen]);
@@ -196,7 +196,7 @@ function initializeStreamWorker() {
         if (event.data.type === 'statistics') return;
         if (event.data.type === 'resolution') {
             currentVideoResolution = event.data;
-            SyncOverlayPosition();
+            // SyncOverlayPosition();
 
             // 3. 收到首帧分辨率变化：确认视频流已就绪，隐藏 loading 覆盖层
             if (!hasReceivedFirstFrame) {

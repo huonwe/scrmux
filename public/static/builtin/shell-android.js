@@ -1,7 +1,12 @@
-// /static/capabilities/shell-android.js
-import { definePlugin } from '@scrmux/sdk';
+// /static/builtin/shell-android.js
+import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 import { Terminal } from 'https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/+esm';
 import { FitAddon } from 'https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/+esm';
+
+const TERMINAL_ICON_PATH =
+    'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM7.5 15l-1.4-1.4L8.7 11 6.1 8.4 7.5 7l4 4-4 4zm7.5 0h-4v-2h4v2z';
+
+const SHELL_CSS_URL = new URL('./shell-android.css', import.meta.url).href;
 
 let xtermCssLink = document.getElementById('xterm-css');
 if (!xtermCssLink) {
@@ -12,178 +17,39 @@ if (!xtermCssLink) {
     document.head.appendChild(xtermCssLink);
 }
 
-const TERMINAL_WINDOW_CSS = `
-    .scrmux-term-win {
-        position: absolute;
-        width: 580px;
-        height: 360px;
-        min-width: 300px;
-        min-height: 200px;
-        display: flex;
-        flex-direction: column;
-        background: rgba(18, 20, 24, 0.92);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        border-radius: 10px;
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-        z-index: 60;
-        pointer-events: auto;
-        overflow: hidden;
-        box-sizing: border-box;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    .scrmux-term-win[hidden] {
-        display: none;
-    }
-    .scrmux-term-win.is-interacting {
-        user-select: none;
-    }
-    .scrmux-term-titlebar {
-        height: 34px;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 0 10px 0 12px;
-        background: rgba(255, 255, 255, 0.06);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-        cursor: grab;
-        user-select: none;
-        touch-action: none;
-    }
-    .scrmux-term-titlebar:active {
-        cursor: grabbing;
-    }
-    .scrmux-term-win.is-maximized .scrmux-term-titlebar {
-        cursor: default;
-    }
-    .scrmux-term-title-group {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-        color: #e2e8f0;
-        font-size: 12px;
-        font-weight: 600;
-    }
-    .scrmux-term-status-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: #f59e0b;
-        flex-shrink: 0;
-        transition: background 0.2s;
-    }
-    .scrmux-term-status-dot.connected {
-        background: #22c55e;
-    }
-    .scrmux-term-status-dot.disconnected {
-        background: #ef4444;
-    }
-    .scrmux-term-meta {
-        color: rgba(255, 255, 255, 0.45);
-        font-weight: 400;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 11px;
-    }
-    .scrmux-term-actions {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-    }
-    .scrmux-term-win-btn {
-        width: 24px;
-        height: 24px;
-        border: none;
-        border-radius: 5px;
-        background: transparent;
-        color: rgba(255, 255, 255, 0.72);
-        font-size: 13px;
-        line-height: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        padding: 0;
-    }
-    .scrmux-term-win-btn:hover {
-        background: rgba(255, 255, 255, 0.12);
-        color: #fff;
-    }
-    .scrmux-term-win-btn.close:hover {
-        background: rgba(239, 68, 68, 0.8);
-        color: #fff;
-    }
-    .scrmux-term-body {
-        flex: 1;
-        min-height: 0;
-        padding: 8px 10px;
-        box-sizing: border-box;
-        position: relative;
-        overflow: hidden;
-    }
-    .scrmux-term-host {
-        width: 100%;
-        height: 100%;
-    }
-    .scrmux-term-host .xterm-viewport::-webkit-scrollbar {
-        width: 6px;
-    }
-    .scrmux-term-host .xterm-viewport::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.22);
-        border-radius: 3px;
-    }
-
-    /* 八向 Resize 热区 */
-    .scrmux-term-resizer {
-        position: absolute;
-        z-index: 10;
-        touch-action: none;
-    }
-    .scrmux-term-win.is-maximized .scrmux-term-resizer {
-        display: none;
-    }
-    .scrmux-term-resizer.n  { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
-    .scrmux-term-resizer.s  { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
-    .scrmux-term-resizer.w  { left: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
-    .scrmux-term-resizer.e  { right: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
-    .scrmux-term-resizer.nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
-    .scrmux-term-resizer.ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
-    .scrmux-term-resizer.sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
-    .scrmux-term-resizer.se {
-        bottom: 0;
-        right: 0;
-        width: 14px;
-        height: 14px;
-        cursor: nwse-resize;
-    }
-    .scrmux-term-resizer.se::after {
-        content: "";
-        position: absolute;
-        right: 3px;
-        bottom: 3px;
-        width: 7px;
-        height: 7px;
-        border-right: 2px solid rgba(255, 255, 255, 0.35);
-        border-bottom: 2px solid rgba(255, 255, 255, 0.35);
-        border-bottom-right-radius: 2px;
-    }
-`;
+export const SHELL_ANDROID_TOOLBAR_BUTTONS = [
+    {
+        id: 'terminalToggleBtn',
+        title: 'Terminal',
+        iconPath: TERMINAL_ICON_PATH,
+        toggle: true,
+    },
+];
 
 export default definePlugin({
     id: 'scrmux.builtin.terminal',
     name: 'Interactive Web Terminal',
     version: '1.1.0',
+    description: 'Floating interactive WebSocket PTY terminal for Android shell sessions.',
+    author: 'scrmux',
+    iconPath: TERMINAL_ICON_PATH,
     match: {
-        requiresCapabilities: ['can_control', 'can_shell'],
+        abilities: ['can_input', 'can_shell'],
         platforms: ['android'],
         requiredPermissionMask: 0b011,
     },
-    permissions: ['ui:toolbar', 'ui:overlay'],
+    permissions: [PERMISSIONS.UI_TOOLBAR, PERMISSIONS.UI_OVERLAY],
+    toolbarButtons: SHELL_ANDROID_TOOLBAR_BUTTONS,
 
     setup(ctx) {
-        ctx.ui.injectStyle(TERMINAL_WINDOW_CSS);
+        let styleLink = document.getElementById('scrmux-shell-android-css');
+        if (!styleLink) {
+            styleLink = document.createElement('link');
+            styleLink.id = 'scrmux-shell-android-css';
+            styleLink.rel = 'stylesheet';
+            styleLink.href = SHELL_CSS_URL;
+            document.head.appendChild(styleLink);
+        }
 
         let ws = null;
         let term = null;
@@ -254,7 +120,6 @@ export default definePlugin({
             win.appendChild(handle);
         }
 
-        // 2. 阻止窗口内所有输入/手势冒泡到底层远程画布
         // 2. 阻止窗口内键盘、按下与滚轮事件冒泡到底层（放行 move/up 让 xterm.js 与画布正常结束拖拽）
         const stopEvents = [
             'keydown', 'keyup', 'keypress',
@@ -330,118 +195,130 @@ export default definePlugin({
         }
 
         maxBtn.addEventListener('click', toggleMaximize, { signal: ctx.signal });
-        titlebar.addEventListener('dblclick', (e) => {
-            if (!e.target.closest('button')) toggleMaximize();
-        }, { signal: ctx.signal });
+        titlebar.addEventListener(
+            'dblclick',
+            (e) => {
+                if (!e.target.closest('button')) toggleMaximize();
+            },
+            { signal: ctx.signal }
+        );
 
         // 4. 拖拽移动逻辑
-        titlebar.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0 || isMaximized || e.target.closest('button')) return;
-            e.preventDefault();
-            titlebar.setPointerCapture(e.pointerId);
-            win.classList.add('is-interacting');
+        titlebar.addEventListener(
+            'pointerdown',
+            (e) => {
+                if (e.button !== 0 || isMaximized || e.target.closest('button')) return;
+                e.preventDefault();
+                titlebar.setPointerCapture(e.pointerId);
+                win.classList.add('is-interacting');
 
-            const startX = e.clientX;
-            const startY = e.clientY;
-            const startLeft = parseFloat(win.style.left) || 0;
-            const startTop = parseFloat(win.style.top) || 0;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const startLeft = parseFloat(win.style.left) || 0;
+                const startTop = parseFloat(win.style.top) || 0;
 
-            const onMove = (ev) => {
-                const bounds = getParentBounds();
-                const maxLeft = Math.max(0, bounds.width - win.offsetWidth);
-                const maxTop = Math.max(0, bounds.height - win.offsetHeight);
-                const nextLeft = Math.max(0, Math.min(maxLeft, startLeft + (ev.clientX - startX)));
-                const nextTop = Math.max(0, Math.min(maxTop, startTop + (ev.clientY - startY)));
-                win.style.left = `${nextLeft}px`;
-                win.style.top = `${nextTop}px`;
-            };
+                const onMove = (ev) => {
+                    const bounds = getParentBounds();
+                    const maxLeft = Math.max(0, bounds.width - win.offsetWidth);
+                    const maxTop = Math.max(0, bounds.height - win.offsetHeight);
+                    const nextLeft = Math.max(0, Math.min(maxLeft, startLeft + (ev.clientX - startX)));
+                    const nextTop = Math.max(0, Math.min(maxTop, startTop + (ev.clientY - startY)));
+                    win.style.left = `${nextLeft}px`;
+                    win.style.top = `${nextTop}px`;
+                };
 
-            const onUp = (ev) => {
-                win.classList.remove('is-interacting');
-                if (titlebar.hasPointerCapture(ev.pointerId)) {
-                    titlebar.releasePointerCapture(ev.pointerId);
-                }
-                titlebar.removeEventListener('pointermove', onMove);
-                titlebar.removeEventListener('pointerup', onUp);
-                titlebar.removeEventListener('pointercancel', onUp);
-                term?.focus();
-            };
+                const onUp = (ev) => {
+                    win.classList.remove('is-interacting');
+                    if (titlebar.hasPointerCapture(ev.pointerId)) {
+                        titlebar.releasePointerCapture(ev.pointerId);
+                    }
+                    titlebar.removeEventListener('pointermove', onMove);
+                    titlebar.removeEventListener('pointerup', onUp);
+                    titlebar.removeEventListener('pointercancel', onUp);
+                    term?.focus();
+                };
 
-            titlebar.addEventListener('pointermove', onMove);
-            titlebar.addEventListener('pointerup', onUp);
-            titlebar.addEventListener('pointercancel', onUp);
-        }, { signal: ctx.signal });
+                titlebar.addEventListener('pointermove', onMove);
+                titlebar.addEventListener('pointerup', onUp);
+                titlebar.addEventListener('pointercancel', onUp);
+            },
+            { signal: ctx.signal }
+        );
 
         // 5. 八向缩放逻辑
-        win.addEventListener('pointerdown', (e) => {
-            const handle = e.target.closest('.scrmux-term-resizer');
-            if (!handle || e.button !== 0 || isMaximized) return;
-            e.preventDefault();
-            handle.setPointerCapture(e.pointerId);
-            win.classList.add('is-interacting');
+        win.addEventListener(
+            'pointerdown',
+            (e) => {
+                const handle = e.target.closest('.scrmux-term-resizer');
+                if (!handle || e.button !== 0 || isMaximized) return;
+                e.preventDefault();
+                handle.setPointerCapture(e.pointerId);
+                win.classList.add('is-interacting');
 
-            const dir = handle.dataset.dir;
-            const startX = e.clientX;
-            const startY = e.clientY;
-            const startLeft = parseFloat(win.style.left) || 0;
-            const startTop = parseFloat(win.style.top) || 0;
-            const startW = win.offsetWidth;
-            const startH = win.offsetHeight;
-            const minW = 300;
-            const minH = 200;
+                const dir = handle.dataset.dir;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const startLeft = parseFloat(win.style.left) || 0;
+                const startTop = parseFloat(win.style.top) || 0;
+                const startW = win.offsetWidth;
+                const startH = win.offsetHeight;
+                const minW = 300;
+                const minH = 200;
 
-            const onMove = (ev) => {
-                const bounds = getParentBounds();
-                const dx = ev.clientX - startX;
-                const dy = ev.clientY - startY;
+                const onMove = (ev) => {
+                    const bounds = getParentBounds();
+                    const dx = ev.clientX - startX;
+                    const dy = ev.clientY - startY;
 
-                let nextLeft = startLeft;
-                let nextTop = startTop;
-                let nextW = startW;
-                let nextH = startH;
+                    let nextLeft = startLeft;
+                    let nextTop = startTop;
+                    let nextW = startW;
+                    let nextH = startH;
 
-                if (dir.includes('e')) {
-                    nextW = Math.max(minW, Math.min(bounds.width - startLeft, startW + dx));
-                }
-                if (dir.includes('s')) {
-                    nextH = Math.max(minH, Math.min(bounds.height - startTop, startH + dy));
-                }
-                if (dir.includes('w')) {
-                    const maxDx = startW - minW;
-                    const minDx = -startLeft;
-                    const clampedDx = Math.max(minDx, Math.min(maxDx, dx));
-                    nextLeft = startLeft + clampedDx;
-                    nextW = startW - clampedDx;
-                }
-                if (dir.includes('n')) {
-                    const maxDy = startH - minH;
-                    const minDy = -startTop;
-                    const clampedDy = Math.max(minDy, Math.min(maxDy, dy));
-                    nextTop = startTop + clampedDy;
-                    nextH = startH - clampedDy;
-                }
+                    if (dir.includes('e')) {
+                        nextW = Math.max(minW, Math.min(bounds.width - startLeft, startW + dx));
+                    }
+                    if (dir.includes('s')) {
+                        nextH = Math.max(minH, Math.min(bounds.height - startTop, startH + dy));
+                    }
+                    if (dir.includes('w')) {
+                        const maxDx = startW - minW;
+                        const minDx = -startLeft;
+                        const clampedDx = Math.max(minDx, Math.min(maxDx, dx));
+                        nextLeft = startLeft + clampedDx;
+                        nextW = startW - clampedDx;
+                    }
+                    if (dir.includes('n')) {
+                        const maxDy = startH - minH;
+                        const minDy = -startTop;
+                        const clampedDy = Math.max(minDy, Math.min(maxDy, dy));
+                        nextTop = startTop + clampedDy;
+                        nextH = startH - clampedDy;
+                    }
 
-                win.style.left = `${nextLeft}px`;
-                win.style.top = `${nextTop}px`;
-                win.style.width = `${nextW}px`;
-                win.style.height = `${nextH}px`;
-            };
+                    win.style.left = `${nextLeft}px`;
+                    win.style.top = `${nextTop}px`;
+                    win.style.width = `${nextW}px`;
+                    win.style.height = `${nextH}px`;
+                };
 
-            const onUp = (ev) => {
-                win.classList.remove('is-interacting');
-                if (handle.hasPointerCapture(ev.pointerId)) {
-                    handle.releasePointerCapture(ev.pointerId);
-                }
-                handle.removeEventListener('pointermove', onMove);
-                handle.removeEventListener('pointerup', onUp);
-                handle.removeEventListener('pointercancel', onUp);
-                term?.focus();
-            };
+                const onUp = (ev) => {
+                    win.classList.remove('is-interacting');
+                    if (handle.hasPointerCapture(ev.pointerId)) {
+                        handle.releasePointerCapture(ev.pointerId);
+                    }
+                    handle.removeEventListener('pointermove', onMove);
+                    handle.removeEventListener('pointerup', onUp);
+                    handle.removeEventListener('pointercancel', onUp);
+                    term?.focus();
+                };
 
-            handle.addEventListener('pointermove', onMove);
-            handle.addEventListener('pointerup', onUp);
-            handle.addEventListener('pointercancel', onUp);
-        }, { signal: ctx.signal });
+                handle.addEventListener('pointermove', onMove);
+                handle.addEventListener('pointerup', onUp);
+                handle.addEventListener('pointercancel', onUp);
+            },
+            { signal: ctx.signal }
+        );
 
         // 6. xterm.js 与 WebSocket 通信
         function setStatus(state) {
@@ -482,7 +359,9 @@ export default definePlugin({
 
             const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
             const sessionId = ctx.net.getSessionId();
-            ws = new WebSocket(`${proto}//${location.host}/api/android/shell?session_id=${encodeURIComponent(sessionId)}`);
+            ws = new WebSocket(
+                `${proto}//${location.host}/api/android/shell?session_id=${encodeURIComponent(sessionId)}`
+            );
             ws.binaryType = 'arraybuffer';
 
             const decoder = new TextDecoder();
@@ -534,10 +413,14 @@ export default definePlugin({
                 resizeObserver.observe(termHost);
 
                 // 样式与字体加载后的重绘
-                xtermCssLink.addEventListener('load', () => {
-                    scheduleFit();
-                    term?.refresh(0, term.rows - 1);
-                }, { once: true, signal: ctx.signal });
+                xtermCssLink.addEventListener(
+                    'load',
+                    () => {
+                        scheduleFit();
+                        term?.refresh(0, term.rows - 1);
+                    },
+                    { once: true, signal: ctx.signal }
+                );
                 document.fonts?.ready.then(() => {
                     scheduleFit();
                 });
@@ -553,9 +436,17 @@ export default definePlugin({
             }
         }
 
+        // 7. 按 id 认领 manifest.toolbarButtons 中声明的按钮并同步窗口开关态
+        const btn = ctx.ui.addButton({
+            id: 'terminalToggleBtn',
+            onClick: () => setWindowVisible(win.hidden),
+        });
+        btn.setAttribute('aria-pressed', 'false');
+
         function setWindowVisible(visible) {
             win.hidden = !visible;
             btn.classList.toggle('active', visible);
+            btn.setAttribute('aria-pressed', String(visible));
             if (visible) {
                 if (ctx.screen?.isPointerLocked?.()) {
                     ctx.screen.exitPointerLock();
@@ -564,37 +455,37 @@ export default definePlugin({
             }
         }
 
-        reconnectBtn.addEventListener('click', () => {
-            if (!term) {
-                ensureInitialized();
-            } else {
-                term.writeln('\r\n\x1b[36m[Reconnecting...]\x1b[0m');
-                connectSocket();
-            }
-        }, { signal: ctx.signal });
+        reconnectBtn.addEventListener(
+            'click',
+            () => {
+                if (!term) {
+                    ensureInitialized();
+                } else {
+                    term.writeln('\r\n\x1b[36m[Reconnecting...]\x1b[0m');
+                    connectSocket();
+                }
+            },
+            { signal: ctx.signal }
+        );
 
         closeBtn.addEventListener('click', () => setWindowVisible(false), { signal: ctx.signal });
 
-        window.addEventListener('resize', () => {
-            if (!win.hidden) {
-                if (isMaximized) {
-                    const bounds = getParentBounds();
-                    win.style.width = `${Math.max(300, bounds.width - 24)}px`;
-                    win.style.height = `${Math.max(200, bounds.height - 24)}px`;
-                } else {
-                    clampWindowToBounds();
+        window.addEventListener(
+            'resize',
+            () => {
+                if (!win.hidden) {
+                    if (isMaximized) {
+                        const bounds = getParentBounds();
+                        win.style.width = `${Math.max(300, bounds.width - 24)}px`;
+                        win.style.height = `${Math.max(200, bounds.height - 24)}px`;
+                    } else {
+                        clampWindowToBounds();
+                    }
+                    scheduleFit();
                 }
-                scheduleFit();
-            }
-        }, { signal: ctx.signal });
-
-        // 7. 工具栏开关按钮
-        const btn = ctx.ui.addButton({
-            id: 'terminalToggleBtn',
-            title: 'Terminal',
-            iconPath: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM7.5 15l-1.4-1.4L8.7 11 6.1 8.4 7.5 7l4 4-4 4zm7.5 0h-4v-2h4v2z',
-            onClick: () => setWindowVisible(win.hidden),
-        });
+            },
+            { signal: ctx.signal }
+        );
 
         ctx.onCleanup(() => {
             if (fitRafId !== null) cancelAnimationFrame(fitRafId);
@@ -604,6 +495,7 @@ export default definePlugin({
                 ws.close();
             }
             term?.dispose();
+            styleLink?.remove();
         });
     },
 });
