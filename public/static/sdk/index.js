@@ -23,6 +23,14 @@ import {
 import { NormalizeCoords } from './coordinate.js';
 import { i18n } from '../i18n.js';
 
+import { GetPeerConnection } from '../connection-webrtc.js';
+import {
+    CurrentSRFps,
+    CurrentSROutputResolution,
+    RequestSRStatistics,
+    SetSRStatisticsEnabled,
+} from '../connection-superresolution.js';
+
 // =========================================================================
 // 1. 公开协议常量与辅助函数
 // =========================================================================
@@ -418,6 +426,21 @@ export function __createPluginContext(plugin, runtime) {
         isPointerLocked() {
             return PointerLocked();
         },
+        getSrStats() {
+            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.getSrStats()');
+            return {
+                fps: CurrentSRFps(),
+                outputResolution: CurrentSROutputResolution(),
+            };
+        },
+        setSrStatsEnabled(enabled) {
+            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.setSrStatsEnabled()');
+            SetSRStatisticsEnabled(Boolean(enabled));
+        },
+        requestSrStats() {
+            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.requestSrStats()');
+            RequestSRStatistics();
+        },
     });
 
     // --- 4.2 网络发包与自定义 Opcode 监听 ---
@@ -559,6 +582,59 @@ export function __createPluginContext(plugin, runtime) {
             requirePerm(PERMISSIONS.NET_RAW, 'net.sendRaw()');
             SendPacket(packet, ordered);
         },
+        /** 向控制信令 WebSocket 发送 0x66 Ping 并测量往返延迟（ms），超时或断开返回 null */
+        ping(timeoutMs = 3000) {
+            const socket = GetControlWebSocket();
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                return Promise.resolve(null);
+            }
+            return new Promise((resolve) => {
+                const seq = (Math.random() * 0xffffffff) >>> 0;
+                const packet = new ArrayBuffer(5);
+                const view = new DataView(packet);
+                view.setUint8(0, 0x66);
+                view.setUint32(1, seq, false);
+
+                const sentAt = performance.now();
+                let settled = false;
+
+                const finish = (rtt) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    socket.removeEventListener('message', onMessage);
+                    signal?.removeEventListener('abort', onAbort);
+                    resolve(rtt);
+                };
+
+                const onMessage = (event) => {
+                    if (!(event.data instanceof ArrayBuffer) || event.data.byteLength !== 5) return;
+                    const resp = new DataView(event.data);
+                    if (resp.getUint8(0) !== 0x66 || resp.getUint32(1, false) !== seq) return;
+                    const elapsed = performance.now() - sentAt;
+                    finish(elapsed < timeoutMs ? elapsed : null);
+                };
+
+                const onAbort = () => finish(null);
+                const timer = setTimeout(() => finish(null), timeoutMs);
+
+                socket.addEventListener('message', onMessage);
+                signal?.addEventListener('abort', onAbort, { once: true });
+
+                try {
+                    socket.send(packet);
+                } catch {
+                    finish(null);
+                }
+            });
+        },
+        /** 获取当前 WebRTC 连接的统计报告（非 WebRTC 协议返回 null） */
+        async getStats() {
+            if (GetCurrentProtocol() !== 'webrtc') return null;
+            const pc = GetPeerConnection();
+            return pc ? pc.getStats() : null;
+        },
+
     });
 
     // --- 4.3 UI 挂载（自动追踪 DOM，卸载时一并销毁） ---
@@ -708,6 +784,9 @@ export function __createPluginContext(plugin, runtime) {
             signal?.addEventListener('abort', off, { once: true });
             return off;
         },
+        // getSetting(key) {
+        //     return getSetting(key);
+        // },
     });
 
     return Object.freeze({

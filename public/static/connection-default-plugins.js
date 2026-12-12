@@ -90,4 +90,14 @@ export const BUILTIN_PLUGINS = [
         },
         '/static/builtin/status-overlay-default.js',
     ],
+    [
+        {
+            id: 'scrmux.builtin.statistics',
+            name: 'Stream Statistics',
+            description: 'Real-time bitrate, FPS, RTT, packet loss, and decode queue HUD.',
+            iconPath: 'M3 3h2v18H3zm4 10h3v6H7zm5-5h3v11h-3zm5-4h3v15h-3z',
+            permissions: ['ui:toolbar', 'ui:overlay', 'screen:read'],
+        },
+        '/static/builtin/statistics.js',
+    ],
 ];
