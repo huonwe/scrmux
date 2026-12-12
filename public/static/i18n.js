@@ -153,7 +153,7 @@ const translations = {
     account_saved: { en: "Account settings updated", cn: "账户设置已更新", jp: "アカウント設定を更新しました" },
     global_settings_subtitle: { en: "Configure default universal stream parameters and system options", cn: "配置默认通用串流参数与系统全局选项", jp: "デフォルトの共通配信パラメータとシステム設定" },
     universal_stream_defaults: { en: "Universal Stream Defaults", cn: "通用串流默认参数", jp: "共通ストリーミング既定値" },
-    general_and_translation_settings: { en: "General & Translation Settings", cn: "全局与翻译选项", jp: "全般・翻訳設定" },
+    general_settings: { en: "General Settings", cn: "全局选项", jp: "全般設定" },
     configure_device: { en: "Configure Device", cn: "配置设备", jp: "デバイス設定" },
     config_device_title: { en: "Configure {serial}", cn: "配置 {serial}", jp: "{serial} の設定" },
     configure_subtitle: { en: "Set per-device streaming parameters (leave universal fields empty to inherit global settings)", cn: "设置单设备串流参数（通用项留空则继承全局设置）", jp: "個別デバイスの配信設定（共通項目を空欄にするとグローバル設定を継承します）" },
@@ -399,7 +399,7 @@ const translations = {
     toolbar_layout_folded_badge: { en: "Folded", cn: "已折叠", jp: "収納対象" },
     toolbar_layout_active: { en: "Active", cn: "已挂载", jp: "有効" },
     toolbar_layout_standby: { en: "Standby", cn: "待机占位", jp: "待機中" },
-    
+
     store_dev_placeholder: { en: "http://localhost:4173/plugins/macro-bar/index.js", cn: "http://localhost:4173/plugins/macro-bar/index.js", jp: "http://localhost:4173/plugins/macro-bar/index.js" },
     store_dev_load: { en: "Load & Mount", cn: "加载并挂载", jp: "読み込んでマウント" },
     store_dev_loading: { en: "Loading...", cn: "加载中...", jp: "読み込み中..." },

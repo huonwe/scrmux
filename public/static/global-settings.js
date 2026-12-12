@@ -5,15 +5,6 @@ const DEFAULT_SETTINGS = {
     protocol_transport: "webrtc",
     video_codec: "h265",
     audio_codec: "opus",
-    user_language: "English",
-    translate_llm_endpoint: "",
-    translate_llm_secret: "",
-    translate_llm_model: "",
-    translate_llm_system_prompt: `你是一个专业的本地化翻译专家。请将用户输入的文本准确翻译成自然、贴合语境的用户指定语言。
-严格遵守以下规则：
-1. 只输出最终的译文，绝对不要输出任何解释、注释、拼音、原文对照或多余的标点符号。
-2. 输入文本来自 OCR 识别，若存在明显的个别错别字、多余空格或识别噪点，请结合语境自动修正后再翻译。
-3. 保留原文中的特殊符号（如「」、……、！？、♪ 等）。`,
     _device_config: {},
 };
 
@@ -63,7 +54,7 @@ export function updateSetting(key, value) {
 
 function immigrateSettings(settings) {
     let changed = false;
-    for (const key of ['translate_llm_system_prompt_galgame', 'language_to_translate']) {
+    for (const key of ['translate_llm_system_prompt_galgame', 'language_to_translate', 'user_language', 'translate_llm_endpoint', 'translate_llm_secret', 'translate_llm_model', 'translate_llm_system_prompt']) {
         if (Object.hasOwn(settings, key)) {
             delete settings[key];
             changed = true;

@@ -203,8 +203,8 @@ export async function openGlobalSettingsModal({ onSaved } = {}) {
 
             <section class="space-y-2.5">
                 <div class="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-gray-400 px-1">
-                    <span class="material-symbols-rounded text-base text-[var(--md-sys-color-primary)]">translate</span>
-                    <span>${escapeHtml(t('general_and_translation_settings', '全局与翻译选项'))}</span>
+                    <span class="material-symbols-rounded text-base text-[var(--md-sys-color-primary)]"></span>
+                    <span>${escapeHtml(t('general_settings', '全局选项'))}</span>
                 </div>
                 <div id="gsGeneralSection" class="min-h-[4rem] flex flex-col justify-center"></div>
             </section>
