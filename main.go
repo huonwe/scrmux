@@ -22,6 +22,7 @@ import (
 	"syscall"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/term"
 )
 
 //go:embed public
@@ -108,18 +109,10 @@ func main() {
 	}
 
 	if config.JWTSecret == "" || config.JWTSecret == "change_before_use" {
-		message := "JWT secret is not set or is the default value! Please set a proper JWT secret in the config.yml"
-		if err := showErrorDialog("Invalid JWT secret", message); err != nil {
-			log.Printf("Failed to show error dialog: %v", err)
-		}
-		log.Fatalln(consts.ColorRed + message + consts.ColorReset)
+		fatalWithPause("JWT secret is not set or is the default value! Please set a proper JWT secret in the config.yml")
 	}
 	if !config.DisableMCP && (config.MCPSecret == "" || config.MCPSecret == "change_before_use") {
-		message := "MCP secret is not set or is the default value! Please set a proper MCP secret in the config.yml"
-		if err := showErrorDialog("Invalid MCP secret", message); err != nil {
-			log.Printf("Failed to show error dialog: %v", err)
-		}
-		log.Fatalln(consts.ColorRed + message + consts.ColorReset)
+		fatalWithPause("MCP secret is not set or is the default value! Please set a proper MCP secret in the config.yml")
 	}
 
 	webMaster := webservice.New(config, pub)
@@ -189,4 +182,27 @@ func getEnvInt(key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+func fatalWithPause(message string) {
+	log.Println(consts.ColorRed + message + consts.ColorReset)
+	waitAnyKey()
+	os.Exit(1)
+}
+
+func waitAnyKey() {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return // 非交互式终端（如重定向、后台服务）直接跳过
+	}
+	fmt.Print("Press any key to continue...\r\n")
+	oldState, err := term.MakeRaw(fd)
+	if err != nil {
+		return
+	}
+	defer term.Restore(fd, oldState)
+
+	var buf [1]byte
+	_, _ = os.Stdin.Read(buf[:])
+	fmt.Println()
 }
