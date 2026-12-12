@@ -126,6 +126,10 @@ func (wm *WebMaster) setRouter() {
 		c.FileFromFS("console.html", http.FS(wm.staticFS))
 	})
 
+	// r.GET("/plugin-store", func(ctx *gin.Context) {
+	// 	ctx.FileFromFS("plugin-store.html", http.FS(wm.staticFS))
+	// })
+
 	api := r.Group("/api")
 	{
 		api.GET("/auth/status", wm.handleAuthStatus)

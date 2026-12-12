@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>scrmux Plugin Store</title>
+    <link id="scrmux-store-styles" rel="stylesheet" href="/static/store.css">
+</head>
+<body>
+    <!-- 主商店模态框 -->
+    <div id="scrmux-store-backdrop" class="scrmux-store-backdrop" hidden>
+        <div class="scrmux-store-modal" role="dialog" aria-modal="true" data-i18n-aria-label="store_title">
+            <div class="scrmux-store-header">
+                <div class="scrmux-store-title">
+                    <span data-i18n="store_title">Plugin Store</span>
+                    <div class="scrmux-store-tabs">
+                        <button type="button" class="scrmux-store-tab active" data-tab="discover" data-i18n="store_tab_discover">Discover</button>
+                        <button type="button" class="scrmux-store-tab" data-tab="installed" data-i18n="store_tab_installed">Installed</button>
+                        <button type="button" class="scrmux-store-tab" data-tab="dev" data-i18n="store_tab_dev">Developer</button>
+                    </div>
+                </div>
+                <button type="button" class="scrmux-store-close" data-close data-i18n-title="store_close">×</button>
+            </div>
+            <div class="scrmux-store-body" data-body></div>
+            <div class="scrmux-store-sheet" data-detail-sheet hidden></div>
+        </div>
+    </div>
+
+    <!-- 插件独立配置弹窗 -->
+    <dialog id="scrmux-store-settings-dialog" class="scrmux-store-settings-dialog">
+        <form method="dialog" class="scrmux-store-settings-form">
+            <div class="scrmux-store-settings-header">
+                <div>
+                    <div class="scrmux-store-settings-title" data-field="title"></div>
+                    <div class="scrmux-store-settings-sub" data-field="subtitle"></div>
+                </div>
+                <button type="button" class="scrmux-store-close" data-settings-close>×</button>
+            </div>
+            <div class="scrmux-store-settings-body" data-field="fields"></div>
+            <div class="scrmux-store-settings-footer">
+                <button type="button" class="scrmux-store-btn" data-settings-reset data-i18n="store_settings_reset">恢复默认</button>
+                <div class="scrmux-store-settings-footer-actions">
+                    <button type="button" class="scrmux-store-btn" data-settings-close data-i18n="store_btn_cancel">取消</button>
+                    <button type="submit" class="scrmux-store-btn scrmux-store-btn--primary" data-i18n="store_settings_save">保存</button>
+                </div>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- 模板 1：齿轮图标按钮 -->
+    <template id="tpl-scrmux-store-gear-btn">
+        <button type="button" class="scrmux-store-btn scrmux-store-btn--icon" data-configure-id="" title="插件设置" aria-label="插件设置">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+        </button>
+    </template>
+
+    <!-- 模板 2：Discover 顶部搜索筛选栏 -->
+    <template id="tpl-scrmux-store-discover-toolbar">
+        <div class="scrmux-store-toolbar">
+            <input type="text" class="scrmux-store-input" data-search data-i18n-placeholder="store_search_placeholder" />
+            <select class="scrmux-store-input scrmux-store-select" data-platform></select>
+            <select class="scrmux-store-input scrmux-store-select" data-category></select>
+            <button type="button" class="scrmux-store-btn" data-refresh data-i18n="store_btn_refresh">Refresh</button>
+        </div>
+    </template>
+
+    <!-- 模板 3：Discover 插件卡片 -->
+    <template id="tpl-scrmux-store-discover-card">
+        <div class="scrmux-store-card">
+            <div class="scrmux-store-card-body">
+                <div class="scrmux-store-card-top">
+                    <div class="scrmux-store-card-icon" data-field="icon"></div>
+                    <div class="scrmux-store-card-meta">
+                        <div class="scrmux-store-card-title-row" data-field="titleRow">
+                            <span class="scrmux-store-card-name" data-field="name"></span>
+                            <span class="scrmux-store-badge" data-field="version"></span>
+                        </div>
+                        <div class="scrmux-store-card-sub" data-field="sub"></div>
+                    </div>
+                </div>
+                <div class="scrmux-store-card-desc" data-field="desc"></div>
+                <div class="scrmux-store-card-tags" data-field="tags"></div>
+            </div>
+            <div class="scrmux-store-card-footer">
+                <button type="button" class="scrmux-store-btn" data-inspect data-i18n="store_btn_details">Details</button>
+                <div class="scrmux-store-card-actions" data-field="actions"></div>
+            </div>
+        </div>
+    </template>
+
+    <!-- 模板 4：Installed 已安装插件卡片 -->
+    <template id="tpl-scrmux-store-installed-card">
+        <div class="scrmux-store-card">
+            <div class="scrmux-store-card-body">
+                <div class="scrmux-store-card-top">
+                    <div class="scrmux-store-card-icon" data-field="icon"></div>
+                    <div class="scrmux-store-card-meta">
+                        <div class="scrmux-store-card-title-row">
+                            <span class="scrmux-store-card-name" data-field="name"></span>
+                            <span class="scrmux-store-badge" data-field="status"></span>
+                        </div>
+                        <div class="scrmux-store-card-sub" data-field="sub"></div>
+                    </div>
+                    <label class="scrmux-store-switch" data-i18n-title="store_toggle_title">
+                        <input type="checkbox" data-toggle />
+                        <span class="scrmux-store-switch-slider"></span>
+                    </label>
+                </div>
+                <div class="scrmux-store-card-desc" data-field="desc"></div>
+            </div>
+            <div class="scrmux-store-card-footer" data-field="footer"></div>
+        </div>
+    </template>
+
+    <!-- 模板 5：详情与权限抽屉 -->
+    <template id="tpl-scrmux-store-detail-sheet">
+        <div class="scrmux-store-sheet-header">
+            <div class="scrmux-store-sheet-title" data-i18n="store_detail_title">Plugin Details</div>
+            <div class="scrmux-store-sheet-subtitle" data-field="subtitle"></div>
+            <div class="scrmux-store-sheet-desc" data-field="desc"></div>
+            <div class="scrmux-store-sheet-url" data-field="url"></div>
+        </div>
+        <div class="scrmux-store-sheet-list">
+            <div class="scrmux-store-sheet-section" data-i18n="store_req_section_title">Requirements</div>
+            <div class="scrmux-store-sheet-item">
+                <div>
+                    <div class="scrmux-store-sheet-item-title" data-i18n="store_req_platforms">Platforms</div>
+                    <div class="scrmux-store-sheet-badges" data-field="platforms"></div>
+                </div>
+            </div>
+            <div class="scrmux-store-sheet-item">
+                <div>
+                    <div class="scrmux-store-sheet-item-title" data-i18n="store_req_abilities">Abilities</div>
+                    <div class="scrmux-store-sheet-badges" data-field="abilities"></div>
+                </div>
+            </div>
+            <div class="scrmux-store-sheet-item">
+                <div>
+                    <div class="scrmux-store-sheet-item-title" data-i18n="store_req_protocols">Protocols</div>
+                    <div class="scrmux-store-sheet-badges" data-field="protocols"></div>
+                </div>
+            </div>
+            <div class="scrmux-store-sheet-section" data-i18n="store_perm_section_title">Permissions</div>
+            <div data-field="perms"></div>
+        </div>
+        <div class="scrmux-store-sheet-footer" data-field="footer"></div>
+    </template>
+
+    <!-- 模板 6：Developer 调试面板 -->
+    <template id="tpl-scrmux-store-dev-tab">
+        <div class="scrmux-store-dev-box">
+            <div class="scrmux-store-dev-title" data-i18n="store_dev_title">Developer Mode</div>
+            <div class="scrmux-store-dev-desc" data-field="desc"></div>
+            <div class="scrmux-store-toolbar">
+                <input type="url" class="scrmux-store-input" data-dev-url data-i18n-placeholder="store_dev_placeholder" />
+                <button type="button" class="scrmux-store-btn scrmux-store-btn--primary" data-dev-load data-i18n="store_dev_load">Load</button>
+            </div>
+        </div>
+    </template>
+
+    <!-- 模板 7：插件设置字段（Boolean / Select / Input） -->
+    <template id="tpl-scrmux-store-setting-boolean">
+        <label class="scrmux-store-settings-field scrmux-store-settings-field--toggle">
+            <div class="scrmux-store-settings-field-info">
+                <div class="scrmux-store-settings-label" data-field="label"></div>
+                <div class="scrmux-store-settings-desc" data-field="desc"></div>
+            </div>
+            <input type="checkbox" class="scrmux-store-settings-checkbox" data-field="input" />
+        </label>
+    </template>
+
+    <template id="tpl-scrmux-store-setting-select">
+        <div class="scrmux-store-settings-field">
+            <div class="scrmux-store-settings-label" data-field="label"></div>
+            <select class="scrmux-store-settings-control" data-field="input"></select>
+            <div class="scrmux-store-settings-desc" data-field="desc"></div>
+        </div>
+    </template>
+
+    <template id="tpl-scrmux-store-setting-input">
+        <div class="scrmux-store-settings-field">
+            <div class="scrmux-store-settings-label" data-field="label"></div>
+            <input class="scrmux-store-settings-control" data-field="input" />
+            <div class="scrmux-store-settings-desc" data-field="desc"></div>
+        </div>
+    </template>
+</body>
+</html>

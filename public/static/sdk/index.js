@@ -642,6 +642,12 @@ export function __createPluginContext(plugin, runtime) {
         toast(message, duration = 1500) {
             ShowToast(message, duration);
         },
+        onConfigure(callback) {
+            if (!registerConfigurator) return () => { };
+            const off = registerConfigurator(callback);
+            signal?.addEventListener('abort', off, { once: true });
+            return off;
+        },
         addButton({ id, title, iconPath, className = '', onClick }) {
             requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.addButton()');
             const fullId = id || `plugin-btn-${pluginId.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
@@ -728,25 +734,33 @@ export function __createPluginContext(plugin, runtime) {
         },
     });
 
-    // --- 4.6 隔离本地存储 ---
-    const storagePrefix = `scrmux:plugin:${pluginId}:`;
+    // --- 4.6 独立隔离本地存储（每个插件拥有独立命名空间桶） ---
     const storage = Object.freeze({
-        get(key, defaultValue = null) {
+        get(key, defaultValue = undefined) {
             requirePerm(PERMISSIONS.STORAGE, 'storage.get()');
-            try {
-                const raw = localStorage.getItem(storagePrefix + key);
-                return raw === null ? defaultValue : JSON.parse(raw);
-            } catch {
-                return defaultValue;
-            }
+            return storageBackend.get(key, defaultValue);
         },
         set(key, value) {
             requirePerm(PERMISSIONS.STORAGE, 'storage.set()');
-            localStorage.setItem(storagePrefix + key, JSON.stringify(value));
+            storageBackend.set(key, value);
         },
         remove(key) {
             requirePerm(PERMISSIONS.STORAGE, 'storage.remove()');
-            localStorage.removeItem(storagePrefix + key);
+            storageBackend.remove(key);
+        },
+        getAll() {
+            requirePerm(PERMISSIONS.STORAGE, 'storage.getAll()');
+            return storageBackend.getAll();
+        },
+        clear() {
+            requirePerm(PERMISSIONS.STORAGE, 'storage.clear()');
+            storageBackend.clear();
+        },
+        onChange(callback) {
+            requirePerm(PERMISSIONS.STORAGE, 'storage.onChange()');
+            const off = storageBackend.onChange(callback);
+            signal?.addEventListener('abort', off, { once: true });
+            return off;
         },
     });
 

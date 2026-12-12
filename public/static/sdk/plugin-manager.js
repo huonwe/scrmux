@@ -10,6 +10,8 @@ import { Capability } from './utils.js';
 
 const STORAGE_EXTERNAL_KEY = 'scrmux:plugins:external';
 const STORAGE_DISABLED_KEY = 'scrmux:plugins:disabled';
+const STORAGE_DATA_PREFIX = 'scrmux:plugin-data:';
+const LEGACY_STORAGE_PREFIX = 'scrmux:plugin:';
 
 export class PluginManager {
     constructor() {
@@ -17,6 +19,27 @@ export class PluginManager {
         this.entries = new Map();
         /** @type {Set<string>} */
         this.disabledIds = new Set();
+
+        /** @type {Map<string, Record<string, any>>} */
+        this.storageCache = new Map();
+        /** @type {Map<string, Set<Function>>} */
+        this.storageListeners = new Map();
+        /** @type {Map<string, Function>} */
+        this.configurators = new Map();
+        if (typeof window !== 'undefined') {
+            window.addEventListener('storage', (event) => {
+                if (!event.key || !event.key.startsWith(STORAGE_DATA_PREFIX)) return;
+                const pluginId = event.key.slice(STORAGE_DATA_PREFIX.length);
+                this.storageCache.delete(pluginId);
+                const data = this.getPluginStorageData(pluginId);
+                this.#notifyStorageListeners(pluginId, {
+                    key: null,
+                    newValue: undefined,
+                    oldValue: undefined,
+                    data,
+                });
+            });
+        }
 
         /** @type {Capability | null} */
         this.currentCaps = null;
@@ -40,6 +63,7 @@ export class PluginManager {
         /** @type {Set<Function>} */
         this.sessionStateListeners = new Set();
         this.booted = false;
+
     }
 
     // =========================================================================
@@ -192,7 +216,7 @@ export class PluginManager {
     async uninstallExternal(id) {
         const entry = this.entries.get(id);
         if (!entry || entry.builtin) return false;
-
+        this.clearPluginStorage(id, { purgeCache: true });
         this.#unmountEntry(entry);
         this.entries.delete(id);
         this.disabledIds.delete(id);
@@ -477,6 +501,27 @@ export class PluginManager {
                 serviceBus: this.serviceBus,
                 getSessionState: () => this.getSessionState(),
                 onSessionStateChange: (cb, opts) => this.onSessionStateChange(cb, opts),
+
+                storageBackend: {
+                    get: (key, defaultValue) => this.getPluginStorageValue(entry.id, key, defaultValue),
+                    set: (key, value) => this.setPluginStorageValue(entry.id, key, value),
+                    remove: (key) => this.removePluginStorageValue(entry.id, key),
+                    getAll: () => this.getPluginStorageData(entry.id),
+                    clear: () => this.clearPluginStorage(entry.id),
+                    onChange: (cb) => this.onPluginStorageChange(entry.id, cb),
+                },
+                registerConfigurator: (handler) => {
+                    if (typeof handler !== 'function') return () => { };
+                    this.configurators.set(entry.id, handler);
+                    const off = () => {
+                        if (this.configurators.get(entry.id) === handler) {
+                            this.configurators.delete(entry.id);
+                        }
+                    };
+                    entry.cleanupCallbacks.push(off);
+                    return off;
+                },
+                
             });
 
             await definition.setup(ctx);
@@ -587,6 +632,213 @@ export class PluginManager {
                 console.error('[PluginManager] Subscriber callback error:', err);
             }
         }
+    }
+
+    // =========================================================================
+    // 5. 插件独立隔离存储（Per-Plugin Storage Bucket）与配置面板支持
+    // =========================================================================
+
+    #readPluginBucket(pluginId) {
+        if (this.storageCache.has(pluginId)) {
+            return this.storageCache.get(pluginId);
+        }
+
+        let bucket = {};
+        const bucketKey = STORAGE_DATA_PREFIX + pluginId;
+
+        try {
+            const raw = localStorage.getItem(bucketKey);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    bucket = parsed;
+                }
+            }
+
+            // 自动迁移旧版分散存储的 scrmux:plugin:<pluginId>:<key> 数据
+            const legacyPrefix = `${LEGACY_STORAGE_PREFIX}${pluginId}:`;
+            const legacyKeys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith(legacyPrefix)) {
+                    legacyKeys.push(k);
+                }
+            }
+            if (legacyKeys.length > 0) {
+                for (const fullKey of legacyKeys) {
+                    const shortKey = fullKey.slice(legacyPrefix.length);
+                    if (!(shortKey in bucket)) {
+                        try {
+                            bucket[shortKey] = JSON.parse(localStorage.getItem(fullKey));
+                        } catch {
+                            bucket[shortKey] = localStorage.getItem(fullKey);
+                        }
+                    }
+                    localStorage.removeItem(fullKey);
+                }
+                localStorage.setItem(bucketKey, JSON.stringify(bucket));
+            }
+        } catch (err) {
+            console.warn(`[PluginManager] Failed to read storage for "${pluginId}":`, err);
+        }
+
+        this.storageCache.set(pluginId, bucket);
+        return bucket;
+    }
+
+    #writePluginBucket(pluginId, bucket) {
+        this.storageCache.set(pluginId, bucket);
+        try {
+            localStorage.setItem(STORAGE_DATA_PREFIX + pluginId, JSON.stringify(bucket));
+        } catch (err) {
+            console.error(`[PluginManager] Failed to persist storage for "${pluginId}":`, err);
+        }
+    }
+
+    #notifyStorageListeners(pluginId, changeEvent) {
+        const listeners = this.storageListeners.get(pluginId);
+        if (!listeners || listeners.size === 0) return;
+        for (const cb of Array.from(listeners)) {
+            try {
+                cb(changeEvent);
+            } catch (err) {
+                console.error(`[Plugin "${pluginId}"] Storage listener error:`, err);
+            }
+        }
+    }
+
+    getPluginStorageData(pluginId) {
+        return { ...this.#readPluginBucket(pluginId) };
+    }
+
+    getPluginStorageValue(pluginId, key, defaultValue = null) {
+        const bucket = this.#readPluginBucket(pluginId);
+        if (Object.prototype.hasOwnProperty.call(bucket, key) && bucket[key] !== undefined) {
+            return bucket[key];
+        }
+        // 未传入显式默认值时，尝试回退到 manifest.settings 中声明的 default
+        if (defaultValue === undefined) {
+            const schema = this.entries.get(pluginId)?.manifest?.settings;
+            const field = Array.isArray(schema) ? schema.find((item) => item.key === key) : null;
+            if (field && field.default !== undefined) {
+                return field.default;
+            }
+            return null;
+        }
+        return defaultValue;
+    }
+
+    setPluginStorageValue(pluginId, key, value) {
+        const bucket = this.#readPluginBucket(pluginId);
+        const oldValue = bucket[key];
+        const nextBucket = { ...bucket, [key]: value };
+        this.#writePluginBucket(pluginId, nextBucket);
+        this.#notifyStorageListeners(pluginId, {
+            key,
+            newValue: value,
+            oldValue,
+            data: { ...nextBucket },
+        });
+    }
+
+    setPluginStorageData(pluginId, entriesObj) {
+        if (!entriesObj || typeof entriesObj !== 'object') return;
+        const prevBucket = this.#readPluginBucket(pluginId);
+        const nextBucket = { ...prevBucket, ...entriesObj };
+        this.#writePluginBucket(pluginId, nextBucket);
+
+        for (const [key, newValue] of Object.entries(entriesObj)) {
+            if (prevBucket[key] !== newValue) {
+                this.#notifyStorageListeners(pluginId, {
+                    key,
+                    newValue,
+                    oldValue: prevBucket[key],
+                    data: { ...nextBucket },
+                });
+            }
+        }
+    }
+
+    removePluginStorageValue(pluginId, key) {
+        const bucket = this.#readPluginBucket(pluginId);
+        if (!Object.prototype.hasOwnProperty.call(bucket, key)) return;
+        const oldValue = bucket[key];
+        const nextBucket = { ...bucket };
+        delete nextBucket[key];
+        this.#writePluginBucket(pluginId, nextBucket);
+        this.#notifyStorageListeners(pluginId, {
+            key,
+            newValue: undefined,
+            oldValue,
+            data: { ...nextBucket },
+        });
+    }
+
+    clearPluginStorage(pluginId, { purgeCache = false } = {}) {
+        try {
+            localStorage.removeItem(STORAGE_DATA_PREFIX + pluginId);
+        } catch {
+            // ignore
+        }
+        if (purgeCache) {
+            this.storageCache.delete(pluginId);
+        } else {
+            this.storageCache.set(pluginId, {});
+        }
+        this.#notifyStorageListeners(pluginId, {
+            key: null,
+            newValue: undefined,
+            oldValue: undefined,
+            data: {},
+        });
+    }
+
+    resetPluginSettings(pluginId) {
+        const schema = this.entries.get(pluginId)?.manifest?.settings;
+        const defaults = {};
+        if (Array.isArray(schema)) {
+            for (const field of schema) {
+                if (field?.key && field.default !== undefined) {
+                    defaults[field.key] = field.default;
+                }
+            }
+        }
+        this.#writePluginBucket(pluginId, defaults);
+        this.#notifyStorageListeners(pluginId, {
+            key: null,
+            newValue: undefined,
+            oldValue: undefined,
+            data: { ...defaults },
+        });
+        return defaults;
+    }
+
+    onPluginStorageChange(pluginId, listener) {
+        if (typeof listener !== 'function') return () => { };
+        if (!this.storageListeners.has(pluginId)) {
+            this.storageListeners.set(pluginId, new Set());
+        }
+        const set = this.storageListeners.get(pluginId);
+        set.add(listener);
+        return () => {
+            set.delete(listener);
+            if (set.size === 0) {
+                this.storageListeners.delete(pluginId);
+            }
+        };
+    }
+
+    hasConfigurator(pluginId) {
+        return this.configurators.has(pluginId);
+    }
+
+    openCustomConfigurator(pluginId) {
+        const handler = this.configurators.get(pluginId);
+        if (typeof handler === 'function') {
+            handler();
+            return true;
+        }
+        return false;
     }
 }
 

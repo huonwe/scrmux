@@ -48,6 +48,7 @@ export const BUILTIN_PLUGINS = [
         {
             id: 'scrmux.builtin.buttons-android',
             name: 'Android Buttons',
+            iconPath: 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
             match: { abilities: ['can_input'], platforms: ['android'], requiredPermissionMask: 0b010 },
             permissions: ['input:buttons'],
         },
@@ -57,6 +58,7 @@ export const BUILTIN_PLUGINS = [
         {
             id: 'scrmux.builtin.files-android',
             name: 'Android Files',
+            iconPath: 'M10 4H2v16h20V6H12l-2-2zm10 14H4V8h16v10z',
             match: { abilities: ['can_input'], platforms: ['android'], requiredPermissionMask: 0b011 },
             permissions: ['input:files'],
         },
@@ -66,6 +68,7 @@ export const BUILTIN_PLUGINS = [
         {
             id: 'scrmux.builtin.shell-android',
             name: 'Android Shell',
+            iconPath: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM7.5 15l-1.4-1.4L8.7 11 6.1 8.4 7.5 7l4 4-4 4zm7.5 0h-4v-2h4v2z',
             match: { abilities: ['can_shell'], platforms: ['android'], requiredPermissionMask: 0b011 },
             permissions: ['input:shell'],
         },
@@ -75,6 +78,7 @@ export const BUILTIN_PLUGINS = [
         {
             id: 'scrmux.builtin.trackpad',
             name: 'Trackpad',
+            iconPath: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 11H4V6h16v9zM4 18v-1h7v1H4zm9 0v-1h7v1h-7z',
             match: { abilities: ['can_input'], platforms: ['linux', 'windows'], requiredPermissionMask: 0b010 },
             permissions: ['input:trackpad'],
         },
