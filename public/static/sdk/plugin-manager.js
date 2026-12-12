@@ -6,7 +6,9 @@ import {
     PACKET_TYPE,
 } from './index.js';
 import { toolbarManager } from './toolbar-manager.js';
-import { Capability } from './utils.js';
+import { Capability } from './capability.js';
+
+import { mergePluginManifest } from './utils.js';
 
 const STORAGE_EXTERNAL_KEY = 'scrmux:plugins:external';
 const STORAGE_DISABLED_KEY = 'scrmux:plugins:disabled';
@@ -70,12 +72,29 @@ export class PluginManager {
     // 1. 注册、持久化与外部插件安装/卸载
     // =========================================================================
 
-    registerBuiltin(manifest, url) {
-        if (!manifest?.id) throw new Error('Builtin plugin manifest must specify an "id".');
-        const enabled = !this.disabledIds.has(manifest.id);
+    async registerBuiltin(url) {
+        let cachedDefinition = null;
+        const mod = await import(/* @vite-ignore */ url);
+        const exported = mod?.default || mod?.plugin;
+        if (!exported || typeof exported.setup !== 'function') {
+            throw new Error(`Builtin plugin "${url}" does not export a valid definePlugin() object.`);
+        }
+        let manifest = exported;
+        cachedDefinition = exported;
+
+        if (!manifest?.id) {
+            throw new Error('Builtin plugin manifest must specify an "id".');
+        }
+
+        const staticManifest = {
+            ...manifest,
+            permissions: Array.isArray(manifest.permissions) ? [...manifest.permissions] : [],
+        };
+        const enabled = !this.disabledIds.has(staticManifest.id);
         const entry = {
-            id: manifest.id,
-            manifest: { ...manifest },
+            id: staticManifest.id,
+            staticManifest,
+            manifest: { ...staticManifest },
             url,
             builtin: true,
             enabled,
@@ -85,14 +104,16 @@ export class PluginManager {
             cleanupCallbacks: [],
             ownedNodes: [],
             error: null,
+            cachedDefinition,
         };
-        this.entries.set(manifest.id, entry);
-        toolbarManager.registerManifest(entry.manifest);
+        this.entries.set(staticManifest.id, entry);
+        toolbarManager.registerManifest(entry.manifest, {
+            isSystem: Boolean(entry.manifest.isSystem),
+        });
         this.#notifySubscribers();
-        
 
         if (this.booted && entry.enabled && entry.manifest.scope === 'global') {
-            this.#mountEntry(entry);
+            await this.#mountEntry(entry);
         }
     }
 
@@ -123,6 +144,12 @@ export class PluginManager {
                         const manifest = item.manifest || { id: item.id, name: item.id, version: '1.0.0' };
                         this.entries.set(item.id, {
                             id: item.id,
+                            staticManifest: {
+                                ...manifest,
+                                permissions: Array.isArray(manifest.permissions)
+                                    ? [...manifest.permissions]
+                                    : [],
+                            },
                             manifest,
                             url: item.url,
                             builtin: false,
@@ -141,7 +168,7 @@ export class PluginManager {
         } catch (err) {
             console.warn('[PluginManager] Failed to restore external plugins:', err);
         }
-        
+
         this.booted = true;
         this.#notifySubscribers();
         this.mountGlobalPlugins();
@@ -168,11 +195,16 @@ export class PluginManager {
             throw new Error('Target module does not export a valid definePlugin() object.');
         }
 
-        const mergedManifest = {
-            ...(manifestOverride || {}),
-            ...exported,
-            id: manifestOverride?.id || exported.id,
-        };
+        const staticManifest = manifestOverride
+            ? {
+                ...manifestOverride,
+                permissions: Array.isArray(manifestOverride.permissions)
+                    ? [...manifestOverride.permissions]
+                    : [],
+            }
+            : null;
+
+        const mergedManifest = mergePluginManifest(staticManifest, exported, { isBuiltin: false });
 
         if (!mergedManifest.id || typeof mergedManifest.id !== 'string') {
             throw new Error('Plugin manifest must contain a valid string "id".');
@@ -192,6 +224,7 @@ export class PluginManager {
         toolbarManager.registerManifest(mergedManifest);
         const entry = {
             id: mergedManifest.id,
+            staticManifest,
             manifest: mergedManifest,
             url: entryUrl,
             builtin: false,
@@ -463,11 +496,17 @@ export class PluginManager {
                     throw new Error(`Module "${entry.url}" does not export a valid plugin definition.`);
                 }
                 entry.cachedDefinition = definition;
-                entry.manifest = {
-                    ...entry.manifest,
-                    ...definition,
-                    id: entry.id,
-                };
+                // entry.manifest = {
+                //     ...entry.manifest,
+                //     ...definition,
+                //     id: entry.id,
+                // };
+                entry.manifest = mergePluginManifest(entry.staticManifest, definition, {
+                    isBuiltin: entry.builtin,
+                });
+                toolbarManager.registerManifest(entry.manifest, {
+                    isSystem: Boolean(entry.manifest.isSystem),
+                });
             }
 
             if (entry.mountGen !== gen || !entry.enabled || !this.#isSessionEligible(entry.manifest)) {

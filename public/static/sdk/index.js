@@ -2,12 +2,14 @@
 import {
     getRemoteCanvas,
     getSrCanvas,
+    getInputSurface,
     getCanvasContainer,
     ShowToast,
     RequestPointerLock,
     ExitPointerLock,
     PointerLocked,
     RequestFullScreen,
+    syncInputSurfaceBounds,
 } from '../screen.js';
 import {
     SendPacket,
@@ -61,6 +63,7 @@ export const MOUSE_BUTTON = Object.freeze({
 });
 
 export const PERMISSIONS = Object.freeze({
+    SYSTEM: 'system',
     INPUT_MOUSE: 'input:mouse',
     INPUT_KEYBOARD: 'input:keyboard',
     INPUT_TOUCH: 'input:touch',
@@ -107,9 +110,6 @@ export function definePlugin(definition) {
         }
     }
     return Object.freeze({
-        version: '0.0.0',
-        permissions: [],
-        match: {},
         ...definition,
     });
 }
@@ -394,11 +394,18 @@ export function __createPluginContext(plugin, runtime) {
     // --- 4.1 屏幕与画布能力 ---
     const screen = Object.freeze({
         getRemoteCanvas() {
+            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.getRemoteCanvas()');
             return getRemoteCanvas();
         },
         getSrCanvas() {
             requirePerm(PERMISSIONS.SCREEN_READ, 'screen.getSrCanvas()');
             return getSrCanvas();
+        },
+        getInputSurface() {
+            if (!granted.has(PERMISSIONS.INPUT_MOUSE) && !granted.has(PERMISSIONS.INPUT_TOUCH)) {
+                requirePerm(PERMISSIONS.INPUT_MOUSE, 'screen.getInputSurface()');
+            }
+            return getInputSurface();
         },
         getContainer() {
             return getCanvasContainer();
@@ -431,11 +438,17 @@ export function __createPluginContext(plugin, runtime) {
             );
         },
         setSrStatsEnabled(enabled) {
+            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.setSrStatsEnabled()');
             services.invoke('websr:setStatsEnabled', Boolean(enabled));
         },
         requestSrStats() {
+            requirePerm(PERMISSIONS.SCREEN_READ, 'screen.requestSrStats()');
             services.invoke('websr:requestStats');
         },
+        syncInputSurfaceBounds() {
+            requirePerm(PERMISSIONS.SYSTEM, 'screen.syncInputSurfaceBounds()');
+            syncInputSurfaceBounds();
+        }
     });
 
     // --- 4.2 网络发包与自定义 Opcode 监听 ---
@@ -645,7 +658,7 @@ export function __createPluginContext(plugin, runtime) {
         },
         addButton(options) {
             requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.addButton()');
-            return toolbarManager.bindButton(plugin.id, options, { signal });
+            return toolbarManager.bindButton(plugin.id, options, { signal, hasToolbarPermission: true, });
         },
         // addSeparator() {
         //     requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.addSeparator()');

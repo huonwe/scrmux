@@ -49,8 +49,8 @@ export default definePlugin({
     toolbarButtons: TRACKPAD_TOOLBAR_BUTTONS,
 
     setup(ctx) {
-        const canvas = ctx.screen.getRemoteCanvas();
-        if (!canvas) return;
+        const surface = ctx.screen.getInputSurface();
+        if (!surface) return;
 
         let enabled = false;
         let tpMode = 'idle'; // 'idle' | 'one' | 'two'
@@ -128,7 +128,7 @@ export default definePlugin({
         btn.setAttribute('aria-pressed', 'false');
 
         // 3. 触摸手势监听（绑定 ctx.signal，禁用或卸载时自动注销）
-        canvas.addEventListener(
+        surface.addEventListener(
             'touchstart',
             (e) => {
                 if (!enabled) return;
@@ -181,7 +181,7 @@ export default definePlugin({
             { passive: false, signal: ctx.signal }
         );
 
-        canvas.addEventListener(
+        surface.addEventListener(
             'touchmove',
             (e) => {
                 if (!enabled) return;
@@ -287,8 +287,8 @@ export default definePlugin({
             }
         };
 
-        canvas.addEventListener('touchend', endTrackpad, { passive: false, signal: ctx.signal });
-        canvas.addEventListener('touchcancel', endTrackpad, { passive: false, signal: ctx.signal });
+        surface.addEventListener('touchend', endTrackpad, { passive: false, signal: ctx.signal });
+        surface.addEventListener('touchcancel', endTrackpad, { passive: false, signal: ctx.signal });
         window.addEventListener('blur', resetGestureState, { signal: ctx.signal });
         document.addEventListener(
             'visibilitychange',

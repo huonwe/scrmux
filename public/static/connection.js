@@ -8,9 +8,9 @@ import { initAudioPipeline, syncAudioWithStreamWorker } from '/static/connection
 // import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js';
 // import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection-translate.js';
 
-import { Capability } from './sdk/utils.js';
+import { Capability } from './sdk/capability.js';
 import { pluginManager } from './sdk/plugin-manager.js';
-import { BUILTIN_PLUGINS } from './connection-default-plugins.js';
+import { BUILTIN_PLUGIN_URLS } from './connection-default-plugins.js';
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
 
@@ -26,9 +26,7 @@ let currentSessionID;
 let shareToken;
 
 // 注册新版插件
-for (const [manifest, url] of BUILTIN_PLUGINS) {
-    pluginManager.registerBuiltin(manifest, url);
-}
+BUILTIN_PLUGIN_URLS.map((url) => pluginManager.registerBuiltin(url));
 pluginManager.restoreInstalledPlugins();
 
 export async function StartSharedSession(socket, config, token) {

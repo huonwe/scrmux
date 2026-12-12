@@ -23,8 +23,8 @@ export default definePlugin({
     permissions: ['input:touch'],
 
     setup(ctx) {
-        const canvas = ctx.screen.getRemoteCanvas();
-        if (!canvas) return;
+        const surface = ctx.screen.getInputSurface();
+        if (!surface) return;
 
         let touchScreenEnabled = false;
         let isUnmounting = false;
@@ -49,7 +49,7 @@ export default definePlugin({
 
         function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
             // 非 Windows 平台直接透传
-            if (!ctx.net.getCapabilities()?.is_windows) {
+            if (!ctx.net.getCapabilities()?.isWindows()) {
                 ctx.net.sendTouch(action, ptrId, x, y, pressure, buttons);
                 return;
             }
@@ -67,7 +67,6 @@ export default definePlugin({
                     downSent: false,
                 };
                 touchHoldState.set(ptrId, state);
-
                 // 1. 先发送 HOVER 让目标控件获得焦点
                 ctx.net.sendTouch(INPUT_ACTION.HOVER, ptrId, x, y, 0, 0);
 
@@ -204,7 +203,7 @@ export default definePlugin({
             ctx.screen.isPointerLocked() || Boolean(ctx.input.getActiveMode('mouse'));
 
         // ========== 2. 鼠标模拟单点触控 ==========
-        canvas.addEventListener(
+        surface.addEventListener(
             'mousedown',
             (event) => {
                 if (isMouseEmulationBlocked()) return;
@@ -220,7 +219,7 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        canvas.addEventListener(
+        surface.addEventListener(
             'mousemove',
             (event) => {
                 if (isMouseEmulationBlocked()) return;
@@ -236,7 +235,7 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        window.addEventListener(
+        surface.addEventListener(
             'mouseup',
             (event) => {
                 if (event.button !== 0 || activeMousePointer === null) return;
@@ -254,7 +253,7 @@ export default definePlugin({
         );
 
         // ========== 3. 触屏多点触控 ==========
-        canvas.addEventListener(
+        surface.addEventListener(
             'touchstart',
             (event) => {
                 if (!touchScreenEnabled) return;
@@ -276,7 +275,7 @@ export default definePlugin({
             { passive: false, signal: ctx.signal }
         );
 
-        canvas.addEventListener(
+        surface.addEventListener(
             'touchmove',
             (event) => {
                 if (!touchScreenEnabled) return;
@@ -323,13 +322,13 @@ export default definePlugin({
             }
         };
 
-        canvas.addEventListener(
+        surface.addEventListener(
             'touchend',
             (event) => handleTouchRelease(event, INPUT_ACTION.UP),
             { passive: false, signal: ctx.signal }
         );
 
-        canvas.addEventListener(
+        surface.addEventListener(
             'touchcancel',
             (event) => handleTouchRelease(event, INPUT_ACTION.CANCEL),
             { passive: false, signal: ctx.signal }

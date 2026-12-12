@@ -2,7 +2,9 @@ import { toolbarManager } from './sdk/toolbar-manager.js';
 
 const remoteCanvas = document.getElementById('canvas-2d');
 const srCanvas = document.getElementById('canvas-sr');
+const inputSurface = document.getElementById('input-surface');
 const canvasContainer = document.getElementById('screen-container');
+
 const toolbarContainer = document.querySelector('.controls-container');
 
 remoteCanvas.style.touchAction = 'none';
@@ -20,18 +22,45 @@ export function getCanvasContainer() {
     return canvasContainer;
 }
 
+// 同步 #input-surface 的几何盒子与当前活跃画布完全重合
+export function syncInputSurfaceBounds() {
+    if (!canvasContainer || !inputSurface) return;
+    const activeCanvas = srCanvas && !srCanvas.hidden ? srCanvas : remoteCanvas;
+    if (!activeCanvas) return;
+
+    const containerRect = canvasContainer.getBoundingClientRect();
+    const canvasRect = activeCanvas.getBoundingClientRect();
+
+    inputSurface.style.left = `${canvasRect.left - containerRect.left}px`;
+    inputSurface.style.top = `${canvasRect.top - containerRect.top}px`;
+    inputSurface.style.width = `${canvasRect.width}px`;
+    inputSurface.style.height = `${canvasRect.height}px`;
+}
+
+// 监听容器与画布尺寸变化自动同步
+if (canvasContainer && typeof ResizeObserver !== 'undefined') {
+    const surfaceObserver = new ResizeObserver(() => syncInputSurfaceBounds());
+    surfaceObserver.observe(canvasContainer);
+    if (remoteCanvas) surfaceObserver.observe(remoteCanvas);
+    if (srCanvas) surfaceObserver.observe(srCanvas);
+}
+
+// 导出给 SDK 使用的输入表面获取器
+export function getInputSurface() {
+    return inputSurface;
+}
 
 // 指针锁定 API (Pointer Lock) - 用于更好的鼠标控制
 export function RequestPointerLock() {
     // if (!UHIDMouseEnabled()) return;
 
-    const remoteCanvas = getRemoteCanvas();
-    const requestMethod = remoteCanvas.requestPointerLock ||
-        remoteCanvas.mozRequestPointerLock ||
-        remoteCanvas.webkitRequestPointerLock;
+    const inputSurface = getInputSurface();
+    const requestMethod = inputSurface.requestPointerLock ||
+        inputSurface.mozRequestPointerLock ||
+        inputSurface.webkitRequestPointerLock;
 
     if (requestMethod) {
-        requestMethod.call(remoteCanvas);
+        requestMethod.call(inputSurface);
     }
 }
 
@@ -46,9 +75,9 @@ export function ExitPointerLock() {
 }
 
 export function PointerLocked() {
-    return document.pointerLockElement === getRemoteCanvas() ||
-        document.mozPointerLockElement === getRemoteCanvas() ||
-        document.webkitPointerLockElement === getRemoteCanvas();
+    return document.pointerLockElement === getInputSurface() ||
+        document.mozPointerLockElement === getInputSurface() ||
+        document.webkitPointerLockElement === getInputSurface();
 }
 
 // 这里WebRTC会自动通过RTCP请求关键帧，但我们也可以手动请求

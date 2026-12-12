@@ -117,6 +117,7 @@ html, body {
     height: 100%;
     object-fit: contain;
     touch-action: none;
+    pointer-events: none;
 }
 
 /* 下层 2D 画布：常驻布局并接收远控鼠标/触控事件 */
@@ -132,6 +133,15 @@ html, body {
     z-index: 1;
     pointer-events: none;
     opacity: 0;
+}
+
+#input-surface {
+    position: absolute;
+    z-index: 10;
+    touch-action: none;
+    outline: none;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 #stream-statistics:not([hidden]) {

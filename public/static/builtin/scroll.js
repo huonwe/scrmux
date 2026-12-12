@@ -23,8 +23,8 @@ export default definePlugin({
     permissions: ['input:touch'],
 
     setup(ctx) {
-        const canvas = ctx.screen.getRemoteCanvas();
-        if (!canvas) return;
+        const surface = ctx.screen.getInputSurface();
+        if (!surface) return;
 
         // 每个插件实例独立的累积状态，避免多会话残留
         const pendingScroll = { x: 0, y: 0, hScroll: 0, vScroll: 0 };
@@ -59,7 +59,7 @@ export default definePlugin({
             }
         });
 
-        canvas.addEventListener(
+        surface.addEventListener(
             'wheel',
             (event) => {
                 // UHID 模式下交由 mouse_uhid 插件处理（替代原 UHIDMouseEnabled()）

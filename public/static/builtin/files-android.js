@@ -1,7 +1,7 @@
 // /static/builtin/files-android.js
 import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 
-const FILES_ICON_PATH = 'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z';
+const FILES_ICON_PATH = 'M10 4H2v16h20V6H12l-2-2zm10 14H4V8h16v10z';
 
 const DROP_OVERLAY_CSS = `
     .file-drop-overlay {
@@ -189,7 +189,7 @@ export default definePlugin({
                 if (ctx.signal.aborted) return;
 
                 if (!checkRes.ok) {
-                    console.error('Check permission failed');
+                    console.error('Check permission failed', checkRes);
                     ctx.ui.toast(
                         ctx.i18n.t('file_send_failed', {
                             name: 'CHECK PERMISSION',

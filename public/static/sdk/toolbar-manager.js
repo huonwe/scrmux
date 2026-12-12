@@ -130,7 +130,7 @@ export class ToolbarManager {
     }
 
     subscribe(listener) {
-        if (typeof listener !== 'function') return () => {};
+        if (typeof listener !== 'function') return () => { };
         this.subscribers.add(listener);
         return () => this.subscribers.delete(listener);
     }
@@ -145,17 +145,19 @@ export class ToolbarManager {
     }
 
     /**
-     * 将新发现的按钮 Token 插入到默认位置（普通插件插入到 sep:system 之前，系统按钮追加到末尾）
+     * 将新发现的按钮 Token 插入到默认位置：
+     * - 系统按钮：插入到 sep:system 之前（顶部系统区末尾）
+     * - 普通按钮：追加到列表末尾（sep:system 之后的普通功能区末尾）
      */
     #ensureTokenInLayout(token, { isSystem = false } = {}) {
         if (this.layoutTokens.includes(token)) return false;
 
-        if (!isSystem) {
+        if (isSystem) {
             const anchorIdx = this.layoutTokens.indexOf(SYSTEM_ANCHOR_TOKEN);
             if (anchorIdx !== -1) {
                 this.layoutTokens.splice(anchorIdx, 0, token);
             } else {
-                this.layoutTokens.push(token);
+                this.layoutTokens.unshift(token);
             }
         } else {
             this.layoutTokens.push(token);
@@ -246,12 +248,26 @@ export class ToolbarManager {
     /**
      * 运行时绑定按钮实例与事件监听（供 ctx.ui.addButton 调用）
      */
-    bindButton(pluginId, options = {}, { signal = null, isSystem = false } = {}) {
+    bindButton(pluginId, options = {}, { signal = null, isSystem = false, hasToolbarPermission = false} = {}) {
+        // 1. 底层硬拦截：无 ui:toolbar 权限直接抛错，绝不渲染到控制栏
+        if (!isSystem && !hasToolbarPermission) {
+            const err = new Error(
+                `Plugin "${pluginId}" is missing required permission "ui:toolbar" to add toolbar buttons.`
+            );
+            err.name = 'PluginPermissionError';
+            throw err;
+        }
         const rawId = typeof options.id === 'string' && options.id.trim()
             ? options.id.trim()
             : `btn-${++this.autoButtonSeq}`;
         const token = `${pluginId}:${rawId}`;
         const existingMeta = this.buttonMeta.get(token);
+        // 2. 若未传图标/标题且未在 manifest.toolbarButtons 中预登记，给出明确 Warning
+        if (!existingMeta && !options.iconPath && !options.icon) {
+            console.warn(
+                `[ToolbarManager] Button "${token}" was not found in manifest.toolbarButtons and has no iconPath; falling back to default icon.`
+            );
+        }
 
         const mergedMeta = {
             token,
@@ -472,15 +488,15 @@ export class ToolbarManager {
             }
         }
 
-        // 防丢失兜底：若有已注册按钮被漏传，自动补回列表
+        // 防丢失兜底：系统按钮补回 sep:system 之前，普通按钮补回列表末尾
         for (const [token, meta] of this.buttonMeta) {
             if (seen.has(token)) continue;
-            if (!meta.isSystem) {
+            if (meta.isSystem) {
                 const anchorIdx = deduped.indexOf(SYSTEM_ANCHOR_TOKEN);
                 if (anchorIdx !== -1) {
                     deduped.splice(anchorIdx, 0, token);
                 } else {
-                    deduped.push(token);
+                    deduped.unshift(token);
                 }
             } else {
                 deduped.push(token);
@@ -506,7 +522,7 @@ export class ToolbarManager {
         }
 
         this.expandedFolds.clear();
-        this.layoutTokens = [...regularTokens, SYSTEM_ANCHOR_TOKEN, ...systemTokens];
+        this.layoutTokens = [...systemTokens, SYSTEM_ANCHOR_TOKEN, ...regularTokens];
         this.#persistLayout();
         this.#notifySubscribers();
         this.render();

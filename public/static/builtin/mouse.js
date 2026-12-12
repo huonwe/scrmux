@@ -36,8 +36,8 @@ export default definePlugin({
     permissions: ['input:mouse'],
 
     setup(ctx) {
-        const remoteCanvas = ctx.screen.getRemoteCanvas();
-        if (!remoteCanvas) return;
+        const surface = ctx.screen.getInputSurface();
+        if (!surface) return;
 
         let mouseButtonsMask = 0; // Bitmask: 1=Left, 2=Right, 4=Middle, 8=Back, 16=Forward
         const pendingMovement = { x: 0, y: 0, wheelY: 0 };
@@ -131,7 +131,7 @@ export default definePlugin({
         }
 
         // 1. 点击视频区域请求锁定鼠标
-        remoteCanvas.addEventListener(
+        surface.addEventListener(
             'mousedown',
             (e) => {
                 if (!ctx.screen.isPointerLocked()) {
@@ -149,7 +149,7 @@ export default definePlugin({
         document.addEventListener('webkitpointerlockchange', handlePointerLockChange, { signal: ctx.signal });
 
         // 3. 相对位移、点击与滚轮事件（绑定 ctx.signal，卸载时自动销毁）
-        document.addEventListener(
+        surface.addEventListener(
             'mousemove',
             (e) => {
                 if (!ctx.screen.isPointerLocked()) return;
@@ -168,7 +168,7 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        document.addEventListener(
+        surface.addEventListener(
             'mousedown',
             (e) => {
                 if (!ctx.screen.isPointerLocked()) return;
@@ -186,7 +186,7 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        document.addEventListener(
+        surface.addEventListener(
             'mouseup',
             (e) => {
                 if (!ctx.screen.isPointerLocked()) return;
@@ -204,7 +204,7 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        document.addEventListener(
+        surface.addEventListener(
             'wheel',
             (e) => {
                 if (!ctx.screen.isPointerLocked()) return;
@@ -217,7 +217,7 @@ export default definePlugin({
         );
 
         // 4. 指针锁定期间拦截侧键与浏览器右键菜单
-        document.addEventListener(
+        surface.addEventListener(
             'auxclick',
             (e) => {
                 if (ctx.screen.isPointerLocked()) {
@@ -228,7 +228,7 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        document.addEventListener(
+        surface.addEventListener(
             'contextmenu',
             (e) => {
                 if (ctx.screen.isPointerLocked()) {

@@ -23,6 +23,7 @@ const PERMISSION_LEVELS = Object.freeze({
     'ui:toolbar-layout': 'warn',
     'ui:overlay': 'safe',
     'storage': 'safe',
+    'system': 'high'
 });
 
 const DEFAULT_PLUGIN_ICON_PATH =

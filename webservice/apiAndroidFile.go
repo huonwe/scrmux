@@ -20,7 +20,7 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 	// userid 来自 JWT 的 jti，可能为空串，因此只判断是否存在，与 handleScreenWS 保持一致
 	userid, exists := ctx.Get("userid")
 	sessionID := ctx.Query("session_id")
-
+	log.Printf("handleAndroidPushFile: sessionID=%s, userid=%v", sessionID, userid)
 	if !exists || sessionID == "" {
 		abortWithError(ctx, 403, "Forbidden")
 		return
@@ -28,26 +28,36 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 
 	device_id, found, allowed := wm.Nexus.HasAndroidAdvancedPermission(sessionID, userid.(string))
 	if !found {
+		log.Printf("session not found: sessionID=%s, userid=%v", sessionID, userid)
 		abortWithError(ctx, 404, "Session not found")
 		return
 	}
 	if !allowed {
+		log.Printf("permission denied: sessionID=%s, userid=%v", sessionID, userid)
 		abortWithError(ctx, 403, "Forbidden")
 		return
 	}
 	if device_id == "" {
+		log.Printf("missing device_id: sessionID=%s, userid=%v", sessionID, userid)
 		abortWithError(ctx, 400, "Missing device_id")
+		return
+	}
+
+	if ctx.Query("check") != "" {
+		ctx.JSON(200, gin.H{"msg": "Success"})
 		return
 	}
 
 	filename := ctx.Query("filename")
 	if filename == "" {
+		log.Printf("missing filename")
 		abortWithError(ctx, 400, "Missing filename")
 		return
 	}
 
 	size := ctx.Request.ContentLength
 	if size <= 0 {
+		log.Printf("invalid content length: %d", size)
 		abortWithError(ctx, 400, "Invalid Content-Length")
 		return
 	}

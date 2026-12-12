@@ -161,12 +161,7 @@ export default definePlugin({
             const uid = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
             const newToken = `${prefix}:${uid}`;
             const tokens = getTokens();
-            const anchorIdx = tokens.indexOf(SYSTEM_ANCHOR_TOKEN);
-            if (anchorIdx !== -1) {
-                tokens.splice(anchorIdx, 0, newToken);
-            } else {
-                tokens.push(newToken);
-            }
+            tokens.push(newToken);
             ctx.ui.setToolbarLayout(tokens);
             renderList();
         }

@@ -1,6 +1,6 @@
 // /static/builtin/websr.js
 import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
-
+import { syncInputSurfaceBounds } from '../screen.js';
 const WEBSR_ICON_PATH =
     'm12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2zm7 13 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z';
 
@@ -24,7 +24,7 @@ export default definePlugin({
     author: 'scrmux',
     scope: 'global',
     iconPath: WEBSR_ICON_PATH,
-    permissions: [PERMISSIONS.UI_TOOLBAR, PERMISSIONS.SCREEN_READ],
+    permissions: [PERMISSIONS.UI_TOOLBAR, PERMISSIONS.SCREEN_READ, PERMISSIONS.SYSTEM],
     toolbarButtons: WEBSR_TOOLBAR_BUTTONS,
 
     setup(ctx) {
@@ -213,7 +213,7 @@ export default definePlugin({
             if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) {
                 throw new Error('当前浏览器不支持 OffscreenCanvas');
             }
-
+            
             ensureCanvasLayers();
             const generation = ++renderGeneration;
             isEnabled = true;
@@ -234,6 +234,7 @@ export default definePlugin({
                         }
                         outputResolution = { width, height };
                         showSrLayer();
+                        ctx.screen.syncInputSurfaceBounds();
                     } else if (
                         type === 'statistics' &&
                         statisticsEnabled &&
