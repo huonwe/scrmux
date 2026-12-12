@@ -12,6 +12,21 @@ import (
 const (
 	msgData   byte = 0x00
 	msgResize byte = 0x01
+
+	// 优先进入 Debug 版 Termux（补全完整环境变量与工作目录），不可用时静默回退到默认 Android Shell
+	termuxOrDefaultShellCmd = `if run-as com.termux /system/bin/sh -c '[ -x /data/data/com.termux/files/usr/bin/login ]' >/dev/null 2>&1; then ` +
+		`exec run-as com.termux /data/data/com.termux/files/usr/bin/env -i ` +
+		`HOME=/data/data/com.termux/files/home ` +
+		`PREFIX=/data/data/com.termux/files/usr ` +
+		`TMPDIR=/data/data/com.termux/files/usr/tmp ` +
+		`PATH=/data/data/com.termux/files/usr/bin ` +
+		`TERM=xterm-256color ` +
+		`LANG=C.UTF-8 ` +
+		`/data/data/com.termux/files/usr/bin/sh -c '` +
+		`if [ -f "$PREFIX/lib/libtermux-exec-ld-preload.so" ]; then export LD_PRELOAD="$PREFIX/lib/libtermux-exec-ld-preload.so"; ` +
+		`elif [ -f "$PREFIX/lib/libtermux-exec.so" ]; then export LD_PRELOAD="$PREFIX/lib/libtermux-exec.so"; fi; ` +
+		`cd "$HOME" && exec "$PREFIX/bin/login"'; ` +
+		`else exec /system/bin/sh; fi`
 )
 
 func (wm *WebMaster) ServeAndroidShellWS(c *gin.Context) {
@@ -36,29 +51,33 @@ func (wm *WebMaster) ServeAndroidShellWS(c *gin.Context) {
 		abortWithError(c, 400, "Missing device_id")
 		return
 	}
+
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
-		abortWithError(c, 500, "Failed to upgrade to websocket")
+		// Upgrade 失败时 gorilla/websocket 已自动写入 HTTP 错误响应，直接返回即可
 		return
 	}
 	defer conn.Close()
 
-	cmd := exec.Command("adb", "-s", device_id, "shell")
+	// 必须显式传入 -t，确保 adb shell 在携带命令参数时仍分配远端 PTY
+	cmd := exec.Command("adb", "-s", device_id, "shell", "-t", termuxOrDefaultShellCmd)
 
-	// 1. 启动带初始尺寸的 PTY（cmd 可为 bash/zsh 或 adb -s <serial> shell）
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 24})
 	if err != nil {
-		abortWithError(c, 500, "Failed to start PTY")
+		// 连接已升级为 WebSocket，不能再调用 abortWithError 写 HTTP 状态码，改为直接往终端输出提示
+		errMsg := append([]byte{msgData}, []byte("\r\n\x1b[31mFailed to start PTY: "+err.Error()+"\x1b[0m\r\n")...)
+		_ = conn.WriteMessage(websocket.BinaryMessage, errMsg)
 		return
 	}
 	defer func() {
 		_ = ptmx.Close()
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
+			_ = cmd.Wait() // 回收子进程，避免服务端累积 zombie 进程
 		}
 	}()
 
-	// 2. PTY stdout -> WebSocket
+	// PTY stdout -> WebSocket
 	go func() {
 		buf := make([]byte, 4096)
 		for {
@@ -76,7 +95,7 @@ func (wm *WebMaster) ServeAndroidShellWS(c *gin.Context) {
 		}
 	}()
 
-	// 3. WebSocket -> PTY stdin / Setsize
+	// WebSocket -> PTY stdin / Setsize
 	for {
 		_, data, err := conn.ReadMessage()
 		if err != nil || len(data) == 0 {

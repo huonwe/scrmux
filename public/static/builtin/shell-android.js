@@ -207,7 +207,7 @@ export default definePlugin({
         const statusDot = document.createElement('span');
         statusDot.className = 'scrmux-term-status-dot';
         const titleText = document.createElement('span');
-        titleText.textContent = 'ADB Shell';
+        titleText.textContent = 'Web Terminal';
         const sizeMeta = document.createElement('span');
         sizeMeta.className = 'scrmux-term-meta';
         sizeMeta.textContent = '80×24';
