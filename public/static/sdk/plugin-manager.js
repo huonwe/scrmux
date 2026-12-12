@@ -179,6 +179,7 @@ export class PluginManager {
 
         this.entries.set(entry.id, entry);
         this.#persistExternalPlugins();
+        await this.#enforceExclusiveSlot(entry);
         this.#notifySubscribers();
 
         if (this.#isSessionEligible(entry.manifest)) {
@@ -220,25 +221,15 @@ export class PluginManager {
         this.#persistDisabledIds();
 
         if (nextEnabled) {
+            // 1. 先停用同 exclusiveSlot 的其他外部插件，确保旧插件完整执行完 cleanup
+            await this.#enforceExclusiveSlot(entry);
+
+            // 2. 再挂载当前插件
             if (this.#isSessionEligible(entry.manifest)) {
                 await this.#mountEntry(entry);
             }
         } else {
             this.#unmountEntry(entry);
-        }
-
-        if (nextEnabled && entry.manifest?.exclusiveSlot) {
-            const targetSlot = entry.manifest.exclusiveSlot;
-            for (const [otherId, otherEntry] of this.entries) {
-                if (
-                    otherId !== id &&
-                    !otherEntry.builtin &&
-                    otherEntry.enabled &&
-                    otherEntry.manifest?.exclusiveSlot === targetSlot
-                ) {
-                    await this.setEnabled(otherId, false);
-                }
-            }
         }
 
         this.#notifySubscribers();
@@ -251,6 +242,22 @@ export class PluginManager {
 
     disable(id) {
         return this.setEnabled(id, false);
+    }
+
+    async #enforceExclusiveSlot(activeEntry) {
+        const targetSlot = activeEntry?.manifest?.exclusiveSlot;
+        if (!targetSlot) return;
+
+        for (const [otherId, otherEntry] of this.entries) {
+            if (
+                otherId !== activeEntry.id &&
+                !otherEntry.builtin &&
+                otherEntry.enabled &&
+                otherEntry.manifest?.exclusiveSlot === targetSlot
+            ) {
+                await this.setEnabled(otherId, false);
+            }
+        }
     }
 
     // =========================================================================
