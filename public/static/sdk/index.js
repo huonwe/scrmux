@@ -382,6 +382,8 @@ export function __createPluginContext(plugin, runtime) {
         serviceBus,
         getSessionState,
         onSessionStateChange,
+        storageBackend,
+        registerConfigurator,
     } = runtime;
 
     const textEncoder = new TextEncoder();
