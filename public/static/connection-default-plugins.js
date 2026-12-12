@@ -100,4 +100,18 @@ export const BUILTIN_PLUGINS = [
         },
         '/static/builtin/statistics.js',
     ],
+    [
+        {
+            id: 'scrmux.builtin.share',
+            name: 'Session Share',
+            description: 'Generate temporary view or control share links for the active session.',
+            iconPath:
+                'M18 16.08c-.76 0-1.44.3-1.96.77l-7.12-4.14a3.1 3.1 0 0 0 0-1.42l7.05-4.11a3 3 0 1 0-.94-1.73L7.98 9.56a3 3 0 1 0 0 4.88l7.12 4.16a3 3 0 1 0 2.9-2.52z',
+            match: {
+                requiredPermissionMask: 0b111,
+            },
+            permissions: ['ui:toolbar'],
+        },
+        '/static/builtin/share.js',
+    ],
 ];

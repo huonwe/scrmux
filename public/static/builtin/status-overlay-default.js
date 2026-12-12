@@ -251,8 +251,7 @@ export default definePlugin({
             const state = snapshot?.state || 'idle';
             const detail = snapshot?.detail || null;
             layer.dataset.state = state;
-
-            if (state === 'streaming') {
+            if (state === 'idle' || state === 'streaming') {
                 layer.classList.add('is-hidden');
                 return;
             }

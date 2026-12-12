@@ -32,6 +32,19 @@ for (const [manifest, url] of BUILTIN_PLUGINS) {
 pluginManager.restoreInstalledPlugins();
 
 export async function StartSharedSession(socket, config, token) {
+    // 用户提交配置开始加入串流：切入 loading 状态
+    pluginManager.setSessionState('loading');
+
+    // 使用 addEventListener 避免覆盖 shared.js 中已绑定的 socket.onclose
+    socket.addEventListener('close', (event) => {
+        pluginManager.teardownSession();
+        if (pluginManager.getSessionState().state !== 'no-signal') {
+            pluginManager.setSessionState('no-signal', {
+                reason: 'disconnected',
+                code: event.code,
+            });
+        }
+    });
     Object.assign(sessionConfig, config);
     currentProtocol = config.protocol_transport;
     shareToken = token;
@@ -249,27 +262,10 @@ function handleNexusHandshake(event) {
             }
         }
         if (data.status === "complete") {
-            if (!shareToken) loadScript('/static/connection-share.js');
             ShowToast(data.message, 3000);
         }
     }
     if (event_data instanceof ArrayBuffer) {
         HandleBinaryData(event_data);
     }
-}
-
-function loadScript(src) {
-    return new Promise((resolve, reject) => {
-        // Check if script is already loaded
-        if (document.querySelector(`script[src="${src}"]`)) {
-            resolve();
-            return;
-        }
-        const script = document.createElement('script');
-        script.src = src;
-        script.type = 'module';
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
-    });
 }

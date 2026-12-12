@@ -468,3 +468,8 @@
         grid-template-columns: 1fr;
     }
 }
+
+#share-setup[hidden],
+#shared-viewer[hidden] {
+    display: none !important;
+}
