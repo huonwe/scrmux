@@ -80,4 +80,13 @@ export const BUILTIN_PLUGINS = [
         },
         '/static/builtin/trackpad.js',
     ],
+    [
+        {
+            id: 'scrmux.builtin.status-overlay',
+            name: 'Session Status Overlay',
+            scope: 'global',
+            permissions: ['ui:overlay'],
+        },
+        '/static/builtin/status-overlay-default.js',
+    ],
 ];

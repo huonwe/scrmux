@@ -106,11 +106,33 @@ export async function StartSession() {
     if (!sessionConfig.device_uuid) {
         console.error("No device configuration found. Please set up the device configuration in the console.");
         ShowToast(i18n.t('error_no_device_config'), 3000);
+        pluginManager.setSessionState('no-signal', {
+            reason: 'config-error',
+            message: i18n.t('error_no_device_config'),
+        });
         return;
     }
+
+    // 1. 发起连接：切换至 loading 状态（触发 NOW LOADING...）
+    pluginManager.setSessionState('loading', {
+        deviceUuid: sessionConfig.device_uuid,
+    });
+
     const handshakeWSPath = '/screen/ws';
     const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}${handshakeWSPath}`;
     wsConnection = new WebSocket(wsUrl);
+
+    // 2. 统一收口连接关闭事件（包括握手阶段失败与流媒体中途断开）
+    wsConnection.addEventListener('close', (event) => {
+        pluginManager.teardownSession();
+        if (pluginManager.getSessionState().state !== 'no-signal') {
+            pluginManager.setSessionState('no-signal', {
+                reason: 'disconnected',
+                code: event.code,
+            });
+        }
+        console.log("WebSocket connection closed.");
+    });
 
     wsConnection.onopen = async () => {
         console.log("WebSocket connection established.");
@@ -133,26 +155,20 @@ export async function StartSession() {
         delete sessionConfig.device_uuid;
         delete sessionConfig.extra;
         delete sessionConfig.dont_trust_remote_timestamp;
-        delete sessionConfig.av_sync
+        delete sessionConfig.av_sync;
         console.log("remote config:", sessionConfig);
         wsConnection.send(JSON.stringify(sessionConfig));
-        wsConnection.binaryType = "arraybuffer"
+        wsConnection.binaryType = "arraybuffer";
         wsConnection.onmessage = handleNexusHandshake;
-        wsConnection.addEventListener('close', () => {
-            pluginManager.teardownSession();
-            console.log("WebSocket connection closed.");
-        });
-        // wsConnection.addEventListener('message', (event) => {
-        //     const msgType = event.data[0];
-            
-        // });
         initializeStreamWorker();
-    }
+    };
 }
 
 function initializeStreamWorker() {
     const worker = new Worker('/static/connection-worker.js');
     streamWorker = worker;
+    let hasReceivedFirstFrame = false;
+
     initAudioPipeline(worker).catch(err => {
         console.error('Failed to initialize audio:', err);
         ShowToast(err.message, 3000);
@@ -168,28 +184,49 @@ function initializeStreamWorker() {
         if (event.data.type === 'resolution') {
             currentVideoResolution = event.data;
             SyncOverlayPosition();
-        } else if (event.data.type === 'error' || (event.data.type === 'ws-status' && event.data.status === 'error')) {
-            ShowToast(event.data.message || 'Stream connection failed', 3000);
+
+            // 3. 收到首帧分辨率变化：确认视频流已就绪，隐藏 loading 覆盖层
+            if (!hasReceivedFirstFrame) {
+                hasReceivedFirstFrame = true;
+                pluginManager.setSessionState('streaming', {
+                    width: event.data.width,
+                    height: event.data.height,
+                });
+            }
+        } else if (
+            event.data.type === 'error' ||
+            (event.data.type === 'ws-status' && event.data.status === 'error')
+        ) {
+            const msg = event.data.message || 'Stream connection failed';
+            ShowToast(msg, 3000);
+            pluginManager.setSessionState('no-signal', {
+                reason: 'error',
+                message: msg,
+            });
         }
     };
 }
 
 function handleNexusHandshake(event) {
     const event_data = event.data;
-    // Is ping message. Don't need to handle it
     if (event_data instanceof ArrayBuffer && event_data.byteLength === 5 && new Uint8Array(event_data)[0] === 0x66) return;
     console.log("WebSocket message received:", event_data);
     if (typeof event_data === "string") {
         const data = JSON.parse(event_data);
+        // 4. 信令握手报错：直接切换至 no-signal 并终止后续处理
         if (data.status === "error") {
             ShowToast(data.message, 3000);
-            return
+            pluginManager.setSessionState('no-signal', {
+                reason: 'error',
+                message: data.message,
+            });
+            return;
         }
-        if (data.status == "error") {
-            ShowToast(data.message, 3000);
-        }
-        if (data.status == "incomplete") {
+        if (data.status === "incomplete") {
             if (data.session_id) currentSessionID = data.session_id;
+            if (data.session_id && currentProtocol == "webrtc") {
+                // 保持你原有的协议判断分支
+            }
             if (data.session_id && currentProtocol == "websocket") {
                 SetupWebSocketTransport(data.session_id, shareToken);
             }
@@ -198,6 +235,10 @@ function handleNexusHandshake(event) {
                 SetRemoteDescription(data.sdp).catch(err => {
                     console.error('Failed to apply WebRTC answer:', err);
                     ShowToast(err.message, 3000);
+                    pluginManager.setSessionState('no-signal', {
+                        reason: 'error',
+                        message: err.message,
+                    });
                 });
             }
             if (data.capabilities) {
@@ -210,15 +251,11 @@ function handleNexusHandshake(event) {
         if (data.status === "complete") {
             if (!shareToken) loadScript('/static/connection-share.js');
             ShowToast(data.message, 3000);
-
         }
-
     }
     if (event_data instanceof ArrayBuffer) {
-        // const bytes = new Uint8Array(event_data);
         HandleBinaryData(event_data);
     }
-
 }
 
 function loadScript(src) {

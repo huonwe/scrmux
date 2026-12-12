@@ -11,7 +11,6 @@ import { Capability } from './utils.js';
 const STORAGE_EXTERNAL_KEY = 'scrmux:plugins:external';
 const STORAGE_DISABLED_KEY = 'scrmux:plugins:disabled';
 
-
 export class PluginManager {
     constructor() {
         /** @type {Map<string, any>} */
@@ -31,6 +30,16 @@ export class PluginManager {
         this.messageListeners = new Map();
         /** @type {Set<Function>} */
         this.subscribers = new Set();
+
+        /** @type {{ state: 'idle' | 'loading' | 'streaming' | 'no-signal', detail: any, updatedAt: number }} */
+        this.sessionState = {
+            state: 'idle',
+            detail: null,
+            updatedAt: Date.now(),
+        };
+        /** @type {Set<Function>} */
+        this.sessionStateListeners = new Set();
+        this.booted = false;
     }
 
     // =========================================================================
@@ -40,7 +49,7 @@ export class PluginManager {
     registerBuiltin(manifest, url) {
         if (!manifest?.id) throw new Error('Builtin plugin manifest must specify an "id".');
         const enabled = !this.disabledIds.has(manifest.id);
-        this.entries.set(manifest.id, {
+        const entry = {
             id: manifest.id,
             manifest: { ...manifest },
             url,
@@ -52,8 +61,13 @@ export class PluginManager {
             cleanupCallbacks: [],
             ownedNodes: [],
             error: null,
-        });
+        };
+        this.entries.set(manifest.id, entry);
         this.#notifySubscribers();
+
+        if (this.booted && entry.enabled && entry.manifest.scope === 'global') {
+            this.#mountEntry(entry);
+        }
     }
 
     restoreInstalledPlugins() {
@@ -101,7 +115,21 @@ export class PluginManager {
             console.warn('[PluginManager] Failed to restore external plugins:', err);
         }
 
+        this.booted = true;
         this.#notifySubscribers();
+        this.mountGlobalPlugins();
+    }
+
+    async mountGlobalPlugins() {
+        const tasks = [];
+        for (const entry of this.entries.values()) {
+            if (entry.enabled && entry.manifest?.scope === 'global' && !entry.mounted) {
+                tasks.push(this.#mountEntry(entry));
+            }
+        }
+        if (tasks.length > 0) {
+            await Promise.allSettled(tasks);
+        }
     }
 
     async installExternal(entryUrl, manifestOverride = null) {
@@ -199,6 +227,20 @@ export class PluginManager {
             this.#unmountEntry(entry);
         }
 
+        if (nextEnabled && entry.manifest?.exclusiveSlot) {
+            const targetSlot = entry.manifest.exclusiveSlot;
+            for (const [otherId, otherEntry] of this.entries) {
+                if (
+                    otherId !== id &&
+                    !otherEntry.builtin &&
+                    otherEntry.enabled &&
+                    otherEntry.manifest?.exclusiveSlot === targetSlot
+                ) {
+                    await this.setEnabled(otherId, false);
+                }
+            }
+        }
+
         this.#notifySubscribers();
         return true;
     }
@@ -212,8 +254,41 @@ export class PluginManager {
     }
 
     // =========================================================================
-    // 2. 会话生命周期与设备能力匹配
+    // 2. 会话生命周期、状态流转与设备能力匹配
     // =========================================================================
+
+    setSessionState(state, detail = null) {
+        this.sessionState = {
+            state,
+            detail,
+            updatedAt: Date.now(),
+        };
+        const snapshot = this.getSessionState();
+        for (const listener of Array.from(this.sessionStateListeners)) {
+            try {
+                listener(snapshot);
+            } catch (err) {
+                console.error('[PluginManager] Session state listener error:', err);
+            }
+        }
+    }
+
+    getSessionState() {
+        return { ...this.sessionState };
+    }
+
+    onSessionStateChange(listener, { immediate = false } = {}) {
+        if (typeof listener !== 'function') return () => { };
+        this.sessionStateListeners.add(listener);
+        if (immediate) {
+            try {
+                listener(this.getSessionState());
+            } catch (err) {
+                console.error('[PluginManager] Session state listener error:', err);
+            }
+        }
+        return () => this.sessionStateListeners.delete(listener);
+    }
 
     async syncWithCapabilities(caps, permission) {
         this.currentCaps = caps instanceof Capability ? caps : new Capability(caps || { platform: 0, abilities: 0, protocol: 0 });
@@ -234,13 +309,12 @@ export class PluginManager {
     }
 
     teardownSession() {
+        // 仅卸载会话级插件，保留 scope === 'global' 的常驻插件及其占用的槽位/服务
         for (const entry of this.entries.values()) {
-            if (entry.mounted) {
+            if (entry.mounted && entry.manifest?.scope !== 'global') {
                 this.#unmountEntry(entry);
             }
         }
-        this.slotManager.clear();
-        this.serviceBus.clear();
         this.currentCaps = null;
         this.currentPermission = null;
         this.#notifySubscribers();
@@ -283,7 +357,7 @@ export class PluginManager {
     }
 
     subscribe(listener) {
-        if (typeof listener !== 'function') return () => {};
+        if (typeof listener !== 'function') return () => { };
         this.subscribers.add(listener);
         return () => this.subscribers.delete(listener);
     }
@@ -293,6 +367,11 @@ export class PluginManager {
     // =========================================================================
 
     #isSessionEligible(manifest) {
+        // 常驻全局插件不依赖会话能力握手，启用即允许挂载
+        if (manifest?.scope === 'global') {
+            return true;
+        }
+
         if (!this.currentCaps || this.currentPermission === null) return false;
         const match = manifest?.match;
         if (!match) return true;
@@ -311,9 +390,9 @@ export class PluginManager {
                     break;
                 }
             }
-            
             if (!platformMatched) return false;
         }
+
         if (Array.isArray(match.protocols)) {
             let protocolMatched = false;
             for (const proto of match.protocols) {
@@ -322,7 +401,6 @@ export class PluginManager {
                     break;
                 }
             }
-            console.log('Protocol matched:', protocolMatched);
             if (!protocolMatched) return false;
         }
 
@@ -390,6 +468,8 @@ export class PluginManager {
                 },
                 inputSlotManager: this.slotManager,
                 serviceBus: this.serviceBus,
+                getSessionState: () => this.getSessionState(),
+                onSessionStateChange: (cb, opts) => this.onSessionStateChange(cb, opts),
             });
 
             await definition.setup(ctx);

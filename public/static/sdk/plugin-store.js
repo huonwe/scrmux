@@ -42,13 +42,34 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-function renderIconSvg(pathData) {
-    const d =
-        pathData ||
-        'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z';
-    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="${escapeHtml(d)}"/></svg>`;
+const DEFAULT_PLUGIN_ICON_PATH =
+    'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z';
+
+function isSafeIconUrl(url) {
+    if (typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    // 仅允许 http(s)、相对路径以及图片类 Data URI，拦截 javascript: 等危险协议
+    return /^(https?:\/\/|\/|\.\.?\/|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)[;,])/i.test(trimmed);
 }
 
+function renderPluginIcon(manifestOrPath) {
+    const iconUrl =
+        manifestOrPath && typeof manifestOrPath === 'object' ? manifestOrPath.icon : null;
+    const pathData =
+        manifestOrPath && typeof manifestOrPath === 'object'
+            ? manifestOrPath.iconPath
+            : manifestOrPath;
+
+    console.log('Rendering plugin icon for:', manifestOrPath);
+    // 1. 优先渲染完整彩色图标（使用 <img> 隔离作用域，避免多个 SVG 内的渐变 id="bg" 互相冲突）
+    if (iconUrl && isSafeIconUrl(iconUrl)) {
+        return `<img src="${escapeHtml(iconUrl.trim())}" alt="" loading="lazy" style="width:100%;height:100%;display:block;object-fit:cover;border-radius:inherit;" />`;
+    }
+
+    // 2. 回退到单色 SVG Path（无配置时使用默认拼图图标）
+    const d = typeof pathData === 'string' && pathData.trim() ? pathData.trim() : DEFAULT_PLUGIN_ICON_PATH;
+    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="${escapeHtml(d)}"/></svg>`;
+}
 function formatPlatformLabel(platform) {
     return tWithFallback(`store_platform_${platform}`, platform);
 }
@@ -441,14 +462,14 @@ class PluginStoreUI {
                         <div class="scrmux-plugin-card">
                             <div>
                                 <div class="scrmux-card-top">
-                                    <div class="scrmux-card-icon">${renderIconSvg(item.iconPath)}</div>
+                                    <div class="scrmux-card-icon">${renderPluginIcon(item)}</div>
                                     <div class="scrmux-card-meta">
                                         <div class="scrmux-card-title-row">
                                             <span class="scrmux-card-name">${escapeHtml(item.name)}</span>
                                             <span class="scrmux-badge">v${escapeHtml(item.version)}</span>
                                             ${platforms
-                                                .map((pl) => `<span class="scrmux-badge ok">${escapeHtml(formatPlatformLabel(pl))}</span>`)
-                                                .join('')}
+                            .map((pl) => `<span class="scrmux-badge ok">${escapeHtml(formatPlatformLabel(pl))}</span>`)
+                            .join('')}
                                         </div>
                                         <div class="scrmux-card-sub">${escapeHtml(item.id)} · ${escapeHtml(t('store_by_author', { author: item.author }))}</div>
                                     </div>
@@ -481,9 +502,9 @@ class PluginStoreUI {
                 <select class="scrmux-store-input" style="flex:0 0 135px;" data-platform>
                     <option value="all" ${this.selectedPlatform === 'all' ? 'selected' : ''}>${escapeHtml(t('store_filter_all_platforms'))}</option>
                     ${SUPPORTED_PLATFORMS.map(
-                        (pl) =>
-                            `<option value="${escapeHtml(pl)}" ${pl === this.selectedPlatform ? 'selected' : ''}>${escapeHtml(formatPlatformLabel(pl))}</option>`
-                    ).join('')}
+            (pl) =>
+                `<option value="${escapeHtml(pl)}" ${pl === this.selectedPlatform ? 'selected' : ''}>${escapeHtml(formatPlatformLabel(pl))}</option>`
+        ).join('')}
                 </select>
                 <select class="scrmux-store-input" style="flex:0 0 135px;" data-category>
                     ${categories
@@ -585,7 +606,7 @@ class PluginStoreUI {
                                 <div class="scrmux-plugin-card">
                                     <div>
                                         <div class="scrmux-card-top">
-                                            <div class="scrmux-card-icon">${renderIconSvg(m.iconPath)}</div>
+                                            <div class="scrmux-card-icon">${renderPluginIcon(m)}</div>
                                             <div class="scrmux-card-meta">
                                                 <div class="scrmux-card-title-row">
                                                     <span class="scrmux-card-name">${escapeHtml(m.name || m.id)}</span>

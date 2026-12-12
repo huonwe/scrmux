@@ -144,8 +144,8 @@ export class InputSlotManager {
             fullId,
             pluginId,
             modeId,
-            onActivate: callbacks.onActivate || (() => {}),
-            onDeactivate: callbacks.onDeactivate || (() => {}),
+            onActivate: callbacks.onActivate || (() => { }),
+            onDeactivate: callbacks.onDeactivate || (() => { }),
         };
         slot.modes.set(fullId, entry);
 
@@ -372,6 +372,8 @@ export function __createPluginContext(plugin, runtime) {
         registerPacketHandler,
         inputSlotManager,
         serviceBus,
+        getSessionState,
+        onSessionStateChange,
     } = runtime;
 
     const textEncoder = new TextEncoder();
@@ -694,6 +696,17 @@ export function __createPluginContext(plugin, runtime) {
         getStreamWorker() {
             requirePerm(PERMISSIONS.SCREEN_READ, 'session.getStreamWorker()');
             return StreamWorker();
+        },
+        getState() {
+            return getSessionState
+                ? getSessionState()
+                : { state: 'idle', detail: null, updatedAt: 0 };
+        },
+        onStateChange(callback, options = { immediate: true }) {
+            if (!onSessionStateChange) return () => { };
+            const off = onSessionStateChange(callback, options);
+            signal?.addEventListener('abort', off, { once: true });
+            return off;
         },
     });
 
