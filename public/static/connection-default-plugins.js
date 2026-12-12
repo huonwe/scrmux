@@ -85,6 +85,7 @@ export const BUILTIN_PLUGINS = [
             id: 'scrmux.builtin.status-overlay',
             name: 'Session Status Overlay',
             scope: 'global',
+            exclusiveSlot: 'status-overlay',
             permissions: ['ui:overlay'],
         },
         '/static/builtin/status-overlay-default.js',
