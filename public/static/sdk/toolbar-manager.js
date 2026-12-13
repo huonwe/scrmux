@@ -125,7 +125,7 @@ export class ToolbarManager {
     #notifySubscribers() {
         for (const listener of Array.from(this.subscribers)) {
             try {
-                listener(this.getLayoutEntries());
+                listener(this.getToolbarLayout());
             } catch (err) {
                 console.error('[ToolbarManager] Subscriber error:', err);
             }
@@ -502,7 +502,7 @@ export class ToolbarManager {
     // 布局编辑器插件专用读写 API（受 'ui:toolbar-layout' 权限保护）
     // =========================================================================
 
-    getLayoutEntries() {
+    getToolbarLayout() {
         return this.layoutTokens.map((token) => {
             if (isSeparatorToken(token)) {
                 return { token, kind: 'separator' };
@@ -523,11 +523,12 @@ export class ToolbarManager {
                 toggle: Boolean(meta?.toggle),
                 isSystem: Boolean(meta?.isSystem),
                 mounted: this.mountedButtons.has(token),
+                registered: Boolean(meta),
             };
         });
     }
 
-setLayoutTokens(nextTokens) {
+    setToolbarLayout(nextTokens) {
         if (!Array.isArray(nextTokens)) {
             throw new TypeError('setToolbarLayout() expects an array of toolbar tokens.');
         }
@@ -581,7 +582,7 @@ setLayoutTokens(nextTokens) {
         this.render();
     }
 
-    resetLayoutTokens() {
+    resetToolbarLayout() {
         const regularTokens = [];
         const systemTokens = [];
 

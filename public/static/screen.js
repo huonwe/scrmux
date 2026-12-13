@@ -183,6 +183,12 @@ export function RequestFullScreen() {
 // 保留 addControlButton 作为宿主内部桥接（system 按钮排在 sep:system 之后）：
 const SYSTEM_HOST_BUTTON_IDS = new Set([
     'pluginStoreToggleBtn',
+    'toolbarLayoutBtn',
+    'fullscreen-btn',
+    'OCRTranslateToggleBtn',
+    'websrToggleButton',
+    'share-btn',
+
 ]);
 
 

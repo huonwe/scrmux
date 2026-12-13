@@ -9,7 +9,7 @@ const WORKER_SCRIPT_URL = new URL('../paddleocr/worker.js', import.meta.url);
 
 export const TRANSLATE_TOOLBAR_BUTTONS = [
     {
-        id: 'gamestreamTranslateToggleBtn',
+        id: 'OCRTranslateToggleBtn',
         title: 'Translate',
         titleKey: 'translate',
         iconPath: TRANSLATE_ICON_PATH,
@@ -173,7 +173,7 @@ export default definePlugin({
         }
 
         const translateBtn = ctx.ui.addButton({
-            id: 'gamestreamTranslateToggleBtn',
+            id: 'OCRTranslateToggleBtn',
             onClick: () => {
                 if (translateState === 'idle') {
                     const { translate_llm_endpoint, translate_llm_model } = getTranslatorSettings();

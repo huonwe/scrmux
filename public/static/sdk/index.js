@@ -697,15 +697,15 @@ export function __createPluginContext(plugin, runtime) {
         },
         getToolbarLayout() {
             requirePerm(PERMISSIONS.UI_TOOLBAR_LAYOUT, 'ui.getToolbarLayout()');
-            return toolbarManager.getLayoutEntries();
+            return toolbarManager.getToolbarLayout();
         },
         setToolbarLayout(tokens) {
             requirePerm(PERMISSIONS.UI_TOOLBAR_LAYOUT, 'ui.setToolbarLayout()');
-            toolbarManager.setLayoutTokens(tokens);
+            toolbarManager.setToolbarLayout(tokens);
         },
         resetToolbarLayout() {
             requirePerm(PERMISSIONS.UI_TOOLBAR_LAYOUT, 'ui.resetToolbarLayout()');
-            toolbarManager.resetLayoutTokens();
+            toolbarManager.resetToolbarLayout();
         },
     });
 

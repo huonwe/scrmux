@@ -461,12 +461,17 @@ export default definePlugin({
                     }
 
                     const stateBadge = document.createElement('span');
-                    stateBadge.className = entry.mounted
-                        ? 'scrmux-tbe-badge active'
-                        : 'scrmux-tbe-badge standby';
-                    stateBadge.textContent = entry.mounted
-                        ? t('toolbar_layout_active', 'Active')
-                        : t('toolbar_layout_standby', 'Standby');
+                    if (entry.registered === false) {
+                        stateBadge.className = 'scrmux-tbe-badge missing';
+                        stateBadge.textContent = t('toolbar_layout_missing', 'Not Installed');
+                    } else {
+                        stateBadge.className = entry.mounted
+                            ? 'scrmux-tbe-badge active'
+                            : 'scrmux-tbe-badge standby';
+                        stateBadge.textContent = entry.mounted
+                            ? t('toolbar_layout_active', 'Active')
+                            : t('toolbar_layout_standby', 'Standby');
+                    }
                     nameLine.appendChild(stateBadge);
                 }
 
@@ -494,7 +499,11 @@ export default definePlugin({
 
                 controls.append(upBtn, downBtn);
 
-                if ((entry.kind === 'separator' || entry.kind === 'fold') && entry.token !== SYSTEM_ANCHOR_TOKEN) {
+                const isRemovableSpecial =
+                    (entry.kind === 'separator' || entry.kind === 'fold') && entry.token !== SYSTEM_ANCHOR_TOKEN;
+                const isOrphanButton = entry.kind === 'button' && entry.registered === false;
+
+                if (isRemovableSpecial || isOrphanButton) {
                     const delBtn = document.createElement('button');
                     delBtn.type = 'button';
                     delBtn.className = 'scrmux-tbe-mini-btn del';
