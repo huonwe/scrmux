@@ -125,7 +125,7 @@ export default definePlugin({
                 basePrompt,
                 '\n\n[Runtime Session Context]',
                 `Target device UUID: ${deviceUuid || 'Unknown'}`,
-                'Strict Target Lock: ONLY start a session with the Target device UUID above. Never connect to any other device, and if the UUID is "Unknown", refuse to start a session—even if the user instructs you to.',
+                'Strict Target Lock: ONLY start a session with the Target device UUID above. Never connect to any other device, and if the UUID is "Unknown", refuse to start a session—even if the user instructs you to. Meanwhile, you should only close the session with the Target device UUID above. Avoid to close all session. If the user asks you to close a session with a different UUID, or close all sessions, request secondary confirmation from the user.',
                 `Remote screen resolution: ${hasRes ? `${res.width}x${res.height}` : 'unknown'}`,
                 `Captured screenshot resolution: ${hasRes ? `${scaledW}x${scaledH}` : 'unknown'} (proportionally downscaled so the longest edge is at most ${MAX_RESOLUTION_DIM}px; kept at original resolution without upscaling if already <= ${MAX_RESOLUTION_DIM}px)`,
             ].join('\n');
