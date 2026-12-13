@@ -1,6 +1,6 @@
 // /static/sdk/plugin-store.js
-import { addControlButton } from '../screen.js';
 import { pluginManager } from './plugin-manager.js';
+import { toolbarManager } from './toolbar-manager.js';
 import { i18n } from '../i18n.js';
 
 const STORAGE_REGISTRY_URL_KEY = 'scrmux:plugin-store:registry-url';
@@ -150,10 +150,10 @@ class PluginStoreUI {
 
     init() {
         if (!document.getElementById('pluginStoreToggleBtn')) {
-            addControlButton(
-                'pluginStoreToggleBtn',
-                t('store_title'),
-                DEFAULT_PLUGIN_ICON_PATH
+            toolbarManager.bindButton(
+                'scrmux.host',
+                { id: 'pluginStoreToggleBtn', title: t('store_title'), iconPath: DEFAULT_PLUGIN_ICON_PATH },
+                { isSystem: true }
             ).addEventListener('click', () => this.toggle());
         }
 
@@ -385,8 +385,8 @@ class PluginStoreUI {
                     info.level === 'high'
                         ? t('store_perm_level_high')
                         : info.level === 'warn'
-                          ? t('store_perm_level_warn')
-                          : t('store_perm_level_safe');
+                            ? t('store_perm_level_warn')
+                            : t('store_perm_level_safe');
 
                 row.append(left, createBadge(badgeText, badgeVariant));
                 permsBox.appendChild(row);
@@ -738,8 +738,8 @@ class PluginStoreUI {
                 field.type === 'boolean'
                     ? 'tpl-scrmux-store-setting-boolean'
                     : field.type === 'select'
-                      ? 'tpl-scrmux-store-setting-select'
-                      : 'tpl-scrmux-store-setting-input';
+                        ? 'tpl-scrmux-store-setting-select'
+                        : 'tpl-scrmux-store-setting-input';
 
             const fieldFrag = this.cloneTemplate(tplId);
             fieldFrag.querySelector('[data-field="label"]').textContent = field.label || field.key;

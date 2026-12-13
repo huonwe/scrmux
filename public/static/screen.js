@@ -180,28 +180,6 @@ export function RequestFullScreen() {
 }
 
 
-// 保留 addControlButton 作为宿主内部桥接（system 按钮排在 sep:system 之后）：
-const SYSTEM_HOST_BUTTON_IDS = new Set([
-    'pluginStoreToggleBtn',
-    'toolbarLayoutBtn',
-    'fullscreen-btn',
-    'OCRTranslateToggleBtn',
-    'websrToggleButton',
-    'share-btn',
-
-]);
-
-
-export function addControlButton(id, title, iconPath) {
-    return toolbarManager.bindButton(
-        'scrmux.host',
-        { id, title, iconPath },
-        { isSystem: SYSTEM_HOST_BUTTON_IDS.has(id) }
-    );
-}
-
-
-
 let wakeLock = null;
 
 // 申请常亮
