@@ -9,13 +9,16 @@ const SEPARATOR_ICON_PATH = 'M4 11h16v2H4z';
 const FOLD_ICON_PATH =
     'M12 5.83L15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34L8.83 15l-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z';
 
+const CLOUD_UPLOAD_ICON_PATH =
+    'M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z';
+const CLOUD_DOWNLOAD_ICON_PATH =
+    'M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z';
+
 const CSS_URL = new URL('./toolbar-layout.css', import.meta.url).href;
 const SYSTEM_ANCHOR_TOKEN = 'sep:system';
 
 const STORAGE_API_URL = '/api/account/storage';
 const STORAGE_KEY = 'toolbar_layout';
-const META_LOCAL_KEY = 'scrmux.toolbar_layout.meta';
-const DEVICE_ID_LOCAL_KEY = 'scrmux.toolbar_layout.device_id';
 
 export const TOOLBAR_LAYOUT_BUTTONS = [
     {
@@ -43,6 +46,7 @@ function isSafeIconUrl(url) {
     return /^(https?:\/\/|\/|\.\.?\/|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)[;,])/i.test(url.trim());
 }
 
+// Go []byte 字段在 JSON 中以 Base64 字符串编解码
 function encodeBase64Utf8(str) {
     const bytes = new TextEncoder().encode(str);
     let binary = '';
@@ -61,85 +65,25 @@ function decodeBase64Utf8(base64) {
     return new TextDecoder().decode(bytes);
 }
 
-function getOrCreateDeviceId() {
-    try {
-        let id = localStorage.getItem(DEVICE_ID_LOCAL_KEY);
-        if (!id) {
-            id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-            localStorage.setItem(DEVICE_ID_LOCAL_KEY, id);
-        }
-        return id;
-    } catch {
-        return `dev_${Math.random().toString(36).slice(2, 10)}`;
-    }
-}
-
-function readLocalMeta() {
-    try {
-        const raw = localStorage.getItem(META_LOCAL_KEY);
-        if (!raw) return { updatedAt: 0, deviceId: '' };
-        const parsed = JSON.parse(raw);
-        return {
-            updatedAt: typeof parsed?.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 0,
-            deviceId: typeof parsed?.deviceId === 'string' ? parsed.deviceId : '',
-        };
-    } catch {
-        return { updatedAt: 0, deviceId: '' };
-    }
-}
-
-function writeLocalMeta(meta) {
-    try {
-        localStorage.setItem(
-            META_LOCAL_KEY,
-            JSON.stringify({
-                updatedAt: meta.updatedAt,
-                deviceId: meta.deviceId,
-            })
-        );
-    } catch {
-        // 忽略无痕模式或存储配额异常
-    }
-}
-
-// 解析远端 payload：支持新版信封格式，同时向下兼容历史裸数组格式
-function parseRemoteEnvelope(decodedStr) {
+// 解析云端返回的 token 数组（兼容直接存数组与历史信封对象两种格式）
+function parseRemoteTokens(decodedStr) {
     const parsed = JSON.parse(decodedStr);
     const isValidTokens = (arr) =>
         Array.isArray(arr) && arr.every((item) => typeof item === 'string' && item.length > 0);
 
     if (isValidTokens(parsed)) {
-        return {
-            updatedAt: 1,
-            deviceId: '',
-            tokens: parsed,
-        };
+        return parsed;
     }
-
     if (parsed && typeof parsed === 'object' && isValidTokens(parsed.tokens)) {
-        return {
-            updatedAt:
-                typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 1,
-            deviceId: typeof parsed.deviceId === 'string' ? parsed.deviceId : '',
-            tokens: parsed.tokens,
-        };
+        return parsed.tokens;
     }
-
     return null;
-}
-
-// 比较远端与本地因果顺序：返回 1 表示远端更新，-1 表示本地更新，0 表示已收敛一致
-function compareSyncClock(remote, local) {
-    if (remote.updatedAt > local.updatedAt) return 1;
-    if (remote.updatedAt < local.updatedAt) return -1;
-    if (remote.deviceId === local.deviceId) return 0;
-    return remote.deviceId > local.deviceId ? 1 : -1;
 }
 
 export default definePlugin({
     id: 'scrmux.builtin.toolbar-layout',
     name: 'Toolbar Layout Organizer',
-    version: '1.3.0',
+    version: '1.2.0',
     description: 'Reorder control bar buttons by drag, rank input, and collapsible separator groups.',
     author: 'scrmux',
     scope: 'global',
@@ -158,7 +102,13 @@ export default definePlugin({
         }
 
         const t = (key, fallback, params) => ctx.i18n.t(key, params || fallback, fallback);
-        const currentDeviceId = getOrCreateDeviceId();
+        function createActionIcon(pathData) {
+            const svg = createSvg(pathData);
+            svg.setAttribute('width', '15');
+            svg.setAttribute('height', '15');
+            svg.style.flexShrink = '0';
+            return svg;
+        }
 
         // 1. 构建弹窗 DOM
         const backdrop = document.createElement('div');
@@ -208,12 +158,32 @@ export default definePlugin({
         addFoldBtn.className = 'scrmux-tbe-action-btn is-fold';
         addFoldBtn.textContent = `+ ${t('toolbar_layout_add_fold', 'Fold Group')}`;
 
+        const pushCloudBtn = document.createElement('button');
+        pushCloudBtn.type = 'button';
+        pushCloudBtn.className = 'scrmux-tbe-action-btn';
+        pushCloudBtn.style.display = 'inline-flex';
+        pushCloudBtn.style.alignItems = 'center';
+        pushCloudBtn.style.gap = '6px';
+        const pushCloudLabel = document.createElement('span');
+        pushCloudLabel.textContent = t('toolbar_layout_push_cloud', 'Push to Cloud');
+        pushCloudBtn.append(createActionIcon(CLOUD_UPLOAD_ICON_PATH), pushCloudLabel);
+
+        const pullCloudBtn = document.createElement('button');
+        pullCloudBtn.type = 'button';
+        pullCloudBtn.className = 'scrmux-tbe-action-btn';
+        pullCloudBtn.style.display = 'inline-flex';
+        pullCloudBtn.style.alignItems = 'center';
+        pullCloudBtn.style.gap = '6px';
+        const pullCloudLabel = document.createElement('span');
+        pullCloudLabel.textContent = t('toolbar_layout_pull_cloud', 'Pull from Cloud');
+        pullCloudBtn.append(createActionIcon(CLOUD_DOWNLOAD_ICON_PATH), pullCloudLabel);
+
         const resetBtn = document.createElement('button');
         resetBtn.type = 'button';
         resetBtn.className = 'scrmux-tbe-action-btn is-danger';
         resetBtn.textContent = t('toolbar_layout_reset', 'Reset Default');
 
-        actionsBar.append(addSepBtn, addFoldBtn, resetBtn);
+        actionsBar.append(addSepBtn, addFoldBtn, pushCloudBtn, pullCloudBtn, resetBtn);
 
         // 中部有序列表
         const listEl = document.createElement('div');
@@ -237,20 +207,21 @@ export default definePlugin({
         backdrop.appendChild(modal);
         document.body.appendChild(backdrop);
 
-        // 2. 多设备防冲突同步逻辑（LWW + 混合逻辑时钟）
-        let localMeta = readLocalMeta();
-        let localMutationSeq = 0;
-        let syncTimer = null;
-        let isPulling = false;
+        // 2. 手动云端同步逻辑
+        let isSyncing = false;
 
-        async function pushLayoutToBackend(tokens, metaSnapshot) {
+        function setSyncBusy(busy) {
+            isSyncing = busy;
+            pushCloudBtn.disabled = busy;
+            pullCloudBtn.disabled = busy;
+        }
+
+        async function handlePushToCloud() {
+            if (isSyncing) return;
+            setSyncBusy(true);
+
             try {
-                const envelope = {
-                    v: 1,
-                    updatedAt: metaSnapshot.updatedAt,
-                    deviceId: metaSnapshot.deviceId,
-                    tokens,
-                };
+                const payload = JSON.stringify(getTokens());
                 const res = await fetch(STORAGE_API_URL, {
                     method: 'POST',
                     credentials: 'same-origin',
@@ -259,53 +230,36 @@ export default definePlugin({
                     },
                     body: JSON.stringify({
                         key_name: STORAGE_KEY,
-                        data: encodeBase64Utf8(JSON.stringify(envelope)),
+                        data: encodeBase64Utf8(payload),
                     }),
                     signal: ctx.signal,
                 });
 
-                if (!res.ok && res.status !== 401) {
-                    console.warn(`[toolbar-layout] Failed to sync layout (${res.status})`);
+                if (res.status === 401) {
+                    ctx.ui.toast(
+                        t('toolbar_layout_sync_unauthorized', 'Please sign in to use cloud sync'),
+                        2000
+                    );
+                    return;
                 }
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+
+                ctx.ui.toast(t('toolbar_layout_push_done', 'Layout synced to cloud'), 1600);
             } catch (err) {
                 if (err?.name !== 'AbortError') {
-                    console.warn('[toolbar-layout] Sync error:', err);
+                    console.warn('[toolbar-layout] Push error:', err);
+                    ctx.ui.toast(t('toolbar_layout_sync_failed', 'Cloud sync failed'), 2000);
                 }
+            } finally {
+                setSyncBusy(false);
             }
         }
 
-        function scheduleSyncToBackend() {
-            localMutationSeq++;
-            // 保证本地修改时间戳严格单调递增，避免跨设备系统时钟偏差导致更新丢失
-            const nextUpdatedAt = Math.max(Date.now(), localMeta.updatedAt + 1);
-            localMeta = {
-                updatedAt: nextUpdatedAt,
-                deviceId: currentDeviceId,
-            };
-            writeLocalMeta(localMeta);
-
-            if (syncTimer !== null) {
-                clearTimeout(syncTimer);
-            }
-            const metaSnapshot = { ...localMeta };
-            syncTimer = setTimeout(() => {
-                syncTimer = null;
-                pushLayoutToBackend(getTokens(), metaSnapshot);
-            }, 300);
-        }
-
-        function flushSyncToBackend() {
-            if (syncTimer !== null) {
-                clearTimeout(syncTimer);
-                syncTimer = null;
-                pushLayoutToBackend(getTokens(), { ...localMeta });
-            }
-        }
-
-        async function pullLayoutFromBackend() {
-            if (isPulling) return;
-            isPulling = true;
-            const startSeq = localMutationSeq;
+        async function handlePullFromCloud() {
+            if (isSyncing) return;
+            setSyncBusy(true);
 
             try {
                 const url = `${STORAGE_API_URL}?key=${encodeURIComponent(STORAGE_KEY)}`;
@@ -315,57 +269,39 @@ export default definePlugin({
                     signal: ctx.signal,
                 });
 
-                if (!res.ok) return;
+                if (res.status === 401) {
+                    ctx.ui.toast(
+                        t('toolbar_layout_sync_unauthorized', 'Please sign in to use cloud sync'),
+                        2000
+                    );
+                    return;
+                }
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
 
                 const body = await res.json();
-                // 拉取期间若本机发生了新的用户操作，丢弃本次结果避免覆盖
-                if (localMutationSeq !== startSeq) {
-                    return;
-                }
-
-                // 远端尚无数据时：如果本机已有修改记录，则把本机数据补推到远端
                 if (!body || typeof body.data !== 'string' || !body.data) {
-                    if (localMeta.updatedAt > 0) {
-                        pushLayoutToBackend(getTokens(), { ...localMeta });
-                    }
+                    ctx.ui.toast(t('toolbar_layout_pull_empty', 'No cloud layout found'), 1800);
                     return;
                 }
 
-                const remote = parseRemoteEnvelope(decodeBase64Utf8(body.data));
-                if (!remote) return;
-
-                const cmp = compareSyncClock(remote, localMeta);
-
-                if (cmp > 0) {
-                    // 远端更新：采纳远端顺序并同步本地元数据，不触发反向推送
-                    localMeta = {
-                        updatedAt: remote.updatedAt,
-                        deviceId: remote.deviceId,
-                    };
-                    writeLocalMeta(localMeta);
-
-                    const currentTokens = getTokens();
-                    const isSame =
-                        remote.tokens.length === currentTokens.length &&
-                        remote.tokens.every((token, idx) => token === currentTokens[idx]);
-
-                    if (!isSame) {
-                        ctx.ui.setToolbarLayout(remote.tokens);
-                        if (!backdrop.hidden) {
-                            renderList();
-                        }
-                    }
-                } else if (cmp < 0) {
-                    // 本地更新（如离线期间修改过）：拒绝旧远端覆盖，主动将本地最新顺序推向远端
-                    pushLayoutToBackend(getTokens(), { ...localMeta });
+                const tokens = parseRemoteTokens(decodeBase64Utf8(body.data));
+                if (!tokens) {
+                    ctx.ui.toast(t('toolbar_layout_sync_failed', 'Cloud sync failed'), 2000);
+                    return;
                 }
-                // cmp === 0：版本一致，两端已收敛，直接跳过，避免因设备插件差异引发循环覆盖
+
+                ctx.ui.setToolbarLayout(tokens);
+                renderList();
+                ctx.ui.toast(t('toolbar_layout_pull_done', 'Layout pulled from cloud'), 1600);
             } catch (err) {
                 if (err?.name !== 'AbortError') {
-                    console.warn('[toolbar-layout] Failed to load remote layout:', err);
+                    console.warn('[toolbar-layout] Pull error:', err);
+                    ctx.ui.toast(t('toolbar_layout_sync_failed', 'Cloud sync failed'), 2000);
                 }
             } finally {
-                isPulling = false;
+                setSyncBusy(false);
             }
         }
 
@@ -386,7 +322,6 @@ export default definePlugin({
             tokens.splice(clampedTarget, 0, item);
             ctx.ui.setToolbarLayout(tokens);
             renderList();
-            scheduleSyncToBackend();
         }
 
         function insertSpecialToken(prefix) {
@@ -396,7 +331,6 @@ export default definePlugin({
             tokens.push(newToken);
             ctx.ui.setToolbarLayout(tokens);
             renderList();
-            scheduleSyncToBackend();
         }
 
         function removeToken(token) {
@@ -404,7 +338,6 @@ export default definePlugin({
             const tokens = getTokens().filter((item) => item !== token);
             ctx.ui.setToolbarLayout(tokens);
             renderList();
-            scheduleSyncToBackend();
         }
 
         function renderList() {
@@ -722,22 +655,21 @@ export default definePlugin({
         function openEditor() {
             renderList();
             backdrop.hidden = false;
-            pullLayoutFromBackend();
         }
 
         function closeEditor() {
             backdrop.hidden = true;
-            flushSyncToBackend();
         }
 
         addSepBtn.addEventListener('click', () => insertSpecialToken('sep'), { signal: ctx.signal });
         addFoldBtn.addEventListener('click', () => insertSpecialToken('fold'), { signal: ctx.signal });
+        pushCloudBtn.addEventListener('click', handlePushToCloud, { signal: ctx.signal });
+        pullCloudBtn.addEventListener('click', handlePullFromCloud, { signal: ctx.signal });
         resetBtn.addEventListener(
             'click',
             () => {
                 ctx.ui.resetToolbarLayout();
                 renderList();
-                scheduleSyncToBackend();
                 ctx.ui.toast(t('toolbar_layout_reset_done', 'Toolbar layout reset to default'), 1600);
             },
             { signal: ctx.signal }
@@ -763,31 +695,13 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        // 切回浏览器标签页或窗口重新获得焦点时拉取远端最新顺序，减少多端编辑冲突窗口
-        document.addEventListener(
-            'visibilitychange',
-            () => {
-                if (document.visibilityState === 'visible') {
-                    pullLayoutFromBackend();
-                }
-            },
-            { signal: ctx.signal }
-        );
-
         ctx.ui.addButton({
             id: 'toolbarLayoutBtn',
             onClick: openEditor,
         });
         ctx.ui.onConfigure(openEditor);
 
-        // 初始化时静默拉取一次云端布局
-        pullLayoutFromBackend();
-
         ctx.onCleanup(() => {
-            if (syncTimer !== null) {
-                clearTimeout(syncTimer);
-                syncTimer = null;
-            }
             backdrop.remove();
             styleLink?.remove();
         });

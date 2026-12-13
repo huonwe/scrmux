@@ -527,7 +527,7 @@ export class ToolbarManager {
         });
     }
 
-    setLayoutTokens(nextTokens) {
+setLayoutTokens(nextTokens) {
         if (!Array.isArray(nextTokens)) {
             throw new TypeError('setToolbarLayout() expects an array of toolbar tokens.');
         }
@@ -544,9 +544,16 @@ export class ToolbarManager {
             }
         }
 
+        // 确保系统锚点始终存在，防止异常同步数据导致系统按钮无处归位
+        if (!seen.has(SYSTEM_ANCHOR_TOKEN)) {
+            seen.add(SYSTEM_ANCHOR_TOKEN);
+            deduped.unshift(SYSTEM_ANCHOR_TOKEN);
+        }
+
         // 防丢失兜底：系统按钮补回 sep:system 之前，普通按钮补回列表末尾
         for (const [token, meta] of this.buttonMeta) {
             if (seen.has(token)) continue;
+            seen.add(token);
             if (meta.isSystem) {
                 const anchorIdx = deduped.indexOf(SYSTEM_ANCHOR_TOKEN);
                 if (anchorIdx !== -1) {
@@ -557,6 +564,15 @@ export class ToolbarManager {
             } else {
                 deduped.push(token);
             }
+        }
+
+        // 归一化后若与当前序列一致，跳过存储写入与 DOM 重绘
+        if (
+            Array.isArray(this.layoutTokens) &&
+            this.layoutTokens.length === deduped.length &&
+            this.layoutTokens.every((token, idx) => token === deduped[idx])
+        ) {
+            return;
         }
 
         this.layoutTokens = deduped;

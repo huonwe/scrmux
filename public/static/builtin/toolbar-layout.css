@@ -96,6 +96,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    white-space: nowrap;
     height: 30px;
     padding: 0 11px;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -106,6 +107,12 @@
     font-weight: 500;
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s;
+}
+
+.scrmux-tbe-action-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
 }
 
 .scrmux-tbe-action-btn:hover {

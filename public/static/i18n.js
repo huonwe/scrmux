@@ -173,7 +173,7 @@ const translations = {
     file_sending: { en: "Sending {name}…", cn: "正在发送 {name}…", jp: "{name} を送信中…" },
     file_done: { en: "Done", cn: "完成", jp: "完了" },
     file_send_failed: { en: "Failed to send {name}: {msg}", cn: "发送 {name} 失败：{msg}", jp: "{name} の送信に失敗しました：{msg}" },
-    // Global Setting Keys
+    // Translation Keys
     transport_protocol: { en: "Transport Protocol", cn: "传输协议", jp: "転送プロトコル" },
     protocol_transport: { en: "Transport Protocol", cn: "传输协议", jp: "転送プロトコル" },
     video_codec: { en: "Video Codec", cn: "视频编码", jp: "ビデオコーデック" },
@@ -405,6 +405,15 @@ const translations = {
     store_dev_loading: { en: "Loading...", cn: "加载中...", jp: "読み込み中..." },
     store_dev_invalid_module: { en: "Target module does not default-export a valid definePlugin({...}) object", cn: "目标模块未默认导出有效的 definePlugin({...}) 对象", jp: "対象モジュールが有効な definePlugin({...}) オブジェクトをデフォルトエクスポートしていません" },
     store_dev_load_failed: { en: "Failed to load local plugin: {error}", cn: "本地插件加载失败: {error}", jp: "ローカルプラグインの読み込みに失敗しました: {error}" },
+
+    toolbar_layout_push_cloud: { en: "Push to Cloud", cn: "推送到云端", jp: "クラウドにプッシュ" },
+    toolbar_layout_pull_cloud: { en: "Pull from Cloud", cn: "从云端拉取", jp: "クラウドから取得" },
+    toolbar_layout_push_done: { en: "Pushed to Cloud", cn: "已推送到云端", jp: "クラウドにプッシュ済み" },
+    toolbar_layout_pull_done: { en: "Pulled from Cloud", cn: "已从云端拉取", jp: "クラウドから取得済み" },
+    toolbar_layout_pull_empty: { en: "No Cloud Data", cn: "云端无数据", jp: "クラウドにデータがありません" },
+    toolbar_layout_sync_unauthorized: { en: "Unauthorized", cn: "未授权", jp: "未認可" },
+    toolbar_layout_sync_failed: { en: "Sync Failed", cn: "同步失败", jp: "同期に失敗しました" },
+
 };
 
 const languageLocales = { en: 'en', zh: 'cn', ja: 'jp' };
