@@ -147,3 +147,109 @@
         transform: scale(1);
     }
 }
+
+/* =========================================================================
+   Default Theme Video Viewport Outer Shadow & Side HUD Rails
+   ========================================================================= */
+
+:root {
+    --scrmux-bg-color: #101114;
+    --scrmux-bg-image: radial-gradient(circle at 50% 50%, #191c24 0%, #0e0f12 100%);
+}
+
+.scrmux-theme-default-frame-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 18;
+    pointer-events: none;
+    overflow: hidden;
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.scrmux-theme-default-frame-layer.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+}
+
+/* 仅使用外扩阴影勾勒画面边界，绝不遮挡 canvas 内部任何像素 */
+.scrmux-theme-default-frame-box {
+    position: absolute;
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.12),
+        0 16px 48px rgba(0, 0, 0, 0.72);
+    box-sizing: border-box;
+    transition:
+        left 0.18s ease-out,
+        top 0.18s ease-out,
+        width 0.18s ease-out,
+        height 0.18s ease-out;
+}
+
+/* 两侧外部留白区垂直标尺装饰（仅在左右留白 >= 44px 时显示） */
+.scrmux-theme-default-rail {
+    position: absolute;
+    top: 16%;
+    bottom: 16%;
+    width: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.scrmux-theme-default-rail.left {
+    right: calc(100% + 24px);
+}
+
+.scrmux-theme-default-rail.right {
+    left: calc(100% + 24px);
+}
+
+.scrmux-theme-default-frame-box[data-has-side-rail="true"] .scrmux-theme-default-rail {
+    opacity: 1;
+}
+
+.scrmux-theme-default-rail-line {
+    width: 1px;
+    flex: 1;
+    background: linear-gradient(
+        180deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.16) 35%,
+        rgba(59, 130, 246, 0.45) 100%
+    );
+}
+
+.scrmux-theme-default-rail-line.bottom {
+    background: linear-gradient(
+        180deg,
+        rgba(59, 130, 246, 0.45) 0%,
+        rgba(255, 255, 255, 0.16) 65%,
+        transparent 100%
+    );
+}
+
+.scrmux-theme-default-rail-node {
+    width: 6px;
+    height: 6px;
+    margin: 12px 0;
+    border-radius: 50%;
+    background: #3b82f6;
+    box-shadow: 0 0 8px rgba(59, 130, 246, 0.8);
+    animation: scrmux-default-node-pulse 2.4s infinite ease-in-out;
+}
+
+@keyframes scrmux-default-node-pulse {
+    0%, 100% {
+        transform: scale(0.85);
+        opacity: 0.55;
+    }
+    50% {
+        transform: scale(1.15);
+        opacity: 1;
+    }
+}

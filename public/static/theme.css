@@ -1,3 +1,91 @@
+:root {
+    --scrmux-bg-color: #121212;
+    --scrmux-bg-image: none;
+    --scrmux-bg-size: cover;
+    --scrmux-bg-position: center center;
+    --scrmux-bg-repeat: no-repeat;
+    --scrmux-bg-opacity: 1;
+    --scrmux-bg-filter: none;
+    --scrmux-text-color: #e0e0e0;
+}
+
+html,
+body {
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: var(--scrmux-bg-color);
+    color: var(--scrmux-text-color);
+}
+
+body {
+    position: relative;
+    isolation: isolate;
+}
+
+/* 独立背景图片层：支持单独调节透明度与模糊，且绝不拦截鼠标事件 */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--scrmux-bg-image);
+    background-size: var(--scrmux-bg-size);
+    background-position: var(--scrmux-bg-position);
+    background-repeat: var(--scrmux-bg-repeat);
+    opacity: var(--scrmux-bg-opacity);
+    filter: var(--scrmux-bg-filter);
+    transition: opacity 0.25s ease;
+}
+
+#main-container,
+#screen-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* 双 Canvas 公共基础样式 */
+#canvas-2d,
+#canvas-sr {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    touch-action: none;
+    pointer-events: none;
+}
+
+/* 下层 2D 画布：常驻布局并接收远控鼠标/触控事件 */
+#canvas-2d {
+    z-index: 0;
+}
+
+/* 上层 WebSR 超分画布：纯展示，事件全部穿透给下层 */
+#canvas-sr {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0;
+}
+
+#input-surface {
+    position: absolute;
+    z-index: 10;
+    touch-action: none;
+    outline: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+
+
 /* 独立浮动工具栏外壳（z-index 高于 status-overlay 的 45，低于弹窗的 2000） */
 .controls-container {
     --scrmux-tb-bg: rgba(24, 24, 28, 0.84);
