@@ -26,6 +26,7 @@ func MasterAdvancedMiddleware(nexus *nexus.Nexus) gin.HandlerFunc {
 			abortWithError(c, 403, "Forbidden")
 			return
 		}
+		c.Set("session_id", sessionID)
 
 		// 若请求带有 remote_uuid（Query 或 Param），一并传入校验；没有则传空串跳过该项
 		remoteUUID := c.Query("remote_uuid")

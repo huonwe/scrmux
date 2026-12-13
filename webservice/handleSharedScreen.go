@@ -24,7 +24,6 @@ type GuestViewableConfig struct {
 
 func (wm *WebMaster) handleGenerateShare(ctx *gin.Context) {
 	var req struct {
-		SessionID  string           `json:"session_id"`
 		Permission nexus.Permission `json:"permission"`
 		ExpiresIn  int64            `json:"expires_in"`
 	}
@@ -33,9 +32,15 @@ func (wm *WebMaster) handleGenerateShare(ctx *gin.Context) {
 		return
 	}
 
+	sessionID := ctx.GetString("session_id")
+	if sessionID == "" {
+		ctx.JSON(400, gin.H{"error": "session_id is required"})
+		return
+	}
+
 	grant := &ShareGrant{
 		token_hash:        wm.ShareManager.generateTokenHash(), // You need to implement this function
-		master_session_id: req.SessionID,
+		master_session_id: sessionID,
 		permission:        req.Permission,
 		expires_at:        time.Now().Unix() + req.ExpiresIn,
 		created_at:        time.Now().Unix(),

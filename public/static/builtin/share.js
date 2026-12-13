@@ -220,11 +220,10 @@ export default definePlugin({
                 write.disabled = expiry.disabled = true;
 
                 try {
-                    const response = await fetch('/screen/generate-share', {
+                    const response = await fetch(`/screen/generate-share?session_id=${sessionID}`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            session_id: sessionID,
                             permission,
                             expires_in: Number(expiry.value),
                         }),
