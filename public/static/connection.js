@@ -11,6 +11,7 @@ import { initAudioPipeline, syncAudioWithStreamWorker } from '/static/connection
 import { Capability } from './sdk/capability.js';
 import { pluginManager } from './sdk/plugin-manager.js';
 import { BUILTIN_PLUGIN_URLS } from './connection-default-plugins.js';
+
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
 console.log('Session config:', sessionConfig);
@@ -262,6 +263,21 @@ function handleNexusHandshake(event) {
             if (data.capabilities) {
                 const remoteCaps = data.capabilities;
                 const permission = data.permission;
+                switch (permission) {
+                    case 7:
+                        console.log("Permission level: full");
+                        ShowToast("You have full permission", 3000);
+                        break;
+                    case 6:
+                        console.log("Permission level: view and input");
+                        ShowToast("You have view and input permission", 3000);
+                        break;
+                    case 4:
+                        console.log("Permission level: view-only");
+                        ShowToast("You have view-only permission", 3000);
+                        break;
+                }
+
                 remoteCapabilities = new Capability(remoteCaps);
                 pluginManager.syncWithCapabilities(remoteCapabilities, permission);
             }

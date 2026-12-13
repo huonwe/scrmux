@@ -306,7 +306,7 @@ export class PluginManager {
         return this.setEnabled(id, false);
     }
 
-#getExclusiveSlots(manifest) {
+    #getExclusiveSlots(manifest) {
         const slots = new Set();
         if (typeof manifest?.exclusiveSlot === 'string' && manifest.exclusiveSlot.trim()) {
             slots.add(manifest.exclusiveSlot.trim());
@@ -355,6 +355,24 @@ export class PluginManager {
                 listener(snapshot);
             } catch (err) {
                 console.error('[PluginManager] Session state listener error:', err);
+            }
+        }
+
+        if (state === 'streaming' || state === 'connected') {
+            if (this.currentCaps && this.currentPermission > 0) {
+                this.syncWithCapabilities(this.currentCaps, this.currentPermission);
+            }
+        } else if (state === 'idle' || state === 'no-signal') {
+            let changed = false;
+            for (const entry of this.entries.values()) {
+                if (entry.manifest?.scope !== 'global' && entry.mounted) {
+                    entry.mounted = false;
+                    this.#cleanupEntryResources(entry);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                this.#notifySubscribers();
             }
         }
     }

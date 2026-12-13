@@ -93,13 +93,40 @@ function createRequestKeyFramePacket() {
 }
 
 
+const toastQueue = [];
+let isShowing = false;
+const GAP_DURATION = 200; // 两条消息之间的收起过渡间隔(ms)，建议与 CSS transition 时长一致
+const MAX_QUEUE_SIZE = 5; // 队列上限，防止短时间海量消息导致长时间积压
+
 /**
- * 显示顶部 Toast 提示消息
+ * 显示顶部 Toast 提示消息（支持队列依次展示）
  * @param {string} message 消息文本
  * @param {number} duration 持续时间(ms)
  */
 export function ShowToast(message, duration = 1000) {
     console.log(message);
+
+    // 积压保护：超出上限时丢弃队列中最旧的未展示消息，保留最新动态
+    if (toastQueue.length >= MAX_QUEUE_SIZE) {
+        toastQueue.shift();
+    }
+
+    toastQueue.push({ message, duration });
+
+    if (!isShowing) {
+        processQueue();
+    }
+}
+
+function processQueue() {
+    if (toastQueue.length === 0) {
+        isShowing = false;
+        return;
+    }
+
+    isShowing = true;
+    const { message, duration } = toastQueue.shift();
+
     const host = document.fullscreenElement || document.body;
     let toast = document.getElementById('scrmux-toast');
 
@@ -110,7 +137,6 @@ export function ShowToast(message, duration = 1000) {
         toast.setAttribute('role', 'status');
         toast.setAttribute('aria-live', 'polite');
         host.appendChild(toast);
-        // 触发一次重排，确保首次创建时的下滑过渡动画正常生效
         void toast.offsetHeight;
     } else if (toast.parentElement !== host) {
         host.appendChild(toast);
@@ -123,12 +149,13 @@ export function ShowToast(message, duration = 1000) {
         toast.classList.add('is-visible');
     });
 
-    if (toast.timeoutId) {
-        clearTimeout(toast.timeoutId);
-    }
-
-    toast.timeoutId = setTimeout(() => {
+    setTimeout(() => {
         toast.classList.remove('is-visible');
+
+        // 等待收起动画完成后，再展示下一条
+        setTimeout(() => {
+            processQueue();
+        }, toastQueue.length > 0 ? GAP_DURATION : 0);
     }, duration);
 }
 
