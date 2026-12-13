@@ -1,0 +1,345 @@
+// index.js
+import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
+import { createMcpClient } from './mcp-agent-mcp-client.js';
+import { detectApiProvider, streamVisionLLM } from './mcp-agent-llm-client.js';
+import { captureCanvasSnapshot, createAgentView } from './mcp-agent-chat-view.js';
+
+const CSS_URL = new URL('./mcp-agent.css', import.meta.url).href;
+const AGENT_ICON_PATH =
+    'M4 8V6C4 4.89543 4.89543 4 6 4H8V6H6V8H4ZM20 8V6C20 4.89543 19.1046 4 18 4H16V6H18V8H20ZM4 16V18C4 19.1046 4.89543 20 6 20H8V18H6V16H4ZM20 16V18C20 19.1046 19.1046 20 18 20H16V18H18V16H20ZM11.5 6.5C11.9 9.6 12.9 10.6 16 11C12.9 11.4 11.9 12.4 11.5 15.5C11.1 12.4 10.1 11.4 7 11C10.1 10.6 11.1 9.6 11.5 6.5ZM16.2 14C16.4 15.3 16.8 15.7 18.1 15.9C16.8 16.1 16.4 16.5 16.2 17.8C16 16.5 15.6 16.1 14.3 15.9C15.6 15.7 16 15.3 16.2 14Z';
+
+const DEFAULT_SYSTEM_PROMPT = `You are an autonomous GUI agent operating remote device screens through MCP tools.
+You need to connect to the remote device based on device UUID or remote UUID (they are the same) through the MCP server to perform actions.
+Since you can use 'scrmux_capture_screen', you don't need 'screenshot'. Always set 'need_screenshot' as false when you start a session. Use 'scrmux_capture_screen' instead of 'screenshot' to capture the screen whenever needed, even if the user requests 'screenshot'.
+Observe the screen carefully before acting.
+Call the available MCP tools step-by-step to fulfill the user's request.
+After executing an action that changes the screen, call "scrmux_capture_screen" if you need to verify the result before taking the next step. Some actions might directly return the updated screen, so you may not always need to capture it separately. Prefer "scrmux_capture_screen" than "screenshot" if has both "scrmux_capture_screen" and "screenshot".
+Keep responses concise and report clearly when the task is complete.`;
+
+export default definePlugin({
+    id: 'scrmux.builtin.mcp-agent',
+    name: 'Scrmux MCP Agent',
+    version: '1.0.0',
+    description: 'Vision LLM chat agent for autonomous screen control.',
+    author: 'scrmux',
+    scope: 'global',
+    iconPath: AGENT_ICON_PATH,
+    permissions: [
+        PERMISSIONS.UI_TOOLBAR,
+        PERMISSIONS.UI_OVERLAY,
+        PERMISSIONS.SCREEN_READ,
+        PERMISSIONS.STORAGE,
+        PERMISSIONS.NET_CUSTOM,
+    ],
+    toolbarButtons: [
+        {
+            id: 'mcpAgentToggleBtn',
+            title: 'MCP Agent',
+            iconPath: AGENT_ICON_PATH,
+            toggle: true,
+        },
+    ],
+    settings: [
+        // {
+        //     key: 'mcp_token',
+        //     label: 'MCP Bearer Token',
+        //     description: 'Authentication token sent in Authorization: Bearer <token> header to /mcp.',
+        //     type: 'password',
+        //     default: '',
+        // },
+        {
+            key: 'llm_endpoint',
+            label: 'Vision LLM API Endpoint',
+            description:
+                'Full API endpoint URL (/chat/completions for OpenAI, /messages for Claude, /api/chat for Ollama).',
+            type: 'string',
+            default: 'https://api.openai.com/v1/chat/completions',
+        },
+        {
+            key: 'llm_api_key',
+            label: 'Vision LLM API Key',
+            description: 'API key for the Vision LLM service.',
+            type: 'password',
+            default: '',
+        },
+        {
+            key: 'llm_model',
+            label: 'Vision LLM Model',
+            description: 'Multimodal model name (e.g. gpt-4o, deepseek-flash, qwen2.5vl).',
+            type: 'string',
+            default: 'gpt-4o',
+        },
+        // {
+        //     key: 'system_prompt',
+        //     label: 'System Prompt',
+        //     description: 'Instructions guiding how the Vision Agent plans and invokes MCP tools.',
+        //     type: 'textarea',
+        //     default: DEFAULT_SYSTEM_PROMPT,
+        // },
+        // {
+        //     key: 'max_steps',
+        //     label: 'Max Tool Steps per Turn',
+        //     description: 'Maximum consecutive tool-calling iterations per user prompt.',
+        //     type: 'number',
+        //     default: 30,
+        //     min: 1,
+        //     max: 100,
+        //     step: 1,
+        // },
+    ],
+
+    setup(ctx) {
+        ctx.ui.injectStyleUrl(CSS_URL);
+
+        /** @type {AbortController | null} */
+        let activeRunController = null;
+        /** @type {Parameters<typeof streamVisionLLM>[0]['history']} */
+        let conversationHistory = [];
+
+        function getConfig() {
+            return {
+                // mcp_token: String(ctx.storage.get('mcp_token', '') || '').trim(),
+                llm_endpoint: String(
+                    ctx.storage.get('llm_endpoint', 'https://api.openai.com/v1/chat/completions') || ''
+                ).trim(),
+                llm_api_key: String(ctx.storage.get('llm_api_key', '') || '').trim(),
+                llm_model: String(ctx.storage.get('llm_model', 'gpt-4o') || 'gpt-4o').trim(),
+                system_prompt: DEFAULT_SYSTEM_PROMPT + '\n\nCurrent remoteUUID:' + (ctx.session.getCurrentDeviceUUID() || 'unknown! Tell user something went wrong. Better to check the connection.'),
+                // system_prompt: String(ctx.storage.get('system_prompt', DEFAULT_SYSTEM_PROMPT) || '') + '\n\nCurrent remoteUUID:' + (ctx.session.getCurrentDeviceUUID()),
+                // max_steps: Math.max(1, Math.min(100, Number(ctx.storage.get('max_steps', 30)) || 30)),
+            };
+        }
+
+        function buildRuntimeSystemPrompt(basePrompt) {
+            const sessionId = ctx.net.getSessionId();
+            const res = ctx.screen.getVideoResolution();
+            return [
+                basePrompt,
+                '\n\n[Runtime Session Context]',
+                `Active scrmux session_id: ${sessionId || 'none (not streaming)'}`,
+                `Remote screen resolution: ${res?.width && res?.height ? `${res.width}x${res.height}` : 'unknown'}`,
+            ].join('\n');
+        }
+
+        const mcpClient = createMcpClient({
+            endpoint: '/api/mcp',
+            // getToken: () => getConfig().mcp_token,
+            getToken: () => ''
+        });
+
+        const toggleBtn = ctx.ui.addButton({
+            id: 'mcpAgentToggleBtn',
+            onClick: () => setWindowOpen(!view.isOpen()),
+        });
+        toggleBtn.setAttribute('aria-pressed', 'false');
+
+        const view = createAgentView({
+            rootEl: ctx.ui.createOverlay('scrmux-agent-win'),
+            signal: ctx.signal,
+            onSubmit: (prompt) => runAgentTurn(prompt),
+            onStop: () => activeRunController?.abort(),
+            onSyncMcp: () => syncMcpTools(false),
+            onClear: () => {
+                activeRunController?.abort();
+                conversationHistory = [];
+                view.clearMessages();
+            },
+            onClose: () => setWindowOpen(false),
+        });
+
+        /** @param {boolean} open */
+        function setWindowOpen(open) {
+            view.setOpen(open);
+            toggleBtn.classList.toggle('is-active', open);
+            toggleBtn.classList.toggle('active', open);
+            toggleBtn.setAttribute('aria-pressed', String(open));
+
+            if (open) {
+                if (ctx.screen?.isPointerLocked?.()) ctx.screen.exitPointerLock();
+                if (!mcpClient.isConnected()) syncMcpTools(true);
+            }
+        }
+
+        /** @param {boolean} silent */
+        async function syncMcpTools(silent) {
+            view.setMcpStatus('connecting', 'MCP: Connecting...');
+            try {
+                const tools = await mcpClient.connect(ctx.signal);
+                const mcpCount = Math.max(0, tools.length - 1);
+                view.setMcpStatus('connected', `MCP: ${mcpCount} tools`);
+                if (!silent) ctx.ui.toast(`MCP connected (${mcpCount} tools loaded)`, 2000);
+            } catch (/** @type {any} */ err) {
+                if (err?.name === 'AbortError' || ctx.signal.aborted) return;
+                view.setMcpStatus('error', 'MCP: Error');
+                if (!silent) ctx.ui.toast(`MCP failed: ${err?.message || String(err)}`, 3500);
+            }
+        }
+
+        /**
+ * 执行单个工具调用并将结果写入对话历史
+ * @param {Awaited<ReturnType<typeof streamVisionLLM>>['toolCalls'][number]} tc
+ * @param {AbortSignal} signal
+ */
+        async function executeToolCall(tc, signal) {
+            const card = view.createToolCard(tc.name, tc.args);
+
+            if (tc.name === 'scrmux_capture_screen') {
+                const freshShot = captureCanvasSnapshot(ctx.screen.getRemoteCanvas());
+                if (freshShot) {
+                    card.finish('Screen captured', false);
+                    conversationHistory.push({
+                        role: 'tool',
+                        toolCallId: tc.id,
+                        toolName: tc.name,
+                        content: 'Latest screen snapshot attached.',
+                        image: freshShot,
+                    });
+                } else {
+                    card.finish('No active remote screen canvas', true);
+                    conversationHistory.push({
+                        role: 'tool',
+                        toolCallId: tc.id,
+                        toolName: tc.name,
+                        content: 'Error: Remote screen canvas is not active.',
+                        isError: true,
+                    });
+                }
+                return;
+            }
+
+            try {
+                const output = await mcpClient.callTool(tc.name, tc.args, signal);
+                card.finish(output, false);
+                conversationHistory.push({
+                    role: 'tool',
+                    toolCallId: tc.id,
+                    toolName: tc.name,
+                    content: output,
+                });
+            } catch (/** @type {any} */ err) {
+                const isAbort = err?.name === 'AbortError' || signal.aborted;
+                const errMsg = isAbort ? 'Tool execution aborted by user.' : err?.message || String(err);
+                card.finish(errMsg, true);
+                conversationHistory.push({
+                    role: 'tool',
+                    toolCallId: tc.id,
+                    toolName: tc.name,
+                    content: `Tool execution error: ${errMsg}`,
+                    isError: true,
+                });
+                if (isAbort) throw err;
+            }
+        }
+
+        /**
+         * 运行单轮用户指令的 ReAct 工具循环
+         * @param {string} prompt
+         */
+        async function runAgentTurn(prompt) {
+            const cfg = getConfig();
+            if (!cfg.llm_endpoint || !cfg.llm_model) {
+                ctx.ui.toast('Please configure Vision LLM Endpoint & Model in Plugin Settings', 3000);
+                return;
+            }
+
+            const runController = new AbortController();
+            activeRunController = runController;
+            const onPluginAbort = () => runController.abort();
+            ctx.signal.addEventListener('abort', onPluginAbort, { once: true });
+
+            view.setRunning(true);
+            /** @type {ReturnType<typeof view.createAssistantStream> | null} */
+            let streamView = null;
+
+            try {
+                if (!mcpClient.isConnected()) {
+                    await syncMcpTools(true);
+                }
+
+                const snapshotUrl = view.shouldAttachScreen()
+                    ? captureCanvasSnapshot(ctx.screen.getRemoteCanvas())
+                    : null;
+
+                view.appendUserMessage(prompt, snapshotUrl);
+                conversationHistory.push({ role: 'user', text: prompt, image: snapshotUrl });
+
+                const tools = mcpClient.getTools();
+                const systemPrompt = buildRuntimeSystemPrompt(cfg.system_prompt);
+
+                // for (let step = 0; step < cfg.max_steps; step++) {
+                while (!runController.signal.aborted) {
+                    streamView = view.createAssistantStream();
+                    const { text, toolCalls } = await streamVisionLLM(
+                        {
+                            endpoint: cfg.llm_endpoint,
+                            apiKey: cfg.llm_api_key,
+                            model: cfg.llm_model,
+                            systemPrompt,
+                            history: conversationHistory,
+                            tools,
+                            signal: runController.signal,
+                        },
+                        {
+                            onThinking: (delta) => streamView?.appendThinking(delta),
+                            onText: (delta) => streamView?.appendText(delta),
+                        }
+                    );
+
+                    streamView.finish();
+                    streamView = null;
+                    conversationHistory.push({ role: 'assistant', text, toolCalls });
+
+                    if (toolCalls.length === 0) break;
+
+                    for (const tc of toolCalls) {
+                        try {
+                            await executeToolCall(tc, runController.signal);
+                        } catch (err) {
+                            for (const skipped of toolCalls) {
+                                conversationHistory.push(
+                                    {
+                                        role: 'tool',
+                                        toolCallId: skipped.id || null,
+                                        toolName: skipped.name,
+                                        content: 'Tool execution error: Skipped because operation was aborted by user.',
+                                        isError: true,
+                                    }
+                                )
+                            }
+                            throw err;
+                        }
+                    }
+                }
+            } catch (/** @type {any} */ err) {
+                streamView?.finish();
+                view.appendErrorMessage(
+                    err?.name === 'AbortError' ? '[Stopped]' : `Error: ${err?.message || String(err)}`
+                );
+            } finally {
+                ctx.signal.removeEventListener('abort', onPluginAbort);
+                activeRunController = null;
+                view.setRunning(false);
+            }
+        }
+
+        function refreshModelLabel() {
+            const cfg = getConfig();
+            view.setModelLabel(`${detectApiProvider(cfg.llm_endpoint)} · ${cfg.llm_model || 'unset'}`);
+        }
+        refreshModelLabel();
+
+        ctx.storage.onChange(({ key }) => {
+            refreshModelLabel();
+            if (key === 'mcp_token' || key === null) {
+                mcpClient.close();
+                if (view.isOpen()) syncMcpTools(true);
+            }
+        });
+
+        ctx.onCleanup(() => {
+            activeRunController?.abort();
+            activeRunController = null;
+            mcpClient.close();
+        });
+    },
+});

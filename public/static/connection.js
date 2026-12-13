@@ -13,11 +13,12 @@ import { pluginManager } from './sdk/plugin-manager.js';
 import { BUILTIN_PLUGIN_URLS } from './connection-default-plugins.js';
 const params = new URLSearchParams(window.location.search);
 const sessionConfig = Object.fromEntries(params.entries());
-
+console.log('Session config:', sessionConfig);
 if (sessionConfig.device_id) document.title = sessionConfig.device_id;
 
 let streamWorker;
 let currentProtocol = sessionConfig.protocol_transport;
+let currentDeviceUUID = sessionConfig.device_uuid;
 let wsConnection;
 
 let currentVideoResolution;
@@ -70,6 +71,11 @@ export function GetSessionID() {
     return currentSessionID;
 }
 
+export function GetCurrentDeviceUUID() {
+    return currentDeviceUUID;
+}
+
+
 export function GetStreamWorker() {
     return streamWorker;
 }
@@ -77,6 +83,7 @@ export function GetStreamWorker() {
 export function GetCurrentProtocol() {
     return currentProtocol;
 }
+
 
 export function GetControlWebSocket() {
     return wsConnection;

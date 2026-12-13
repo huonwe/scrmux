@@ -30,6 +30,10 @@ type Nexus struct {
 	sessions        map[string]*ViewSession   // sessionID -> ViewSession
 	sessionToRemote map[string]string         // sessionID -> remoteUUID（反向索引，方便断线时 O(1) 查找）
 
+	mcpInputEventBus chan sdriver.Event // 用于广播MCP的输入事件
+
+	stopCh chan struct{}
+
 	// Timestamp
 	// timestampStartTime time.Time
 
@@ -40,13 +44,17 @@ func NewNexus(mtu uint16) *Nexus {
 	if mtu == 0 {
 		mtu = 1200 // 默认 MTU 大小
 	}
-	return &Nexus{
-		sessions:        make(map[string]*ViewSession),
-		bindings:        make(map[string]*remoteBinding),
-		sessionToRemote: make(map[string]string),
-		mtu:             mtu,
+	n := &Nexus{
+		sessions:         make(map[string]*ViewSession),
+		bindings:         make(map[string]*remoteBinding),
+		sessionToRemote:  make(map[string]string),
+		mcpInputEventBus: make(chan sdriver.Event, 100), // 初始化事件总线，缓冲区大小可根据需求调整
+		mtu:              mtu,
+		stopCh:           make(chan struct{}),
 		// timestampStartTime: time.Now(),
 	}
+	go n.broadcastMCPInputEvent()
+	return n
 }
 
 func (n *Nexus) GetViewSession(sessionID string) (*ViewSession, bool) {
@@ -64,6 +72,7 @@ func (n *Nexus) Close() error {
 	for _, binding := range n.bindings {
 		binding.Close()
 	}
+	close(n.stopCh)
 	return nil
 }
 
@@ -211,6 +220,11 @@ func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, vide
 
 		audioPacketizer: rtp.NewPacketizer(n.mtu, 0, 0, &codecs.OpusPayloader{}, rtp.NewRandomSequencer(), 48000),
 		videoPacketizer: packetizer,
+	}
+
+	if userID == "mcp" {
+		// viewSession.isMCP = true // 后面setMCP方法会设置这个值
+		viewSession.mcpEventBus = n.mcpInputEventBus
 	}
 
 	return viewSession, nil

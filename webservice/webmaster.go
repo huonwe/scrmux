@@ -160,6 +160,8 @@ func (wm *WebMaster) setRouter() {
 		api.GET("/android/shell", wm.ServeAndroidShellWS)
 		api.GET("/android/listfiles", wm.handleAndroidListFiles)
 		api.GET("/android/downloadfile", wm.handleAndroidDownloadFile)
+		// Builtin MCP, with JWT Auth, rather than MCP secret
+		api.Any("/mcp", gin.WrapH(wm.MCPManager.HttpHandler))
 	}
 
 	wm.router = r

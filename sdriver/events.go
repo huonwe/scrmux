@@ -41,6 +41,8 @@ const (
 	EVENT_TYPE_REQ_IDR EventType = EVENT_TYPE_RESET_VIDEO
 	// -> Web Toast Message
 	EVENT_TYPE_TEXT_MSG EventType = 0x64
+	// MCP input events from the agent to the driver
+	EVENT_TYPE_MCP_INPUT EventType = 0x80
 	// When resolution changes
 	EVENT_TYPE_UPDATE_VIDEO_META EventType = 0x65
 	// This event will be handled by the nexus. Wouldn't be forwarded to the sdriver.
@@ -70,6 +72,24 @@ const (
 	COPY_KEY_COPY uint8 = 1
 	COPY_KEY_CUT  uint8 = 2
 )
+
+type MCPInputEvent struct {
+	RemoteUUID string
+	InputType  EventType
+	Action     uint8
+	PointerID  uint64
+	PosX       uint32
+	PosY       uint32
+	DX         int32
+	DY         int32
+	Pressure   uint16
+	Buttons    uint32
+	Key        uint32
+}
+
+func (e MCPInputEvent) Type() EventType {
+	return EVENT_TYPE_MCP_INPUT
+}
 
 type TouchEvent struct {
 	Action    uint8

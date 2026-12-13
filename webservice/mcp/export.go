@@ -52,7 +52,7 @@ func (m *Manager) ListOwnedSessions() []sessionInfo {
 	return sessions
 }
 
-func (m *Manager) StartSession(remoteUUID string) error {
+func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
 	m.Lock()
 	defer m.Unlock()
 	if sessionID := m.remoteUUID2sessionID[remoteUUID]; sessionID != "" {
@@ -65,8 +65,9 @@ func (m *Manager) StartSession(remoteUUID string) error {
 	if err != nil {
 		return err
 	}
-	session.SetMCP()
+	session.SetMCP(needScreenshot)
 	session.ConnectionConfig.VideoCodec = "h264"
+	session.ConnectionConfig.RemoteUUID = remoteUUID
 	session.ConnectToNexusMCP(m.nexus)
 	// var remoteConfig map[string]string
 	remoteConfig := make(map[string]string)
@@ -87,7 +88,7 @@ func (m *Manager) StartSession(remoteUUID string) error {
 		m.nexus.CloseViewSession(session.SessionID)
 		return err
 	}
-	go session.PushingAVMMCP()
+	go session.PushingAVMMCP(needScreenshot)
 	m.ownedSessions[remoteUUID] = session
 	m.remoteUUID2sessionID[remoteUUID] = session.SessionID
 	return nil

@@ -18,6 +18,7 @@ import {
     RemoteCapabilities,
     CurrentVideoResolution,
     GetSessionConfigValue,
+    GetCurrentDeviceUUID,
     StreamWorker,
 } from '../connection.js';
 import { NormalizeCoords } from './coordinate.js';
@@ -908,6 +909,9 @@ export function __createPluginContext(plugin, runtime) {
     const session = Object.freeze({
         getConfigValue(key) {
             return GetSessionConfigValue(key);
+        },
+        getCurrentDeviceUUID() {
+            return GetCurrentDeviceUUID();
         },
         getStreamWorker() {
             requirePerm(PERMISSIONS.SCREEN_READ, 'session.getStreamWorker()');

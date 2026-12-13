@@ -20,6 +20,11 @@ func (s *ViewSession) sendControl(event sdriver.Event) error {
 	if s.inputEventHandler == nil {
 		return errors.New("input handler is not available")
 	}
+	if s.isMCP {
+		// log.Printf("Sending MCP input event for remote Connection Config: %+v", s.ConnectionConfig)
+		mcpEvent := wrapMCPInputEvent(event, s.ConnectionConfig.RemoteUUID)
+		s.mcpEventBus <- mcpEvent
+	}
 	return s.inputEventHandler(event)
 }
 

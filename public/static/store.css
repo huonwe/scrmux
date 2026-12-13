@@ -686,3 +686,12 @@
     align-items: center;
     gap: 8px;
 }
+
+.scrmux-store-settings-textarea {
+    height: auto;
+    min-height: 80px;
+    padding: 8px 11px;
+    line-height: 1.45;
+    font-family: inherit;
+    resize: vertical;
+}

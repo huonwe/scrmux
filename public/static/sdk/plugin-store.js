@@ -739,7 +739,9 @@ class PluginStoreUI {
                     ? 'tpl-scrmux-store-setting-boolean'
                     : field.type === 'select'
                         ? 'tpl-scrmux-store-setting-select'
-                        : 'tpl-scrmux-store-setting-input';
+                        : field.type === 'textarea'
+                            ? 'tpl-scrmux-store-setting-textarea'
+                            : 'tpl-scrmux-store-setting-input';
 
             const fieldFrag = this.cloneTemplate(tplId);
             fieldFrag.querySelector('[data-field="label"]').textContent = field.label || field.key;
@@ -762,6 +764,10 @@ class PluginStoreUI {
                     const optLabel = typeof opt === 'object' ? opt.label : opt;
                     input.add(new Option(String(optLabel), String(optVal), false, String(rawVal ?? '') === String(optVal)));
                 });
+            } else if (field.type === 'textarea') {
+                input.value = rawVal ?? '';
+                if (field.placeholder) input.placeholder = field.placeholder;
+                if (field.rows !== undefined) input.rows = Number(field.rows);
             } else {
                 input.type = field.type === 'number' ? 'number' : field.type === 'password' ? 'password' : 'text';
                 input.value = rawVal ?? '';

@@ -1,0 +1,393 @@
+/* =========================================================================
+   Vision LLM MCP Agent (scrmux.official.mcp-client)
+   ========================================================================= */
+
+.scrmux-agent-win {
+    --scrmux-agent-bg: rgba(20, 22, 28, 0.94);
+    --scrmux-agent-header-bg: rgba(255, 255, 255, 0.04);
+    --scrmux-agent-surface: rgba(255, 255, 255, 0.06);
+    --scrmux-agent-border: 1px solid rgba(255, 255, 255, 0.14);
+    --scrmux-agent-radius: 16px;
+    --scrmux-agent-shadow: 0 18px 48px rgba(0, 0, 0, 0.54);
+    --scrmux-agent-text: rgba(255, 255, 255, 0.92);
+    --scrmux-agent-muted: rgba(255, 255, 255, 0.56);
+    --scrmux-agent-accent: #3b82f6;
+    --scrmux-agent-accent-text: #ffffff;
+    --scrmux-agent-user-bg: rgba(59, 130, 246, 0.24);
+    --scrmux-agent-assistant-bg: rgba(255, 255, 255, 0.07);
+
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 600;
+    width: min(410px, calc(100vw - 24px));
+    height: min(560px, calc(100vh - 32px));
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--scrmux-agent-radius);
+    border: var(--scrmux-agent-border);
+    background: var(--scrmux-agent-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: var(--scrmux-agent-shadow);
+    color: var(--scrmux-agent-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    user-select: none;
+    will-change: transform;
+}
+
+.scrmux-agent-win[hidden] {
+    display: none;
+}
+
+.scrmux-agent-win.is-interacting {
+    transition: none;
+}
+
+/* 顶部标题栏 */
+.scrmux-agent-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 42px;
+    padding: 0 10px 0 14px;
+    background: var(--scrmux-agent-header-bg);
+    border-bottom: var(--scrmux-agent-border);
+    cursor: grab;
+    flex-shrink: 0;
+    touch-action: none;
+}
+
+.scrmux-agent-win.is-interacting .scrmux-agent-header {
+    cursor: grabbing;
+}
+
+.scrmux-agent-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.scrmux-agent-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.scrmux-agent-mcp-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fcd34d;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.scrmux-agent-mcp-badge.is-connected {
+    border-color: rgba(34, 197, 94, 0.38);
+    background: rgba(34, 197, 94, 0.16);
+    color: #86efac;
+}
+
+.scrmux-agent-mcp-badge.is-error {
+    border-color: rgba(239, 68, 68, 0.4);
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+}
+
+.scrmux-agent-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.scrmux-agent-icon-btn {
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--scrmux-agent-text);
+    font-size: 13px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.14s ease;
+}
+
+.scrmux-agent-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+/* 对话消息流 */
+.scrmux-agent-messages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    user-select: text;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+
+.scrmux-agent-empty {
+    margin: auto;
+    text-align: center;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--scrmux-agent-muted);
+    padding: 20px;
+}
+
+.scrmux-agent-empty[hidden] {
+    display: none;
+}
+
+/* flex-shrink: 0 防止消息与工具卡片在滚动溢出时被压缩成横线 */
+.scrmux-agent-msg {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 90%;
+    flex-shrink: 0;
+}
+
+.scrmux-agent-msg--user {
+    align-self: flex-end;
+    align-items: flex-end;
+}
+
+.scrmux-agent-msg--assistant,
+.scrmux-agent-msg--error {
+    align-self: flex-start;
+    align-items: flex-start;
+}
+
+/* 思考过程折叠框 */
+.scrmux-agent-thinking {
+    width: 100%;
+    border-radius: 10px;
+    border: 1px dashed rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 12px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.scrmux-agent-thinking-header {
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--scrmux-agent-muted);
+    cursor: pointer;
+    user-select: none;
+}
+
+.scrmux-agent-thinking.is-thinking .scrmux-agent-thinking-header {
+    color: #93c5fd;
+}
+
+.scrmux-agent-thinking-body {
+    padding: 6px 10px 8px;
+    max-height: 160px;
+    overflow-y: auto;
+    border-top: 1px dashed rgba(255, 255, 255, 0.1);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--scrmux-agent-muted);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.scrmux-agent-msg-bubble {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--scrmux-agent-assistant-bg);
+    border: var(--scrmux-agent-border);
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.scrmux-agent-msg-bubble.is-streaming::after {
+    content: "▍";
+    margin-left: 2px;
+    color: var(--scrmux-agent-accent);
+    animation: scrmux-agent-blink 0.9s steps(1) infinite;
+}
+
+@keyframes scrmux-agent-blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+.scrmux-agent-msg--user .scrmux-agent-msg-bubble {
+    background: var(--scrmux-agent-user-bg);
+    border-color: rgba(59, 130, 246, 0.36);
+}
+
+.scrmux-agent-msg--error .scrmux-agent-msg-bubble {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.36);
+    color: #fca5a5;
+}
+
+.scrmux-agent-msg-img {
+    max-width: 180px;
+    max-height: 110px;
+    border-radius: 8px;
+    border: var(--scrmux-agent-border);
+    object-fit: cover;
+}
+
+/* MCP 工具调用折叠卡片 */
+.scrmux-agent-tool-card {
+    align-self: stretch;
+    flex-shrink: 0;
+    border-radius: 10px;
+    border: var(--scrmux-agent-border);
+    background: var(--scrmux-agent-surface);
+    font-size: 12px;
+    overflow: hidden;
+}
+
+.scrmux-agent-tool-card.is-running {
+    border-color: rgba(59, 130, 246, 0.45);
+}
+
+.scrmux-agent-tool-card.is-error {
+    border-color: rgba(239, 68, 68, 0.45);
+}
+
+.scrmux-agent-tool-header {
+    padding: 6px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 600;
+    color: var(--scrmux-agent-muted);
+    cursor: pointer;
+    user-select: none;
+}
+
+.scrmux-agent-tool-card.is-running .scrmux-agent-tool-header {
+    color: #93c5fd;
+}
+
+.scrmux-agent-tool-card.is-error .scrmux-agent-tool-header {
+    color: #fca5a5;
+}
+
+.scrmux-agent-tool-body {
+    margin: 0;
+    padding: 8px 10px;
+    max-height: 140px;
+    overflow: auto;
+    border-top: var(--scrmux-agent-border);
+    background: rgba(0, 0, 0, 0.24);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--scrmux-agent-muted);
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+/* 底部输入区 */
+.scrmux-agent-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    border-top: var(--scrmux-agent-border);
+    background: var(--scrmux-agent-header-bg);
+    flex-shrink: 0;
+}
+
+.scrmux-agent-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--scrmux-agent-muted);
+}
+
+.scrmux-agent-screen-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.scrmux-agent-screen-toggle input {
+    accent-color: var(--scrmux-agent-accent);
+    cursor: pointer;
+}
+
+.scrmux-agent-model-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+}
+
+.scrmux-agent-input-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.scrmux-agent-input {
+    flex: 1;
+    min-width: 0;
+    max-height: 110px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: var(--scrmux-agent-border);
+    background: rgba(0, 0, 0, 0.28);
+    color: var(--scrmux-agent-text);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.4;
+    resize: none;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.scrmux-agent-input:focus {
+    border-color: var(--scrmux-agent-accent);
+}
+
+.scrmux-agent-send-btn {
+    appearance: none;
+    height: 36px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 10px;
+    background: var(--scrmux-agent-accent);
+    color: var(--scrmux-agent-accent-text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: opacity 0.14s ease, background-color 0.14s ease;
+}
+
+.scrmux-agent-send-btn:hover {
+    opacity: 0.92;
+}
+
+.scrmux-agent-send-btn.is-stop {
+    background: #ef4444;
+    color: #ffffff;
+}

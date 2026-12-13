@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"scrmux/consts"
+	"scrmux/sdriver"
 )
 
 const (
@@ -49,6 +50,9 @@ func (v *ViewSession) getMCPState() *mcpCaptureState {
 func (v *ViewSession) Capture() ([]byte, error) {
 	if !v.isMCP {
 		return nil, errors.New("session is not MCP")
+	}
+	if !v.needScreenshot {
+		return nil, errors.New("You must set 'need_screenshot' to true to use 'screenshot'. Use 'scrmux_capture_screen' instead if you can.")
 	}
 	state := v.getMCPState()
 	if jpg, ok := state.latest.Load().([]byte); ok && len(jpg) > 0 {
@@ -238,7 +242,7 @@ func (v *ViewSession) ConnectToNexusMCP(n *Nexus) {
 	}
 }
 
-func (v *ViewSession) PushingAVMMCP() {
+func (v *ViewSession) PushingAVMMCP(needScreenshot bool) {
 	if !v.isMCP {
 		log.Printf("[nexus] ViewSession %s is not MCP, skipping PushingAVMMCP", v.SessionID)
 		return
@@ -251,6 +255,19 @@ func (v *ViewSession) PushingAVMMCP() {
 		log.Printf("[nexus] ViewSession %s does not have view permission, cannot push AV", v.SessionID)
 		return
 	}
+	if !needScreenshot {
+		log.Printf("[nexus] ViewSession %s does not need screenshot, skipping video processing", v.SessionID)
+		for {
+			select {
+			case <-v.done:
+				return
+			case <-v.cacheVideoCh:
+			case <-v.cacheAudioCh:
+			case <-v.cacheMsgCh:
+			}
+		}
+	}
+
 	log.Println("[nexus] ViewSession PushingAVBox started, sessionID:", v.SessionID, "protocol: MCP, codec:", v.ConnectionConfig.VideoCodec)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -415,4 +432,65 @@ func inspectAnnexBPacket(data []byte, codec string) (info annexBPacketInfo) {
 		}
 	}
 	return info
+}
+
+func wrapMCPInputEvent(event sdriver.Event, remoteUUID string) sdriver.MCPInputEvent {
+	eventWithUUID := sdriver.MCPInputEvent{
+		RemoteUUID: remoteUUID,
+	}
+	switch event.Type() {
+	case sdriver.EVENT_TYPE_MOUSE:
+		if me, ok := event.(*sdriver.MouseEvent); ok {
+			eventWithUUID.InputType = sdriver.EVENT_TYPE_MOUSE
+			eventWithUUID.Action = me.Action
+			eventWithUUID.DX = me.DX
+			eventWithUUID.DY = me.DY
+			eventWithUUID.Buttons = me.Buttons
+		}
+	case sdriver.EVENT_TYPE_TOUCH:
+		if te, ok := event.(*sdriver.TouchEvent); ok {
+			eventWithUUID.InputType = sdriver.EVENT_TYPE_TOUCH
+			eventWithUUID.Action = te.Action
+			eventWithUUID.PointerID = te.PointerID
+			eventWithUUID.PosX = te.PosX
+			eventWithUUID.PosY = te.PosY
+			eventWithUUID.Pressure = te.Pressure
+			eventWithUUID.Buttons = te.Buttons
+		}
+	case sdriver.EVENT_TYPE_KEY:
+		if ke, ok := event.(*sdriver.KeyEvent); ok {
+			eventWithUUID.InputType = sdriver.EVENT_TYPE_KEY
+			eventWithUUID.Action = ke.Action
+			eventWithUUID.Key = ke.KeyCode
+		}
+	case sdriver.EVENT_TYPE_SCROLL:
+		if se, ok := event.(*sdriver.ScrollEvent); ok {
+			eventWithUUID.InputType = sdriver.EVENT_TYPE_SCROLL
+			eventWithUUID.PosX = se.PosX
+			eventWithUUID.PosY = se.PosY
+			eventWithUUID.Buttons = se.Buttons
+		}
+	}
+	return eventWithUUID
+}
+
+func (n *Nexus) broadcastMCPInputEvent() {
+	for {
+		select {
+		case <-n.stopCh:
+			return
+		case event := <-n.mcpInputEventBus:
+			mcpEvent := event.(sdriver.MCPInputEvent)
+			remoteUUID := mcpEvent.RemoteUUID
+			// log.Printf("Broadcasting MCP input event to remote UUID: %s", remoteUUID)
+			// log.Println("Has bindings:", n.bindings)
+			binding := n.bindings[remoteUUID]
+			views := binding.viewersSnap.Load()
+			if views != nil {
+				for _, v := range *views {
+					v.HandleMsg(mcpEvent)
+				}
+			}
+		}
+	}
 }

@@ -32,6 +32,7 @@ export function HandleBinaryData(data) {
         }
         default: {
             if (view[0] >= 0x80 && view[0] <= 0xfe) {
+                // console.log("Incoming MCP message with type:", view[0]);
                 pluginManager.dispatchIncomingMessage(view[0], view, data);
             }
             return;

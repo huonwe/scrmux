@@ -1,0 +1,211 @@
+/* =========================================================================
+   AI MCP Input Visualizer (scrmux.builtin.mcp-visualizer)
+   ========================================================================= */
+
+.scrmux-mcpviz-overlay {
+    --scrmux-mcpviz-accent: #38bdf8;
+    --scrmux-mcpviz-accent-glow: rgba(56, 189, 248, 0.45);
+    --scrmux-mcpviz-trail: rgba(56, 189, 248, 0.78);
+    --scrmux-mcpviz-hud-bg: rgba(15, 18, 26, 0.84);
+    --scrmux-mcpviz-hud-border: 1px solid rgba(56, 189, 248, 0.36);
+    --scrmux-mcpviz-hud-color: #f0f9ff;
+
+    position: absolute;
+    inset: 0;
+    z-index: 26;
+    pointer-events: none;
+    overflow: hidden;
+    user-select: none;
+}
+
+.scrmux-mcpviz-overlay[hidden] {
+    display: none;
+}
+
+.scrmux-mcpviz-svg,
+.scrmux-mcpviz-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* 滑动轨迹线 */
+.scrmux-mcpviz-trail {
+    fill: none;
+    stroke: var(--scrmux-mcpviz-trail);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 6px var(--scrmux-mcpviz-accent-glow));
+    transition: opacity 0.45s ease;
+}
+
+.scrmux-mcpviz-trail.is-fading {
+    opacity: 0;
+}
+
+/* 触控指示圆点 */
+.scrmux-mcpviz-touch-dot {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    margin-left: -11px;
+    margin-top: -11px;
+    border-radius: 50%;
+    border: 2.5px solid #ffffff;
+    background: var(--scrmux-mcpviz-accent);
+    box-shadow:
+        0 0 0 3px var(--scrmux-mcpviz-accent-glow),
+        0 4px 12px rgba(0, 0, 0, 0.38);
+    transition: opacity 0.45s ease, transform 0.25s ease;
+}
+
+.scrmux-mcpviz-touch-dot.is-fading {
+    opacity: 0;
+    transform: scale(0.65);
+}
+
+/* 点击 / 抬起扩散波纹 */
+.scrmux-mcpviz-ripple {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    margin-left: -12px;
+    margin-top: -12px;
+    border-radius: 50%;
+    border: 2px solid var(--scrmux-mcpviz-accent);
+    box-shadow: 0 0 10px var(--scrmux-mcpviz-accent-glow);
+    animation: scrmux-mcpviz-ripple-out 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.scrmux-mcpviz-ripple--release {
+    border-style: dashed;
+    animation-duration: 0.42s;
+}
+
+@keyframes scrmux-mcpviz-ripple-out {
+    0% {
+        opacity: 0.95;
+        transform: scale(0.7);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(2.4);
+    }
+}
+
+/* 滚轮指示环 */
+.scrmux-mcpviz-scroll {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    margin-left: -17px;
+    margin-top: -17px;
+    border-radius: 50%;
+    border: 2px solid var(--scrmux-mcpviz-accent);
+    background: var(--scrmux-mcpviz-hud-bg);
+    color: var(--scrmux-mcpviz-hud-color);
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    animation: scrmux-mcpviz-scroll-pop 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes scrmux-mcpviz-scroll-pop {
+    0% {
+        opacity: 0;
+        transform: scale(0.65);
+    }
+    25% {
+        opacity: 1;
+        transform: scale(1.05);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.25);
+    }
+}
+
+/* 虚拟 AI 鼠标光标 */
+.scrmux-mcpviz-cursor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 2px;
+    color: var(--scrmux-mcpviz-accent);
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    will-change: transform;
+}
+
+.scrmux-mcpviz-cursor.is-visible {
+    opacity: 1;
+}
+
+.scrmux-mcpviz-cursor.is-pressed svg {
+    transform: scale(0.86);
+}
+
+.scrmux-mcpviz-cursor-tag {
+    margin-top: 12px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--scrmux-mcpviz-hud-bg);
+    border: var(--scrmux-mcpviz-hud-border);
+    color: var(--scrmux-mcpviz-hud-color);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+/* 底部按键气泡栈 */
+.scrmux-mcpviz-key-hud {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: calc(100% - 32px);
+}
+
+.scrmux-mcpviz-key-badge {
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--scrmux-mcpviz-hud-bg);
+    border: var(--scrmux-mcpviz-hud-border);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--scrmux-mcpviz-hud-color);
+    font: 600 13px/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+    animation: scrmux-mcpviz-key-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.scrmux-mcpviz-key-badge.is-fading {
+    opacity: 0;
+    transform: translateY(-6px);
+}
+
+@keyframes scrmux-mcpviz-key-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.92);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}

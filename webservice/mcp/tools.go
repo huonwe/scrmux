@@ -3,6 +3,7 @@ package scrmcp
 import (
 	"context"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"scrmux/sdriver"
@@ -164,6 +165,11 @@ type SetClipboardArgs struct {
 	Sessions
 }
 
+type StartSessionArgs struct {
+	RemoteUUID     string `json:"remote_uuid" jsonschema:"Device remote_uuid from 'list_devices'"`
+	NeedScreenshot bool   `json:"need_screenshot" jsonschema:"Whether need 'screenshot' method. If anything is not mentioned, you should pass true. Only pass false when somewhere explicitly tell you to do so."`
+}
+
 type RemoteArgs struct {
 	RemoteUUID string `json:"remote_uuid" jsonschema:"Device remote_uuid from 'list_devices'"`
 }
@@ -274,9 +280,10 @@ func (m *MCPManager) InitTools() {
 	})
 
 	addAction(m, "start_session",
-		"Start a control session for a device by its remote_uuid (from 'list_devices'). Replaces any existing session for the same device. Required before taking screenshots or sending input; fails if the device is offline or unpaired.",
-		func(ctx context.Context, a RemoteArgs) (string, error) {
-			if err := m.manager.StartSession(a.RemoteUUID); err != nil {
+		"Start a control session for a device by its remote_uuid (from 'list_devices'). Replaces any existing session for the same device. Required before taking screenshots or sending input; fails if the device is offline or unpaired. You should always set 'need_screenshot' to true unless you explicitly do not need to use the screenshot method.",
+		func(ctx context.Context, a StartSessionArgs) (string, error) {
+			log.Printf("Starting session for remote UUID: %s, need screenshot: %v", a.RemoteUUID, a.NeedScreenshot)
+			if err := m.manager.StartSession(a.RemoteUUID, a.NeedScreenshot); err != nil {
 				return "", err
 			}
 			return "Session started for " + a.RemoteUUID + ". Call 'list_sessions' for its session_id and 'screenshot' to view the screen (the first frame may take a few seconds).", nil
@@ -314,7 +321,7 @@ func (m *MCPManager) InitTools() {
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
 		Name:        "screenshot",
-		Description: "Capture the live screen of a session and return a JPEG image (normalized 0-1000 grid). Call this before acting to inspect the UI, and after actions to verify results. May return 'no keyframe received yet' immediately after 'start_session'—use 'idr_request' and retry after a brief pause. " + singleSessionDesc,
+		Description: "Capture the live screen of a session and return a JPEG image (normalized 0-1000 grid). Unavailable when 'need_screenshot' is set to false during 'start_session'. Call this before acting to inspect the UI, and after actions to verify results. May return 'no keyframe received yet' immediately after 'start_session'—use 'idr_request' and retry after a brief pause. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args Sessions) (*mcp.CallToolResult, any, error) {
 		jpegBytes, err := m.manager.Capture(args.SessionIDs...)
 		if err != nil {

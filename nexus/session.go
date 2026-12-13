@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"log"
+	"math"
 	"scrmux/consts"
 	"scrmux/sdriver"
 	"sync"
@@ -21,6 +22,8 @@ type ViewSession struct {
 	Permission       Permission
 	ConnectionConfig ConnectionConfig
 	isMCP            bool
+	mcpEventBus      chan sdriver.Event // 用于广播MCP的输入事件
+	needScreenshot   bool
 	deviceCaps       sdriver.DriverCaps
 
 	useLocalTimestamp bool
@@ -320,6 +323,45 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 		// if !yield(msg) {
 		// 	return
 		// }
+	case sdriver.EVENT_TYPE_MCP_INPUT:
+		var mcpEvt sdriver.MCPInputEvent
+		switch ev := event.(type) {
+		case sdriver.MCPInputEvent:
+			mcpEvt = ev
+		case *sdriver.MCPInputEvent:
+			if ev == nil {
+				return fmt.Errorf("nil *sdriver.MCPInputEvent")
+			}
+			mcpEvt = *ev
+		default:
+			return fmt.Errorf("unexpected type for EVENT_TYPE_MCP_INPUT: %T", event)
+		}
+		if mcpEvt.RemoteUUID != v.ConnectionConfig.RemoteUUID {
+			return nil
+		}
+
+		uuidBytes := []byte(mcpEvt.RemoteUUID)
+		if len(uuidBytes) > math.MaxUint16 {
+			uuidBytes = uuidBytes[:math.MaxUint16]
+		}
+
+		const fixedHeaderLen = 39 // 1 (type) + 36 (fixed fields) + 2 (uuid len)
+		msg = make([]byte, fixedHeaderLen+len(uuidBytes))
+
+		msg[0] = byte(sdriver.EVENT_TYPE_MCP_INPUT) // 0x80
+		msg[1] = byte(mcpEvt.InputType)
+		msg[2] = mcpEvt.Action
+		binary.BigEndian.PutUint64(msg[3:11], mcpEvt.PointerID)
+		binary.BigEndian.PutUint32(msg[11:15], mcpEvt.PosX)
+		binary.BigEndian.PutUint32(msg[15:19], mcpEvt.PosY)
+		binary.BigEndian.PutUint32(msg[19:23], uint32(mcpEvt.DX))
+		binary.BigEndian.PutUint32(msg[23:27], uint32(mcpEvt.DY))
+		binary.BigEndian.PutUint16(msg[27:29], mcpEvt.Pressure)
+		binary.BigEndian.PutUint32(msg[29:33], mcpEvt.Buttons)
+		binary.BigEndian.PutUint32(msg[33:37], mcpEvt.Key)
+		binary.BigEndian.PutUint16(msg[37:39], uint16(len(uuidBytes)))
+		copy(msg[39:], uuidBytes)
+
 	default:
 		return fmt.Errorf("Unhandled event type in HandleMsg: %d", eType)
 	}
@@ -339,8 +381,9 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 	return nil
 }
 
-func (v *ViewSession) SetMCP() {
+func (v *ViewSession) SetMCP(needScreenshot bool) {
 	v.isMCP = true
+	v.needScreenshot = needScreenshot
 	v.Permission = 0b111
 }
 
