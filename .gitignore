@@ -3,7 +3,8 @@ adb
 
 test
 
-devices.json
+tailwindcss-linux-arm64
+tailwind.input.css
 
 # docker related
 .env
