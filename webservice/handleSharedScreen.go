@@ -33,13 +33,6 @@ func (wm *WebMaster) handleGenerateShare(ctx *gin.Context) {
 		return
 	}
 
-	callerID := ctx.GetString("userid")
-	ok := wm.Nexus.Authenticate(callerID, req.SessionID)
-	if !ok {
-		ctx.JSON(403, gin.H{"error": "Forbidden"})
-		return
-	}
-
 	grant := &ShareGrant{
 		token_hash:        wm.ShareManager.generateTokenHash(), // You need to implement this function
 		master_session_id: req.SessionID,

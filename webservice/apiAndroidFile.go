@@ -17,29 +17,9 @@ import (
 )
 
 func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
-	// userid 来自 JWT 的 jti，可能为空串，因此只判断是否存在，与 handleScreenWS 保持一致
-	userid, exists := ctx.Get("userid")
-	sessionID := ctx.Query("session_id")
-	log.Printf("handleAndroidPushFile: sessionID=%s, userid=%v", sessionID, userid)
-	if !exists || sessionID == "" {
+	deviceID := ctx.GetString("device_id")
+	if deviceID == "" {
 		abortWithError(ctx, 403, "Forbidden")
-		return
-	}
-
-	device_id, found, allowed := wm.Nexus.HasAndroidAdvancedPermission(sessionID, userid.(string))
-	if !found {
-		log.Printf("session not found: sessionID=%s, userid=%v", sessionID, userid)
-		abortWithError(ctx, 404, "Session not found")
-		return
-	}
-	if !allowed {
-		log.Printf("permission denied: sessionID=%s, userid=%v", sessionID, userid)
-		abortWithError(ctx, 403, "Forbidden")
-		return
-	}
-	if device_id == "" {
-		log.Printf("missing device_id: sessionID=%s, userid=%v", sessionID, userid)
-		abortWithError(ctx, 400, "Missing device_id")
 		return
 	}
 
@@ -64,7 +44,7 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 
 	if strings.HasSuffix(strings.ToLower(filename), ".apk") {
 		// c.Request.Body 直接作为 io.Reader，全程不进内存、不写临时文件
-		if err := utils.InstallAPKStream(ctx.Request.Body, size, device_id); err != nil {
+		if err := utils.InstallAPKStream(ctx.Request.Body, size, deviceID); err != nil {
 			log.Printf("install apk failed: %v", err)
 			abortWithError(ctx, 500, err.Error())
 			return
@@ -75,7 +55,7 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 
 		// to downloads directory on the device
 		path := filepath.Join("/sdcard/Download", filename)
-		if err := utils.PushFileStream(ctx.Request.Body, size, path, device_id); err != nil {
+		if err := utils.PushFileStream(ctx.Request.Body, size, path, deviceID); err != nil {
 			log.Printf("push file failed: %v", err)
 			abortWithError(ctx, 500, err.Error())
 			return
@@ -86,8 +66,9 @@ func (wm *WebMaster) handleAndroidPushFile(ctx *gin.Context) {
 }
 
 func (wm *WebMaster) handleAndroidListFiles(ctx *gin.Context) {
-	deviceID, ok := wm.androidFileDevice(ctx)
-	if !ok {
+	deviceID := ctx.GetString("device_id")
+	if deviceID == "" {
+		abortWithError(ctx, 403, "Forbidden")
 		return
 	}
 	dir, ok := androidFilePath(ctx, true)
@@ -107,36 +88,6 @@ func (wm *WebMaster) handleAndroidListFiles(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"path": dir, "files": files})
 }
 
-func (wm *WebMaster) androidFileDevice(ctx *gin.Context) (string, bool) {
-	userid, exists := ctx.Get("userid")
-	sessionID := ctx.Query("session_id")
-
-	if !exists || sessionID == "" {
-		abortWithError(ctx, 403, "Forbidden")
-		return "", false
-	}
-
-	userID, valid := userid.(string)
-	if !valid || userID == "" {
-		abortWithError(ctx, 403, "Forbidden")
-		return "", false
-	}
-	deviceID, found, allowed := wm.Nexus.HasAndroidAdvancedPermission(sessionID, userID)
-	if !found {
-		abortWithError(ctx, 404, "Session not found")
-		return "", false
-	}
-	if !allowed {
-		abortWithError(ctx, 403, "Forbidden")
-		return "", false
-	}
-	if deviceID == "" {
-		abortWithError(ctx, 400, "Missing device_id")
-		return "", false
-	}
-	return deviceID, true
-}
-
 func androidFilePath(ctx *gin.Context, defaultDir bool) (string, bool) {
 	value := ctx.Query("path")
 	if value == "" && defaultDir {
@@ -150,8 +101,9 @@ func androidFilePath(ctx *gin.Context, defaultDir bool) (string, bool) {
 }
 
 func (wm *WebMaster) handleAndroidDownloadFile(ctx *gin.Context) {
-	deviceID, ok := wm.androidFileDevice(ctx)
-	if !ok {
+	deviceID := ctx.GetString("device_id")
+	if deviceID == "" {
+		abortWithError(ctx, 403, "Forbidden")
 		return
 	}
 	remotePath, ok := androidFilePath(ctx, false)

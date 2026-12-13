@@ -1,8 +1,6 @@
 package nexus
 
-import (
-	"log"
-)
+import "log"
 
 func (n *Nexus) SessionExists(sessionID string) bool {
 	n.RLock()
@@ -36,37 +34,6 @@ func (n *Nexus) GetStreamingConfigBySessionID(sessionID string) (bool, RemoteCon
 	return n.GetStreamingConfigByRemoteUUID(remoteUUID)
 }
 
-func (n *Nexus) Authenticate(userid, sessionID string) bool {
-	// userid 来自 JWT 的 jti，可能为空串，因此只判断是否存在，与 handleScreenWS 保持一致
-	if userid == "" || sessionID == "" {
-		return false
-	}
-
-	viewSession, ok := n.GetViewSessionBySessionID(sessionID)
-	if !ok {
-		log.Printf("View session not found: %v", sessionID)
-		return false
-	}
-	if userid != viewSession.UserID {
-		log.Printf("Forbidden: ViewSessionUserID: %v, CurrentUserID: %v", viewSession.UserID, userid)
-		return false
-	}
-
-	binding, ok := n.GetRemoteBindingBySessionID(sessionID)
-	if !ok {
-		log.Printf("Binding not found: %v", sessionID)
-		return false
-	}
-
-	log.Printf("MasterUserID: %v, CurrentUserID: %v", binding.GetMasterSession().UserID, userid)
-
-	if binding.GetMasterSession().UserID != userid {
-		log.Printf("Forbidden: MasterUserID: %v, CurrentUserID: %v", binding.GetMasterSession().UserID, userid)
-		return false
-	}
-	return true
-}
-
 func (n *Nexus) GetViewSessionBySessionID(sessionID string) (*ViewSession, bool) {
 	n.RLock()
 	defer n.RUnlock()
@@ -98,23 +65,55 @@ func (n *Nexus) GetRemoteBindingBySessionID(sessionID string) (*remoteBinding, b
 	return b, exists
 }
 
-// HasAndroidAdvancedPermission authorizes file operations against the current binding and session.
-func (n *Nexus) HasAndroidAdvancedPermission(sessionID, userID string) (deviceID string, found, allowed bool) {
+// CheckMasterAdvancedPermission 校验：
+// 1. sessionID 对应的 viewSession 存在，且与传入的 userID 等请求信息一致
+// 2. 该 sessionID 就是对应 remoteBinding 的 master session，且拥有 advanced 权限
+// 3. 若目标设备为 Android，返回 deviceID 供上层写入 Context
+func (n *Nexus) CheckMasterAdvancedPermission(sessionID, userID, remoteUUIDParam, clientIP, userAgent string) (deviceID string, isAndroid, found, allowed bool) {
 	n.RLock()
 	defer n.RUnlock()
+
 	remoteUUID, ok := n.sessionToRemote[sessionID]
 	if !ok {
-		return "", false, false
+		return "", false, false, false
 	}
 	b := n.bindings[remoteUUID]
 	if b == nil {
-		return "", false, false
+		return "", false, false, false
 	}
-	session := b.viewers[sessionID]
+
+	// 1. 校验 viewSession 存在，且与传入的请求信息一致
+	viewSession := b.viewers[sessionID]
+	if viewSession == nil {
+		return "", false, false, false
+	}
+	if viewSession.UserID != userID {
+		log.Printf("Forbidden: ViewSessionUserID: %v, CurrentUserID: %v", viewSession.UserID, userID)
+		return "", false, true, false
+	}
+	// 如果请求里带了 remote_uuid，校验是否与当前 session 绑定的 remoteUUID 一致（防跨设备串用）
+	if remoteUUIDParam != "" && remoteUUID != remoteUUIDParam {
+		log.Printf("Forbidden: SessionRemoteUUID: %v, ParamRemoteUUID: %v", remoteUUID, remoteUUIDParam)
+		return "", false, true, false
+	}
+	// 【按需开启】如果 ViewSession 记录了建连时的客户端信息（如 IP / UserAgent），可在此处比对防劫持：
+	// if viewSession.ClientIP != "" && viewSession.ClientIP != clientIP {
+	// 	return "", false, true, false
+	// }
+	// if viewSession.UserAgent != "" && viewSession.UserAgent != userAgent {
+	// 	return "", false, true, false
+	// }
+
+	// 2. 校验当前 session 必须是该 binding 的 master session，且具备 advanced 权限
 	master := b.viewers[b.masterSessionID]
-	if session == nil || master == nil || session.UserID != userID || master.UserID != userID ||
-		b.sdriver == nil || !session.HavePermissionAdvanced() || !b.sdriver.Capabilities().IsAndroid() || !b.sdriver.Capabilities().CanInput() {
-		return "", true, false
+	if master == nil || b.masterSessionID != sessionID || master.UserID != userID || !viewSession.HavePermissionAdvanced() {
+		return "", false, true, false
 	}
-	return b.RemoteConfig["device_id"], true, true
+
+	// 3. 若为 Android，顺带返回 device_id
+	if b.sdriver != nil && b.sdriver.Capabilities().IsAndroid() {
+		return b.RemoteConfig["device_id"], true, true, true
+	}
+
+	return "", false, true, true
 }

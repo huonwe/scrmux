@@ -23,7 +23,9 @@ export default definePlugin({
     version: '1.0.0',
     description: 'Vision LLM chat agent for autonomous screen control.',
     author: 'scrmux',
-    scope: 'global',
+    match: {
+        requiredPermissionMask: 0b111,
+    },
     iconPath: AGENT_ICON_PATH,
     permissions: [
         PERMISSIONS.UI_TOOLBAR,
@@ -129,8 +131,12 @@ export default definePlugin({
             ].join('\n');
         }
 
+        const session_id = ctx.net.getSessionId();
+        if (!session_id) {
+            throw new Error('Session ID is required for MCP client');
+        }
         const mcpClient = createMcpClient({
-            endpoint: '/api/mcp',
+            endpoint: `/api/mcp?session_id=${session_id}`,
             // getToken: () => getConfig().mcp_token,
             getToken: () => ''
         });

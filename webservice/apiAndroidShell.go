@@ -30,25 +30,9 @@ const (
 )
 
 func (wm *WebMaster) ServeAndroidShellWS(c *gin.Context) {
-	userid, exists := c.Get("userid")
-	sessionID := c.Query("session_id")
-
-	if !exists || sessionID == "" {
-		abortWithError(c, 403, "Forbidden")
-		return
-	}
-
-	device_id, found, allowed := wm.Nexus.HasAndroidAdvancedPermission(sessionID, userid.(string))
-	if !found {
-		abortWithError(c, 404, "Session not found")
-		return
-	}
-	if !allowed {
-		abortWithError(c, 403, "Forbidden")
-		return
-	}
+	device_id := c.GetString("device_id")
 	if device_id == "" {
-		abortWithError(c, 400, "Missing device_id")
+		abortWithError(c, 403, "Forbidden")
 		return
 	}
 

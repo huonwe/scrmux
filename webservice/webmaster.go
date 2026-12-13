@@ -119,7 +119,7 @@ func (wm *WebMaster) setRouter() {
 			ctx.FileFromFS("screen.html", http.FS(wm.staticFS))
 		})
 		screen.GET("/ws", wm.handleScreenWS)
-		screen.POST("/generate-share", wm.handleGenerateShare)
+		screen.POST("/generate-share", MasterAdvancedMiddleware(wm.Nexus), wm.handleGenerateShare)
 	}
 
 	r.GET("/console", func(c *gin.Context) {
@@ -156,12 +156,12 @@ func (wm *WebMaster) setRouter() {
 		api.POST("/android/qr", wm.handleAndroidQR)
 		api.POST("/android/qr/pair", wm.handleAndroidQRPair)
 		api.POST("/android/connect", wm.handleAndroidConnect)
-		api.POST("/android/pushfile", wm.handleAndroidPushFile)
-		api.GET("/android/shell", wm.ServeAndroidShellWS)
-		api.GET("/android/listfiles", wm.handleAndroidListFiles)
-		api.GET("/android/downloadfile", wm.handleAndroidDownloadFile)
+		api.POST("/android/pushfile", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidPushFile)
+		api.GET("/android/shell", MasterAdvancedMiddleware(wm.Nexus), wm.ServeAndroidShellWS)
+		api.GET("/android/listfiles", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidListFiles)
+		api.GET("/android/downloadfile", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidDownloadFile)
 		// Builtin MCP, with JWT Auth, rather than MCP secret
-		api.Any("/mcp", gin.WrapH(wm.MCPManager.HttpHandler))
+		api.Any("/mcp", MasterAdvancedMiddleware(wm.Nexus), gin.WrapH(wm.MCPManager.HttpHandler))
 	}
 
 	wm.router = r
