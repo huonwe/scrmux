@@ -50,14 +50,8 @@ export default definePlugin({
     exclusiveSlots: ['status-overlay', 'toolbar-theme'],
 
     setup(ctx) {
-        let styleLink = document.getElementById('scrmux-theme-default-css');
-        if (!styleLink) {
-            styleLink = document.createElement('link');
-            styleLink.id = 'scrmux-theme-default-css';
-            styleLink.rel = 'stylesheet';
-            styleLink.href = CSS_URL;
-            document.head.appendChild(styleLink);
-        }
+        const styleLink = ctx.ui.injectStyleUrl(CSS_URL);
+        styleLink.disabled = true;
 
         // =====================================================================
         // 1. 全屏状态遮罩层（status-overlay 槽位）
@@ -113,13 +107,18 @@ export default definePlugin({
         frameBox.append(createSideRail('left'), createSideRail('right'));
         frameLayer.appendChild(frameBox);
 
-        let slotActive = false;
+        let overlaySlotActive = false;
+        let toolbarSlotActive = false;
         let isUnmounting = false;
         let lastBoundsKey = '';
 
+        const syncStyleEnabled = () => {
+            styleLink.disabled = !overlaySlotActive && !toolbarSlotActive;
+        };
+
         function updateVideoFrame() {
             const state = ctx.session.getState()?.state || 'idle';
-            if (!slotActive || state !== 'streaming') {
+            if (!overlaySlotActive || state !== 'streaming') {
                 frameLayer.classList.add('is-hidden');
                 lastBoundsKey = '';
                 return;
@@ -165,7 +164,7 @@ export default definePlugin({
         }
 
         function renderSnapshot(snapshot) {
-            if (!slotActive) {
+            if (!overlaySlotActive) {
                 layer.classList.add('is-hidden');
                 frameLayer.classList.add('is-hidden');
                 return;
@@ -220,13 +219,17 @@ export default definePlugin({
             'default',
             {
                 onActivate() {
-                    slotActive = true;
+                    overlaySlotActive = true;
+                    syncStyleEnabled();
+                    document.documentElement.classList.add('scrmux-theme-default-page');
                     renderSnapshot(ctx.session.getState());
                 },
                 onDeactivate() {
-                    slotActive = false;
+                    overlaySlotActive = false;
+                    document.documentElement.classList.remove('scrmux-theme-default-page');
                     layer.classList.add('is-hidden');
                     frameLayer.classList.add('is-hidden');
+                    syncStyleEnabled();
                 },
             },
             'status-overlay'
@@ -249,15 +252,19 @@ export default definePlugin({
             'default',
             {
                 onActivate() {
+                    toolbarSlotActive = true;
+                    syncStyleEnabled();
                     ctx.ui.toolbar.addClass('scrmux-theme-default-toolbar');
                     ctx.ui.toolbar.setVars(DEFAULT_TOOLBAR_VARS);
                 },
                 onDeactivate() {
+                    toolbarSlotActive = false;
                     ctx.ui.toolbar.removeClass('scrmux-theme-default-toolbar');
                     const clearVars = Object.fromEntries(
                         Object.keys(DEFAULT_TOOLBAR_VARS).map((k) => [k, null])
                     );
                     ctx.ui.toolbar.setVars(clearVars);
+                    syncStyleEnabled();
                 },
             },
             'toolbar-theme'
@@ -296,6 +303,7 @@ export default definePlugin({
         ctx.onCleanup(() => {
             isUnmounting = true;
             styleLink?.remove();
+            document.documentElement.classList.remove('scrmux-theme-default-page');
         });
     },
 });

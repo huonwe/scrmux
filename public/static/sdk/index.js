@@ -798,6 +798,15 @@ export function __createPluginContext(plugin, runtime) {
             trackElement(style);
             return style;
         },
+        injectStyleUrl(url) {
+            const link = document.createElement('link');
+            link.dataset.pluginId = pluginId;
+            link.rel = 'stylesheet';
+            link.href = url;
+            document.head.appendChild(link);
+            trackElement(link);
+            return link;
+        },
         getToolbarLayout() {
             requirePerm(PERMISSIONS.UI_TOOLBAR_LAYOUT, 'ui.getToolbarLayout()');
             return toolbarManager.getToolbarLayout();

@@ -152,11 +152,10 @@
    Default Theme Video Viewport Outer Shadow & Side HUD Rails
    ========================================================================= */
 
-:root {
+:root.scrmux-theme-default-page {
     --scrmux-bg-color: #101114;
     --scrmux-bg-image: radial-gradient(circle at 50% 50%, #191c24 0%, #0e0f12 100%);
 }
-
 .scrmux-theme-default-frame-layer {
     position: absolute;
     inset: 0;
