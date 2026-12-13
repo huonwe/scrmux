@@ -7,7 +7,7 @@ const settings = document.getElementById('share-settings');
 const status = document.getElementById('share-status');
 const info = document.getElementById('share-stream-info');
 const fields = document.getElementById('share-config-fields');
-const viewer = document.getElementById('shared-viewer');
+const viewer = document.getElementById('main-container');
 const submit = form.querySelector('button[type="submit"]');
 const languageSwitcher = document.getElementById('shared-language-switcher');
 let guestSchema;
