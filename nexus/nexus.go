@@ -1,9 +1,11 @@
 package nexus
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log"
+	"math/rand"
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/sdriver"
@@ -14,8 +16,8 @@ import (
 	"scrmux/sdriver/vnc"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
-	"uuid"
 
 	"github.com/gorilla/websocket"
 	"github.com/pion/rtcp"
@@ -34,10 +36,23 @@ type Nexus struct {
 
 	stopCh chan struct{}
 
-	// Timestamp
-	// timestampStartTime time.Time
+	sessionPrefix string
+	sessionSeq    atomic.Uint64
 
 	mtu uint16 // RTP 分包器的 MTU 大小，通常 1200 左右很安全
+}
+
+// 初始化 Nexus 时生成一次 3~4 位的随机前缀
+func newSessionPrefix() string {
+	var b [2]byte
+	_, _ = rand.Read(b[:])
+	return strconv.FormatUint(uint64(binary.BigEndian.Uint16(b[:])), 36)
+}
+
+func (n *Nexus) nextSessionID() string {
+	seq := n.sessionSeq.Add(1)
+	// Base36 编码（0-9, a-z），例如输出 "k9f-1", "k9f-2a"
+	return n.sessionPrefix + "-" + strconv.FormatUint(seq, 36)
 }
 
 func NewNexus(mtu uint16) *Nexus {
@@ -51,6 +66,8 @@ func NewNexus(mtu uint16) *Nexus {
 		mcpInputEventBus: make(chan sdriver.Event, 100), // 初始化事件总线，缓冲区大小可根据需求调整
 		mtu:              mtu,
 		stopCh:           make(chan struct{}),
+		sessionPrefix:    newSessionPrefix(),
+		sessionSeq:       atomic.Uint64{},
 		// timestampStartTime: time.Now(),
 	}
 	go n.broadcastMCPInputEvent()
@@ -202,7 +219,7 @@ func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, vide
 	if err != nil {
 		return nil, err
 	}
-	sessionID := uuid.New().String()
+	sessionID := n.nextSessionID()
 	viewSession := &ViewSession{
 		SessionID:     sessionID,
 		UserID:        userID,

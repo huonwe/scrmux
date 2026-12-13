@@ -93,24 +93,13 @@ export default definePlugin({
     scope: 'global',
     iconPath: VISUALIZER_ICON_PATH,
     permissions: [
-        PERMISSIONS.UI_TOOLBAR,
         PERMISSIONS.UI_OVERLAY,
         PERMISSIONS.SCREEN_READ,
         PERMISSIONS.NET_CUSTOM,
     ],
-    toolbarButtons: [
-        {
-            id: 'mcpVisualizerToggleBtn',
-            title: 'AI Action Visualizer',
-            iconPath: VISUALIZER_ICON_PATH,
-            toggle: true,
-        },
-    ],
 
     setup(ctx) {
         ctx.ui.injectStyleUrl(CSS_URL);
-
-        let enabled = true;
 
         // 创建透明穿透叠加层（位于视频画面上方、工具栏下方）
         const overlay = ctx.ui.createOverlay('scrmux-mcpviz-overlay');
@@ -321,7 +310,6 @@ export default definePlugin({
             entry.dot.style.left = `${pt.x}px`;
             entry.dot.style.top = `${pt.y}px`;
 
-            // 限制单条轨迹最大点数，避免长距离滑动 DOM 膨胀
             entry.points.push(`${pt.x.toFixed(1)},${pt.y.toFixed(1)}`);
             if (entry.points.length > 160) {
                 entry.points.shift();
@@ -398,7 +386,6 @@ export default definePlugin({
          * @param {NonNullable<ReturnType<typeof decodeMCPInputEvent>>} evt
          */
         function renderKeyEvent(evt) {
-            // 仅在按下时展示按键胶囊（action === 0）
             if (evt.action !== 0) return;
 
             const badge = document.createElement('div');
@@ -421,8 +408,6 @@ export default definePlugin({
          * @param {NonNullable<ReturnType<typeof decodeMCPInputEvent>>} evt
          */
         function handleInputEvent(evt) {
-            if (!enabled) return;
-
             switch (evt.inputType) {
                 case INPUT_TYPE.TOUCH:
                     renderTouchEvent(evt);
@@ -451,31 +436,12 @@ export default definePlugin({
             keyHud.replaceChildren();
         }
 
-        // 订阅底层 WebSocket / WebRTC 传来的 0x80 二进制消息
         const unsubscribeMsg = ctx.net.onCustomPacket(MSG_TYPE_MCP_INPUT, (view, _rawBuffer) => {
             const decoded = decodeMCPInputEvent(view);
-            // console.log("Decoded MCP input event:", decoded);
             if (decoded) {
                 handleInputEvent(decoded);
             }
         });
-
-        // 工具栏开关按钮
-        const toggleBtn = ctx.ui.addButton({
-            id: 'mcpVisualizerToggleBtn',
-            onClick() {
-                enabled = !enabled;
-                overlay.hidden = !enabled;
-                toggleBtn.classList.toggle('is-active', enabled);
-                toggleBtn.classList.toggle('active', enabled);
-                toggleBtn.setAttribute('aria-pressed', String(enabled));
-                if (!enabled) {
-                    clearAllVisuals();
-                }
-            },
-        });
-        toggleBtn.classList.add('is-active', 'active');
-        toggleBtn.setAttribute('aria-pressed', 'true');
 
         ctx.session?.onStateChange?.(
             ({ state }) => {

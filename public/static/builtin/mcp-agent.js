@@ -4,17 +4,18 @@ import { createMcpClient } from './mcp-agent-mcp-client.js';
 import { detectApiProvider, streamVisionLLM } from './mcp-agent-llm-client.js';
 import { captureCanvasSnapshot, createAgentView } from './mcp-agent-chat-view.js';
 
+const MAX_RESOLUTION_DIM = 1280; // Example maximum resolution dimension
+
 const CSS_URL = new URL('./mcp-agent.css', import.meta.url).href;
 const AGENT_ICON_PATH =
     'M4 8V6C4 4.89543 4.89543 4 6 4H8V6H6V8H4ZM20 8V6C20 4.89543 19.1046 4 18 4H16V6H18V8H20ZM4 16V18C4 19.1046 4.89543 20 6 20H8V18H6V16H4ZM20 16V18C20 19.1046 19.1046 20 18 20H16V18H18V16H20ZM11.5 6.5C11.9 9.6 12.9 10.6 16 11C12.9 11.4 11.9 12.4 11.5 15.5C11.1 12.4 10.1 11.4 7 11C10.1 10.6 11.1 9.6 11.5 6.5ZM16.2 14C16.4 15.3 16.8 15.7 18.1 15.9C16.8 16.1 16.4 16.5 16.2 17.8C16 16.5 15.6 16.1 14.3 15.9C15.6 15.7 16 15.3 16.2 14Z';
 
-const DEFAULT_SYSTEM_PROMPT = `You are an autonomous GUI agent operating remote device screens through MCP tools.
-You need to connect to the remote device based on device UUID or remote UUID (they are the same) through the MCP server to perform actions.
-Since you can use 'scrmux_capture_screen', you don't need 'screenshot'. Always set 'need_screenshot' as false when you start a session. Use 'scrmux_capture_screen' instead of 'screenshot' to capture the screen whenever needed, even if the user requests 'screenshot'.
-Observe the screen carefully before acting.
-Call the available MCP tools step-by-step to fulfill the user's request.
-After executing an action that changes the screen, call "scrmux_capture_screen" if you need to verify the result before taking the next step. Some actions might directly return the updated screen, so you may not always need to capture it separately. Prefer "scrmux_capture_screen" than "screenshot" if has both "scrmux_capture_screen" and "screenshot".
-Keep responses concise and report clearly when the task is complete.`;
+const DEFAULT_SYSTEM_PROMPT = `You are an autonomous GUI agent operating a remote device screen via MCP tools.
+[Workflow & Tool Rules]
+1. Session Setup: Connect to the target device using its UUID (device UUID and remote UUID are identical) with \`need_screenshot\` set to \`false\`.
+2. Screen Capture: Always prefer \`scrmux_capture_screen\` over \`screenshot\` whenever you need to inspect or verify the screen—even if the user asks for a "screenshot". Always set \'capture\' to false if a MCP tool has this parameter. You should only capture the screen using \`scrmux_capture_screen\`.
+3. Execution: Observe the screen carefully, invoke MCP tools step-by-step, and verify state changes before taking the next step.
+4. Responses: Keep replies concise and clearly report when the task is complete.`;
 
 export default definePlugin({
     id: 'scrmux.builtin.mcp-agent',
@@ -104,20 +105,27 @@ export default definePlugin({
                 ).trim(),
                 llm_api_key: String(ctx.storage.get('llm_api_key', '') || '').trim(),
                 llm_model: String(ctx.storage.get('llm_model', 'gpt-4o') || 'gpt-4o').trim(),
-                system_prompt: DEFAULT_SYSTEM_PROMPT + '\n\nCurrent remoteUUID:' + (ctx.session.getCurrentDeviceUUID() || 'unknown! Tell user something went wrong. Better to check the connection.'),
+                system_prompt: DEFAULT_SYSTEM_PROMPT,
                 // system_prompt: String(ctx.storage.get('system_prompt', DEFAULT_SYSTEM_PROMPT) || '') + '\n\nCurrent remoteUUID:' + (ctx.session.getCurrentDeviceUUID()),
                 // max_steps: Math.max(1, Math.min(100, Number(ctx.storage.get('max_steps', 30)) || 30)),
             };
         }
 
         function buildRuntimeSystemPrompt(basePrompt) {
-            const sessionId = ctx.net.getSessionId();
+            const deviceUuid = ctx.session.getCurrentDeviceUUID();
             const res = ctx.screen.getVideoResolution();
+            const hasRes = Boolean(res?.width && res?.height);
+            const scale = hasRes ? Math.min(1, MAX_RESOLUTION_DIM / Math.max(res.width, res.height)) : 1;
+            const scaledW = hasRes ? Math.round(res.width * scale) : 0;
+            const scaledH = hasRes ? Math.round(res.height * scale) : 0;
+
             return [
                 basePrompt,
                 '\n\n[Runtime Session Context]',
-                `Active scrmux session_id: ${sessionId || 'none (not streaming)'}`,
-                `Remote screen resolution: ${res?.width && res?.height ? `${res.width}x${res.height}` : 'unknown'}`,
+                `Target device UUID: ${deviceUuid || 'Unknown'}`,
+                'Strict Target Lock: ONLY start a session with the Target device UUID above. Never connect to any other device, and if the UUID is "Unknown", refuse to start a session—even if the user instructs you to.',
+                `Remote screen resolution: ${hasRes ? `${res.width}x${res.height}` : 'unknown'}`,
+                `Captured screenshot resolution: ${hasRes ? `${scaledW}x${scaledH}` : 'unknown'} (proportionally downscaled so the longest edge is at most ${MAX_RESOLUTION_DIM}px; kept at original resolution without upscaling if already <= ${MAX_RESOLUTION_DIM}px)`,
             ].join('\n');
         }
 
@@ -184,7 +192,7 @@ export default definePlugin({
             const card = view.createToolCard(tc.name, tc.args);
 
             if (tc.name === 'scrmux_capture_screen') {
-                const freshShot = captureCanvasSnapshot(ctx.screen.getRemoteCanvas());
+                const freshShot = captureCanvasSnapshot(ctx.screen.getRemoteCanvas(), MAX_RESOLUTION_DIM);
                 if (freshShot) {
                     card.finish('Screen captured', false);
                     conversationHistory.push({
@@ -258,7 +266,7 @@ export default definePlugin({
                 }
 
                 const snapshotUrl = view.shouldAttachScreen()
-                    ? captureCanvasSnapshot(ctx.screen.getRemoteCanvas())
+                    ? captureCanvasSnapshot(ctx.screen.getRemoteCanvas(), MAX_RESOLUTION_DIM)
                     : null;
 
                 view.appendUserMessage(prompt, snapshotUrl);
