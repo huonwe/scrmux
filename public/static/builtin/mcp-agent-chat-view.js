@@ -53,15 +53,21 @@ export function createAgentView(options) {
                 <span class="scrmux-agent-title">Scrmux Agent</span>
                 <span class="scrmux-agent-mcp-badge" data-mcp-badge>MCP: Disconnected</span>
             </div>
+            <div class="scrmux-agent-mini-info" data-mini-info>
+                <span class="scrmux-agent-mini-dot"></span>
+                <span class="scrmux-agent-mini-text" data-mini-text>MCP: Disconnected</span>
+            </div>
             <div class="scrmux-agent-actions">
+                <button type="button" class="scrmux-agent-mini-stop" data-mini-stop hidden>Stop</button>
                 <button type="button" class="scrmux-agent-icon-btn" data-sync-mcp title="Reconnect & Sync MCP Tools">↻</button>
                 <button type="button" class="scrmux-agent-icon-btn" data-clear title="Clear Chat">🗑</button>
+                <button type="button" class="scrmux-agent-icon-btn" data-minimize title="Minimize">—</button>
                 <button type="button" class="scrmux-agent-icon-btn" data-close title="Close">✕</button>
             </div>
         </div>
         <div class="scrmux-agent-messages" data-messages>
             <div class="scrmux-agent-empty" data-empty>
-                Send a message to instruct the Scrmux Agent.<br/>
+                Send a message to instruct the Vision Agent.<br/>
                 Connected MCP tools will be invoked automatically.
             </div>
         </div>
@@ -81,8 +87,11 @@ export function createAgentView(options) {
 
     const header = /** @type {HTMLElement} */ (win.querySelector('.scrmux-agent-header'));
     const mcpBadge = /** @type {HTMLElement} */ (win.querySelector('[data-mcp-badge]'));
+    const miniTextEl = /** @type {HTMLElement} */ (win.querySelector('[data-mini-text]'));
+    const miniStopBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-mini-stop]'));
     const syncMcpBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-sync-mcp]'));
     const clearBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-clear]'));
+    const minimizeBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-minimize]'));
     const closeBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-close]'));
     const messagesBox = /** @type {HTMLElement} */ (win.querySelector('[data-messages]'));
     const emptyHint = /** @type {HTMLElement} */ (win.querySelector('[data-empty]'));
@@ -90,11 +99,31 @@ export function createAgentView(options) {
     const modelTag = /** @type {HTMLElement} */ (win.querySelector('[data-model-tag]'));
     const inputEl = /** @type {HTMLTextAreaElement} */ (win.querySelector('[data-input]'));
     const sendBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-send]'));
-
     let posX = 0;
     let posY = 0;
     let hasCustomPosition = false;
     let isRunning = false;
+    let isMinimized = false;
+    let mcpStatusText = 'MCP: Disconnected';
+
+    /** @param {string} text */
+    function setActivity(text) {
+        miniTextEl.textContent = text;
+    }
+
+    /** @param {boolean} minimized */
+    function setMinimized(minimized) {
+        isMinimized = Boolean(minimized);
+        win.classList.toggle('is-minimized', isMinimized);
+        minimizeBtn.textContent = isMinimized ? '▢' : '—';
+        minimizeBtn.title = isMinimized ? 'Expand' : 'Minimize';
+        if (!win.hidden) {
+            applyPosition(posX, posY);
+        }
+    }
+
+    miniStopBtn.addEventListener('click', () => options.onStop(), { signal });
+    minimizeBtn.addEventListener('click', () => setMinimized(!isMinimized), { signal });
 
     // 阻止窗体内按键、指针与滚轮穿透到底层画布
     for (const evt of ['keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'wheel']) {
@@ -221,10 +250,15 @@ export function createAgentView(options) {
         /** @param {boolean} running */
         setRunning(running) {
             isRunning = running;
+            win.classList.toggle('is-running', running);
             sendBtn.textContent = running ? 'Stop' : 'Send';
             sendBtn.classList.toggle('is-stop', running);
+            miniStopBtn.hidden = !running;
             inputEl.disabled = running;
-            if (!running) inputEl.focus();
+            if (!running) {
+                setActivity(mcpStatusText);
+                if (!isMinimized) inputEl.focus();
+            }
         },
 
         /**
@@ -232,10 +266,17 @@ export function createAgentView(options) {
          * @param {string} text
          */
         setMcpStatus(state, text) {
+            mcpStatusText = text;
             mcpBadge.classList.toggle('is-connected', state === 'connected');
             mcpBadge.classList.toggle('is-error', state === 'error');
             mcpBadge.textContent = text;
+            if (!isRunning) {
+                setActivity(text);
+            }
         },
+
+        setActivity,
+        setMinimized,
 
         /** @param {string} text */
         setModelLabel(text) {
@@ -318,6 +359,7 @@ export function createAgentView(options) {
             return {
                 /** @param {string} delta */
                 appendThinking(delta) {
+                    setActivity('💭 Thinking...');
                     if (!delta) return;
                     ensureMounted();
                     if (!thinkingBox) {
@@ -342,6 +384,7 @@ export function createAgentView(options) {
 
                 /** @param {string} delta */
                 appendText(delta) {
+                    setActivity('✍️ Replying...');
                     if (!delta) return;
                     ensureMounted();
                     if (thinkingBox?.classList.contains('is-thinking')) {
@@ -373,6 +416,7 @@ export function createAgentView(options) {
          * @param {Record<string, any>} argsObj
          */
         createToolCard(toolName, argsObj) {
+            setActivity(`⚙ ${toolName}`);
             emptyHint.hidden = true;
             const card = document.createElement('details');
             card.className = 'scrmux-agent-tool-card is-running';

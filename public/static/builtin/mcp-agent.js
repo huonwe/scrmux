@@ -248,6 +248,7 @@ export default definePlugin({
             ctx.signal.addEventListener('abort', onPluginAbort, { once: true });
 
             view.setRunning(true);
+            view.setActivity('Planning...');
             /** @type {ReturnType<typeof view.createAssistantStream> | null} */
             let streamView = null;
 
@@ -280,8 +281,12 @@ export default definePlugin({
                             signal: runController.signal,
                         },
                         {
-                            onThinking: (delta) => streamView?.appendThinking(delta),
-                            onText: (delta) => streamView?.appendText(delta),
+                            onThinking: (delta) => {
+                                streamView?.appendThinking(delta)
+                            },
+                            onText: (delta) => {
+                                streamView?.appendText(delta)
+                            },
                         }
                     );
 

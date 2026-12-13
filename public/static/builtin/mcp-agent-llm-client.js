@@ -157,39 +157,56 @@ async function readResponseLines(res, onLine) {
 }
 
 /**
- * 清理因异常中断导致的孤立 tool_calls，确保每个 tool_call_id 都有紧随其后的 tool 响应
+ * 清理并规范化历史记录：
+ * 1. 移除没有对应 tool 响应的未完成 toolCalls
+ * 2. 移除没有对应前置 assistant.toolCalls 的孤立 tool 消息
  * @param {ChatHistoryItem[]} history
  * @returns {ChatHistoryItem[]}
  */
 function sanitizeHistory(history) {
     /** @type {ChatHistoryItem[]} */
     const cleaned = [];
+    let i = 0;
 
-    for (let i = 0; i < history.length; i++) {
+    while (i < history.length) {
         const item = history[i];
-        if (item.role !== 'assistant' || !Array.isArray(item.toolCalls) || item.toolCalls.length === 0) {
-            cleaned.push(item);
+
+        // 丢弃任何孤立的 tool 消息
+        if (item.role === 'tool') {
+            i++;
             continue;
         }
 
-        /** @type {Set<string>} */
-        const respondedIds = new Set();
+        if (item.role !== 'assistant' || !Array.isArray(item.toolCalls) || item.toolCalls.length === 0) {
+            cleaned.push(item);
+            i++;
+            continue;
+        }
+
+        // 收集紧随该 assistant 消息之后的所有连续 tool 消息
+        /** @type {Map<string, Extract<ChatHistoryItem, { role: 'tool' }>>} */
+        const toolResponses = new Map();
         let j = i + 1;
-        while (j < history.length) {
-            const next = history[j];
-            if (next.role !== 'tool') break;
-            respondedIds.add(next.toolCallId);
+        while (j < history.length && history[j].role === 'tool') {
+            const toolItem = /** @type {Extract<ChatHistoryItem, { role: 'tool' }>} */ (history[j]);
+            toolResponses.set(toolItem.toolCallId, toolItem);
             j++;
         }
 
-        const validToolCalls = item.toolCalls.filter((tc) => respondedIds.has(tc.id));
+        const validToolCalls = item.toolCalls.filter((tc) => toolResponses.has(tc.id));
         if (validToolCalls.length > 0 || item.text) {
             cleaned.push({
                 role: 'assistant',
                 text: item.text,
                 ...(validToolCalls.length > 0 ? { toolCalls: validToolCalls } : {}),
             });
+            for (const tc of validToolCalls) {
+                const resp = toolResponses.get(tc.id);
+                if (resp) cleaned.push(resp);
+            }
         }
+
+        i = j;
     }
 
     return cleaned;
@@ -288,7 +305,21 @@ function buildRequestSpec(provider, params) {
         const messages = [];
         if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
 
+        /** @type {string[]} */
+        let pendingToolImages = [];
+        const flushToolImages = () => {
+            if (pendingToolImages.length === 0) return;
+            messages.push({
+                role: 'user',
+                content: '[Tool scrmux_capture_screen result]',
+                images: pendingToolImages.map((imgUrl) => parseDataUrl(imgUrl).data),
+            });
+            pendingToolImages = [];
+        };
+
         for (const item of history) {
+            if (item.role !== 'tool') flushToolImages();
+
             if (item.role === 'user') {
                 messages.push({
                     role: 'user',
@@ -309,15 +340,10 @@ function buildRequestSpec(provider, params) {
                 });
             } else if (item.role === 'tool') {
                 messages.push({ role: 'tool', content: item.content });
-                if (item.image) {
-                    messages.push({
-                        role: 'user',
-                        content: '[Tool scrmux_capture_screen result]',
-                        images: [parseDataUrl(item.image).data],
-                    });
-                }
+                if (item.image) pendingToolImages.push(item.image);
             }
         }
+        flushToolImages();
 
         return {
             headers,
@@ -343,7 +369,22 @@ function buildRequestSpec(provider, params) {
     const messages = [];
     if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
 
+    /** @type {string[]} */
+    let pendingToolImages = [];
+    const flushToolImages = () => {
+        if (pendingToolImages.length === 0) return;
+        /** @type {Array<Record<string, any>>} */
+        const content = [{ type: 'text', text: '[Tool scrmux_capture_screen result]' }];
+        for (const imgUrl of pendingToolImages) {
+            content.push({ type: 'image_url', image_url: { url: imgUrl } });
+        }
+        messages.push({ role: 'user', content });
+        pendingToolImages = [];
+    };
+
     for (const item of history) {
+        if (item.role !== 'tool') flushToolImages();
+
         if (item.role === 'user') {
             messages.push({
                 role: 'user',
@@ -370,17 +411,10 @@ function buildRequestSpec(provider, params) {
             });
         } else if (item.role === 'tool') {
             messages.push({ role: 'tool', tool_call_id: item.toolCallId, content: item.content });
-            if (item.image) {
-                messages.push({
-                    role: 'user',
-                    content: [
-                        { type: 'text', text: '[Tool scrmux_capture_screen result]' },
-                        { type: 'image_url', image_url: { url: item.image } },
-                    ],
-                });
-            }
+            if (item.image) pendingToolImages.push(item.image);
         }
     }
+    flushToolImages();
 
     return {
         headers,

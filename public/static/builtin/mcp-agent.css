@@ -391,3 +391,89 @@
     background: #ef4444;
     color: #ffffff;
 }
+
+/* =========================================================================
+   最小化单行模式
+   ========================================================================= */
+
+.scrmux-agent-win.is-minimized {
+    width: auto;
+    min-width: 260px;
+    max-width: min(440px, calc(100vw - 24px));
+    height: 44px;
+}
+
+.scrmux-agent-win.is-minimized .scrmux-agent-header {
+    height: 100%;
+    border-bottom: none;
+}
+
+.scrmux-agent-win.is-minimized .scrmux-agent-messages,
+.scrmux-agent-win.is-minimized .scrmux-agent-footer,
+.scrmux-agent-win.is-minimized .scrmux-agent-title-group,
+.scrmux-agent-win.is-minimized [data-sync-mcp],
+.scrmux-agent-win.is-minimized [data-clear] {
+    display: none;
+}
+
+.scrmux-agent-mini-info {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+}
+
+.scrmux-agent-win.is-minimized .scrmux-agent-mini-info {
+    display: flex;
+}
+
+.scrmux-agent-mini-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--scrmux-agent-muted);
+    flex-shrink: 0;
+}
+
+.scrmux-agent-win.is-running .scrmux-agent-mini-dot {
+    background: var(--scrmux-agent-accent);
+    box-shadow: 0 0 8px var(--scrmux-agent-accent);
+    animation: scrmux-agent-blink 1s ease-in-out infinite;
+}
+
+.scrmux-agent-mini-text {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--scrmux-agent-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.scrmux-agent-mini-stop {
+    display: none;
+    appearance: none;
+    height: 24px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 700;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: opacity 0.14s ease;
+}
+
+.scrmux-agent-mini-stop:hover {
+    opacity: 0.9;
+}
+
+.scrmux-agent-win.is-minimized .scrmux-agent-mini-stop:not([hidden]) {
+    display: inline-flex;
+}
