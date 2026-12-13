@@ -141,6 +141,8 @@ func (wm *WebMaster) setRouter() {
 		account.POST("/passkey/begin", wm.handlePasskeyRegistrationBegin)
 		account.POST("/passkey/finish", wm.handlePasskeyRegistrationFinish)
 		account.POST("/passkey/delete", wm.handlePasskeyDelete)
+		// PIN User storage is handled separately.
+		api.Any("/account/storage", wm.handleAccountStorage)
 		api.GET("/device/list", wm.handleListDevices)
 		api.POST("/device/remove", wm.handleRemoveDevice)
 		api.GET("/device/streaming/status", wm.handleDeviceStreamingStatus)

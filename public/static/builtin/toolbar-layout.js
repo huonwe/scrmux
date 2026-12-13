@@ -12,6 +12,11 @@ const FOLD_ICON_PATH =
 const CSS_URL = new URL('./toolbar-layout.css', import.meta.url).href;
 const SYSTEM_ANCHOR_TOKEN = 'sep:system';
 
+const STORAGE_API_URL = '/api/account/storage';
+const STORAGE_KEY = 'toolbar_layout';
+const META_LOCAL_KEY = 'scrmux.toolbar_layout.meta';
+const DEVICE_ID_LOCAL_KEY = 'scrmux.toolbar_layout.device_id';
+
 export const TOOLBAR_LAYOUT_BUTTONS = [
     {
         id: 'toolbarLayoutBtn',
@@ -38,10 +43,103 @@ function isSafeIconUrl(url) {
     return /^(https?:\/\/|\/|\.\.?\/|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)[;,])/i.test(url.trim());
 }
 
+function encodeBase64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+}
+
+function decodeBase64Utf8(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+}
+
+function getOrCreateDeviceId() {
+    try {
+        let id = localStorage.getItem(DEVICE_ID_LOCAL_KEY);
+        if (!id) {
+            id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+            localStorage.setItem(DEVICE_ID_LOCAL_KEY, id);
+        }
+        return id;
+    } catch {
+        return `dev_${Math.random().toString(36).slice(2, 10)}`;
+    }
+}
+
+function readLocalMeta() {
+    try {
+        const raw = localStorage.getItem(META_LOCAL_KEY);
+        if (!raw) return { updatedAt: 0, deviceId: '' };
+        const parsed = JSON.parse(raw);
+        return {
+            updatedAt: typeof parsed?.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 0,
+            deviceId: typeof parsed?.deviceId === 'string' ? parsed.deviceId : '',
+        };
+    } catch {
+        return { updatedAt: 0, deviceId: '' };
+    }
+}
+
+function writeLocalMeta(meta) {
+    try {
+        localStorage.setItem(
+            META_LOCAL_KEY,
+            JSON.stringify({
+                updatedAt: meta.updatedAt,
+                deviceId: meta.deviceId,
+            })
+        );
+    } catch {
+        // 忽略无痕模式或存储配额异常
+    }
+}
+
+// 解析远端 payload：支持新版信封格式，同时向下兼容历史裸数组格式
+function parseRemoteEnvelope(decodedStr) {
+    const parsed = JSON.parse(decodedStr);
+    const isValidTokens = (arr) =>
+        Array.isArray(arr) && arr.every((item) => typeof item === 'string' && item.length > 0);
+
+    if (isValidTokens(parsed)) {
+        return {
+            updatedAt: 1,
+            deviceId: '',
+            tokens: parsed,
+        };
+    }
+
+    if (parsed && typeof parsed === 'object' && isValidTokens(parsed.tokens)) {
+        return {
+            updatedAt:
+                typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 1,
+            deviceId: typeof parsed.deviceId === 'string' ? parsed.deviceId : '',
+            tokens: parsed.tokens,
+        };
+    }
+
+    return null;
+}
+
+// 比较远端与本地因果顺序：返回 1 表示远端更新，-1 表示本地更新，0 表示已收敛一致
+function compareSyncClock(remote, local) {
+    if (remote.updatedAt > local.updatedAt) return 1;
+    if (remote.updatedAt < local.updatedAt) return -1;
+    if (remote.deviceId === local.deviceId) return 0;
+    return remote.deviceId > local.deviceId ? 1 : -1;
+}
+
 export default definePlugin({
     id: 'scrmux.builtin.toolbar-layout',
     name: 'Toolbar Layout Organizer',
-    version: '1.1.0',
+    version: '1.3.0',
     description: 'Reorder control bar buttons by drag, rank input, and collapsible separator groups.',
     author: 'scrmux',
     scope: 'global',
@@ -60,6 +158,7 @@ export default definePlugin({
         }
 
         const t = (key, fallback, params) => ctx.i18n.t(key, params || fallback, fallback);
+        const currentDeviceId = getOrCreateDeviceId();
 
         // 1. 构建弹窗 DOM
         const backdrop = document.createElement('div');
@@ -138,7 +237,139 @@ export default definePlugin({
         backdrop.appendChild(modal);
         document.body.appendChild(backdrop);
 
-        // 2. 布局演算与排序提交逻辑
+        // 2. 多设备防冲突同步逻辑（LWW + 混合逻辑时钟）
+        let localMeta = readLocalMeta();
+        let localMutationSeq = 0;
+        let syncTimer = null;
+        let isPulling = false;
+
+        async function pushLayoutToBackend(tokens, metaSnapshot) {
+            try {
+                const envelope = {
+                    v: 1,
+                    updatedAt: metaSnapshot.updatedAt,
+                    deviceId: metaSnapshot.deviceId,
+                    tokens,
+                };
+                const res = await fetch(STORAGE_API_URL, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        key_name: STORAGE_KEY,
+                        data: encodeBase64Utf8(JSON.stringify(envelope)),
+                    }),
+                    signal: ctx.signal,
+                });
+
+                if (!res.ok && res.status !== 401) {
+                    console.warn(`[toolbar-layout] Failed to sync layout (${res.status})`);
+                }
+            } catch (err) {
+                if (err?.name !== 'AbortError') {
+                    console.warn('[toolbar-layout] Sync error:', err);
+                }
+            }
+        }
+
+        function scheduleSyncToBackend() {
+            localMutationSeq++;
+            // 保证本地修改时间戳严格单调递增，避免跨设备系统时钟偏差导致更新丢失
+            const nextUpdatedAt = Math.max(Date.now(), localMeta.updatedAt + 1);
+            localMeta = {
+                updatedAt: nextUpdatedAt,
+                deviceId: currentDeviceId,
+            };
+            writeLocalMeta(localMeta);
+
+            if (syncTimer !== null) {
+                clearTimeout(syncTimer);
+            }
+            const metaSnapshot = { ...localMeta };
+            syncTimer = setTimeout(() => {
+                syncTimer = null;
+                pushLayoutToBackend(getTokens(), metaSnapshot);
+            }, 300);
+        }
+
+        function flushSyncToBackend() {
+            if (syncTimer !== null) {
+                clearTimeout(syncTimer);
+                syncTimer = null;
+                pushLayoutToBackend(getTokens(), { ...localMeta });
+            }
+        }
+
+        async function pullLayoutFromBackend() {
+            if (isPulling) return;
+            isPulling = true;
+            const startSeq = localMutationSeq;
+
+            try {
+                const url = `${STORAGE_API_URL}?key=${encodeURIComponent(STORAGE_KEY)}`;
+                const res = await fetch(url, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    signal: ctx.signal,
+                });
+
+                if (!res.ok) return;
+
+                const body = await res.json();
+                // 拉取期间若本机发生了新的用户操作，丢弃本次结果避免覆盖
+                if (localMutationSeq !== startSeq) {
+                    return;
+                }
+
+                // 远端尚无数据时：如果本机已有修改记录，则把本机数据补推到远端
+                if (!body || typeof body.data !== 'string' || !body.data) {
+                    if (localMeta.updatedAt > 0) {
+                        pushLayoutToBackend(getTokens(), { ...localMeta });
+                    }
+                    return;
+                }
+
+                const remote = parseRemoteEnvelope(decodeBase64Utf8(body.data));
+                if (!remote) return;
+
+                const cmp = compareSyncClock(remote, localMeta);
+
+                if (cmp > 0) {
+                    // 远端更新：采纳远端顺序并同步本地元数据，不触发反向推送
+                    localMeta = {
+                        updatedAt: remote.updatedAt,
+                        deviceId: remote.deviceId,
+                    };
+                    writeLocalMeta(localMeta);
+
+                    const currentTokens = getTokens();
+                    const isSame =
+                        remote.tokens.length === currentTokens.length &&
+                        remote.tokens.every((token, idx) => token === currentTokens[idx]);
+
+                    if (!isSame) {
+                        ctx.ui.setToolbarLayout(remote.tokens);
+                        if (!backdrop.hidden) {
+                            renderList();
+                        }
+                    }
+                } else if (cmp < 0) {
+                    // 本地更新（如离线期间修改过）：拒绝旧远端覆盖，主动将本地最新顺序推向远端
+                    pushLayoutToBackend(getTokens(), { ...localMeta });
+                }
+                // cmp === 0：版本一致，两端已收敛，直接跳过，避免因设备插件差异引发循环覆盖
+            } catch (err) {
+                if (err?.name !== 'AbortError') {
+                    console.warn('[toolbar-layout] Failed to load remote layout:', err);
+                }
+            } finally {
+                isPulling = false;
+            }
+        }
+
+        // 3. 布局演算与排序提交逻辑
         function getTokens() {
             return ctx.ui.getToolbarLayout().map((item) => item.token);
         }
@@ -155,6 +386,7 @@ export default definePlugin({
             tokens.splice(clampedTarget, 0, item);
             ctx.ui.setToolbarLayout(tokens);
             renderList();
+            scheduleSyncToBackend();
         }
 
         function insertSpecialToken(prefix) {
@@ -164,6 +396,7 @@ export default definePlugin({
             tokens.push(newToken);
             ctx.ui.setToolbarLayout(tokens);
             renderList();
+            scheduleSyncToBackend();
         }
 
         function removeToken(token) {
@@ -171,6 +404,7 @@ export default definePlugin({
             const tokens = getTokens().filter((item) => item !== token);
             ctx.ui.setToolbarLayout(tokens);
             renderList();
+            scheduleSyncToBackend();
         }
 
         function renderList() {
@@ -342,7 +576,7 @@ export default definePlugin({
             });
         }
 
-        // 3. Steam 风格数字序号输入框交互
+        // 4. Steam 风格数字序号输入框交互
         function bindRankInput(input, currentIndex, totalCount) {
             let committed = false;
 
@@ -380,7 +614,7 @@ export default definePlugin({
             input.addEventListener('blur', commitValue);
         }
 
-        // 4. 基于 transform 的无 DOM 移动拖拽重排（解决连续跨多格拖拽中断问题）
+        // 5. 基于 transform 的无 DOM 移动拖拽重排
         function bindRowDrag(handle, row, fromIndex) {
             handle.addEventListener('pointerdown', (e) => {
                 if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -389,7 +623,7 @@ export default definePlugin({
 
                 const rows = Array.from(listEl.querySelectorAll('.scrmux-tbe-row'));
                 const rowCenters = rows.map((r) => r.offsetTop + r.offsetHeight / 2);
-                const rowHeights = rows.map((r) => r.offsetHeight + 6); // 含 6px flex gap
+                const rowHeights = rows.map((r) => r.offsetHeight + 6);
                 const shiftAmount = rowHeights[fromIndex];
 
                 const startClientY = e.clientY;
@@ -484,14 +718,16 @@ export default definePlugin({
             });
         }
 
-        // 5. 弹窗开关与事件绑定
+        // 6. 弹窗开关与事件绑定
         function openEditor() {
             renderList();
             backdrop.hidden = false;
+            pullLayoutFromBackend();
         }
 
         function closeEditor() {
             backdrop.hidden = true;
+            flushSyncToBackend();
         }
 
         addSepBtn.addEventListener('click', () => insertSpecialToken('sep'), { signal: ctx.signal });
@@ -501,6 +737,7 @@ export default definePlugin({
             () => {
                 ctx.ui.resetToolbarLayout();
                 renderList();
+                scheduleSyncToBackend();
                 ctx.ui.toast(t('toolbar_layout_reset_done', 'Toolbar layout reset to default'), 1600);
             },
             { signal: ctx.signal }
@@ -526,13 +763,31 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
+        // 切回浏览器标签页或窗口重新获得焦点时拉取远端最新顺序，减少多端编辑冲突窗口
+        document.addEventListener(
+            'visibilitychange',
+            () => {
+                if (document.visibilityState === 'visible') {
+                    pullLayoutFromBackend();
+                }
+            },
+            { signal: ctx.signal }
+        );
+
         ctx.ui.addButton({
             id: 'toolbarLayoutBtn',
             onClick: openEditor,
         });
         ctx.ui.onConfigure(openEditor);
 
+        // 初始化时静默拉取一次云端布局
+        pullLayoutFromBackend();
+
         ctx.onCleanup(() => {
+            if (syncTimer !== null) {
+                clearTimeout(syncTimer);
+                syncTimer = null;
+            }
             backdrop.remove();
             styleLink?.remove();
         });
