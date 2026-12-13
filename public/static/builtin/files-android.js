@@ -26,6 +26,77 @@ const DROP_OVERLAY_CSS = `
         0%, 100% { transform: translateY(-6px); }
         50% { transform: translateY(6px); }
     }
+    .android-file-manager:not([hidden]) {
+    position: absolute;
+    z-index: 100;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: min(380px, calc(100% - 24px));
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    background: #222;
+    border: 1px solid #555;
+    border-radius: 10px;
+    color: #eee;
+    box-shadow: 0 4px 20px #000a;
+    transform-origin: right center;
+    animation: android-file-manager-open 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+
+    @keyframes android-file-manager-open {
+        from {
+            opacity: 0;
+            transform: translateX(12px) scale(0.94);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(0) scale(1);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .android-file-manager:not([hidden]) {
+            animation: none;
+        }
+    }
+
+    .android-file-header, .android-file-navigation {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px;
+        border-bottom: 1px solid #444;
+    }
+
+    .android-file-header strong, .android-file-navigation [data-path] {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .android-file-manager button {
+        border: 0;
+        border-radius: 5px;
+        padding: 6px 10px;
+        color: inherit;
+        background: #393939;
+        cursor: pointer;
+    }
+
+    .android-file-manager button:hover { background: #505050; }
+    .android-file-manager button:disabled { opacity: .4; cursor: default; }
+    .android-file-status { padding: 8px 10px; overflow-wrap: anywhere; }
+    .android-file-status:empty { display: none; }
+    .android-file-list { overflow-y: auto; padding: 6px; }
+    .android-file-list .android-file-item {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        overflow-wrap: anywhere;
+    }
 `;
 
 export const FILES_ANDROID_TOOLBAR_BUTTONS = [
