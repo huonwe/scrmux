@@ -5,7 +5,7 @@ const srCanvas = document.getElementById('canvas-sr');
 const inputSurface = document.getElementById('input-surface');
 const canvasContainer = document.getElementById('screen-container');
 
-const toolbarContainer = document.querySelector('.controls-container');
+const toolbarContainer = document.getElementById('toolbar-container');
 
 remoteCanvas.style.touchAction = 'none';
 remoteCanvas.style.overscrollBehavior = 'none';
@@ -106,45 +106,21 @@ export function ShowToast(message, duration = 1000) {
     if (!toast) {
         toast = document.createElement('div');
         toast.id = 'scrmux-toast';
-
-        Object.assign(toast.style, {
-            position: 'fixed',
-            top: '-60px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            backgroundColor: 'rgba(33, 33, 33, 0.95)',
-            color: '#ffffff',
-            padding: '12px 24px',
-            borderRadius: '8px',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
-            zIndex: '2147483647',
-            fontSize: '14px',
-            fontWeight: '500',
-            pointerEvents: 'none',
-            transition: 'top 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease',
-            opacity: '0',
-            whiteSpace: 'nowrap',
-            maxWidth: '90%',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-        });
-
+        toast.className = 'scrmux-toast';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
         host.appendChild(toast);
         // 触发一次重排，确保首次创建时的下滑过渡动画正常生效
         void toast.offsetHeight;
     } else if (toast.parentElement !== host) {
         host.appendChild(toast);
+        void toast.offsetHeight;
     }
 
-    toast.style.zIndex = '2147483647';
     toast.textContent = message;
 
     requestAnimationFrame(() => {
-        toast.style.top = '24px';
-        toast.style.opacity = '1';
+        toast.classList.add('is-visible');
     });
 
     if (toast.timeoutId) {
@@ -152,11 +128,9 @@ export function ShowToast(message, duration = 1000) {
     }
 
     toast.timeoutId = setTimeout(() => {
-        toast.style.top = '-60px';
-        toast.style.opacity = '0';
+        toast.classList.remove('is-visible');
     }, duration);
 }
-
 
 export function RequestFullScreen() {
     console.log("Attempting to toggle fullscreen");

@@ -87,7 +87,7 @@ body::before {
 
 
 /* 独立浮动工具栏外壳（z-index 高于 status-overlay 的 45，低于弹窗的 2000） */
-.controls-container {
+.toolbar-container {
     --scrmux-tb-bg: rgba(24, 24, 28, 0.84);
     --scrmux-tb-backdrop: blur(12px);
     --scrmux-tb-border: 1px solid rgba(255, 255, 255, 0.14);
@@ -131,12 +131,12 @@ body::before {
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.controls-container.is-dragging {
+.toolbar-container.is-dragging {
     transition: none;
     cursor: grabbing;
 }
 
-.controls-container[data-orientation='horizontal'] {
+.toolbar-container[data-orientation='horizontal'] {
     flex-direction: row;
 }
 
@@ -199,13 +199,13 @@ body::before {
     flex-shrink: 0;
 }
 
-.controls-container[data-orientation='vertical'] .scrmux-tb-sep {
+.toolbar-container[data-orientation='vertical'] .scrmux-tb-sep {
     width: 65%;
     height: 1px;
     margin: 2px 0;
 }
 
-.controls-container[data-orientation='horizontal'] .scrmux-tb-sep {
+.toolbar-container[data-orientation='horizontal'] .scrmux-tb-sep {
     width: 1px;
     height: 65%;
     margin: 0 2px;
@@ -232,4 +232,53 @@ body::before {
         opacity: 1;
         transform: scale(1);
     }
+}
+
+/* =========================================================================
+   全局顶部 Toast 提示（z-index 置于最高层，确保全屏与弹窗之上均可见）
+   ========================================================================= */
+
+.scrmux-toast {
+    --scrmux-toast-bg: rgba(33, 33, 33, 0.95);
+    --scrmux-toast-backdrop: blur(10px);
+    --scrmux-toast-color: #ffffff;
+    --scrmux-toast-border: 1px solid rgba(255, 255, 255, 0.12);
+    --scrmux-toast-radius: 8px;
+    --scrmux-toast-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    --scrmux-toast-padding: 12px 24px;
+    --scrmux-toast-font-size: 14px;
+    --scrmux-toast-font-weight: 500;
+
+    position: fixed;
+    top: -60px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 90%;
+    padding: var(--scrmux-toast-padding);
+    border-radius: var(--scrmux-toast-radius);
+    border: var(--scrmux-toast-border);
+    background: var(--scrmux-toast-bg);
+    backdrop-filter: var(--scrmux-toast-backdrop);
+    -webkit-backdrop-filter: var(--scrmux-toast-backdrop);
+    box-shadow: var(--scrmux-toast-shadow);
+    color: var(--scrmux-toast-color);
+    font-size: var(--scrmux-toast-font-size);
+    font-weight: var(--scrmux-toast-font-weight);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+        top 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.4s ease;
+}
+
+.scrmux-toast.is-visible {
+    top: 24px;
+    opacity: 1;
 }

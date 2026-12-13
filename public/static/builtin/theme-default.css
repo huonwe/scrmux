@@ -2,7 +2,7 @@
    Floating Toolbar Core Layout & Default Theme Tokens
    ========================================================================= */
 
-.controls-container {
+.toolbar-container {
     --scrmux-tb-bg: rgba(24, 24, 28, 0.84);
     --scrmux-tb-backdrop: blur(12px);
     --scrmux-tb-border: 1px solid rgba(255, 255, 255, 0.14);
@@ -46,12 +46,12 @@
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.controls-container.is-dragging {
+.toolbar-container.is-dragging {
     transition: none;
     cursor: grabbing;
 }
 
-.controls-container[data-orientation='horizontal'] {
+.toolbar-container[data-orientation='horizontal'] {
     flex-direction: row;
 }
 
@@ -113,13 +113,13 @@
     flex-shrink: 0;
 }
 
-.controls-container[data-orientation='vertical'] .scrmux-tb-sep {
+.toolbar-container[data-orientation='vertical'] .scrmux-tb-sep {
     width: 65%;
     height: 1px;
     margin: 2px 0;
 }
 
-.controls-container[data-orientation='horizontal'] .scrmux-tb-sep {
+.toolbar-container[data-orientation='horizontal'] .scrmux-tb-sep {
     width: 1px;
     height: 65%;
     margin: 0 2px;
