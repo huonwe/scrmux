@@ -1,0 +1,192 @@
+/* =========================================================================
+   Interactive Web Terminal (scrmux.builtin.terminal)
+   ========================================================================= */
+
+.scrmux-term-win {
+    --scrmux-term-bg: rgba(20, 22, 28, 0.92);
+    --scrmux-term-header-bg: rgba(255, 255, 255, 0.04);
+    --scrmux-term-border: 1px solid rgba(255, 255, 255, 0.14);
+    --scrmux-term-radius: 14px;
+    --scrmux-term-shadow: 0 16px 44px rgba(0, 0, 0, 0.52);
+    --scrmux-term-text: rgba(255, 255, 255, 0.9);
+    --scrmux-term-muted: rgba(255, 255, 255, 0.5);
+    --scrmux-term-btn-hover: rgba(255, 255, 255, 0.12);
+
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 600;
+    width: 580px;
+    height: 360px;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--scrmux-term-radius);
+    border: var(--scrmux-term-border);
+    background: var(--scrmux-term-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: var(--scrmux-term-shadow);
+    color: var(--scrmux-term-text);
+    box-sizing: border-box;
+    overflow: hidden;
+    user-select: none;
+}
+
+.scrmux-term-win[hidden] {
+    display: none;
+}
+
+.scrmux-term-win.is-interacting {
+    transition: none;
+}
+
+.scrmux-term-win.is-maximized {
+    border-radius: 10px;
+}
+
+/* 标题栏 */
+.scrmux-term-titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 38px;
+    padding: 0 10px 0 14px;
+    background: var(--scrmux-term-header-bg);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    cursor: grab;
+    flex-shrink: 0;
+    touch-action: none;
+}
+
+.scrmux-term-win.is-interacting .scrmux-term-titlebar {
+    cursor: grabbing;
+}
+
+.scrmux-term-win.is-maximized .scrmux-term-titlebar {
+    cursor: default;
+}
+
+.scrmux-term-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.scrmux-term-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
+    flex-shrink: 0;
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.scrmux-term-status-dot.is-connected {
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.75);
+}
+
+.scrmux-term-status-dot.is-disconnected {
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
+}
+
+.scrmux-term-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.scrmux-term-meta {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    color: var(--scrmux-term-muted);
+}
+
+.scrmux-term-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.scrmux-term-btn {
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--scrmux-term-text);
+    font-size: 13px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.scrmux-term-btn:hover {
+    background: var(--scrmux-term-btn-hover);
+}
+
+.scrmux-term-btn-close:hover {
+    background: rgba(239, 68, 68, 0.24);
+    color: #fca5a5;
+}
+
+/* 终端内容区 */
+.scrmux-term-body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 8px 10px;
+    box-sizing: border-box;
+    user-select: text;
+}
+
+.scrmux-term-host {
+    width: 100%;
+    height: 100%;
+}
+
+.scrmux-term-host .xterm-viewport {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+
+.scrmux-term-host .xterm,
+.scrmux-term-host .xterm-viewport,
+.scrmux-term-host .xterm-screen,
+.scrmux-term-host .xterm-rows {
+    background-color: transparent !important;
+}
+
+/* 八向缩放手柄 */
+.scrmux-term-resizer {
+    position: absolute;
+    z-index: 2;
+    touch-action: none;
+}
+
+.scrmux-term-win.is-maximized .scrmux-term-resizer {
+    display: none;
+}
+
+
+
+.scrmux-term-resizer[data-dir='n']  { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.scrmux-term-resizer[data-dir='s']  { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.scrmux-term-resizer[data-dir='e']  { top: 8px; bottom: 8px; right: 0; width: 5px; cursor: ew-resize; }
+.scrmux-term-resizer[data-dir='w']  { top: 8px; bottom: 8px; left: 0; width: 5px; cursor: ew-resize; }
+.scrmux-term-resizer[data-dir='nw'] { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.scrmux-term-resizer[data-dir='ne'] { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.scrmux-term-resizer[data-dir='sw'] { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.scrmux-term-resizer[data-dir='se'] { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }

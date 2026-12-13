@@ -3,101 +3,7 @@ import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 
 const FILES_ICON_PATH = 'M10 4H2v16h20V6H12l-2-2zm10 14H4V8h16v10z';
 
-const DROP_OVERLAY_CSS = `
-    .file-drop-overlay {
-        position: absolute; inset: 0; z-index: 9999;
-        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-        background: rgba(30, 120, 255, 0.18);
-        border: 3px dashed rgba(90, 160, 255, 0.95);
-        border-radius: 12px; box-sizing: border-box;
-        color: #fff; font-size: 18px; pointer-events: none;
-        opacity: 0; transition: opacity 0.2s ease;
-        animation: fileDropPulse 1.4s ease-in-out infinite;
-    }
-
-    .file-drop-overlay.show { opacity: 1; }
-    .file-drop-overlay svg { width: 64px; height: 64px; fill: #fff; animation: fileDropBounce 1s ease-in-out infinite; }
-    .file-drop-overlay .hint { font-size: 14px; opacity: 0.85; }
-    @keyframes fileDropPulse {
-        0%, 100% { box-shadow: inset 0 0 0 0 rgba(90,160,255,0.0); }
-        50% { box-shadow: inset 0 0 40px 6px rgba(90,160,255,0.45); }
-    }
-    @keyframes fileDropBounce {
-        0%, 100% { transform: translateY(-6px); }
-        50% { transform: translateY(6px); }
-    }
-    .android-file-manager:not([hidden]) {
-    position: absolute;
-    z-index: 100;
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
-    width: min(380px, calc(100% - 24px));
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    background: #222;
-    border: 1px solid #555;
-    border-radius: 10px;
-    color: #eee;
-    box-shadow: 0 4px 20px #000a;
-    transform-origin: right center;
-    animation: android-file-manager-open 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    }
-
-    @keyframes android-file-manager-open {
-        from {
-            opacity: 0;
-            transform: translateX(12px) scale(0.94);
-        }
-        to {
-            opacity: 1;
-            transform: translateX(0) scale(1);
-        }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .android-file-manager:not([hidden]) {
-            animation: none;
-        }
-    }
-
-    .android-file-header, .android-file-navigation {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 10px;
-        border-bottom: 1px solid #444;
-    }
-
-    .android-file-header strong, .android-file-navigation [data-path] {
-        flex: 1;
-        min-width: 0;
-        overflow-wrap: anywhere;
-    }
-
-    .android-file-manager button {
-        border: 0;
-        border-radius: 5px;
-        padding: 6px 10px;
-        color: inherit;
-        background: #393939;
-        cursor: pointer;
-    }
-
-    .android-file-manager button:hover { background: #505050; }
-    .android-file-manager button:disabled { opacity: .4; cursor: default; }
-    .android-file-status { padding: 8px 10px; overflow-wrap: anywhere; }
-    .android-file-status:empty { display: none; }
-    .android-file-list { overflow-y: auto; padding: 6px; }
-    .android-file-list .android-file-item {
-        display: block;
-        width: 100%;
-        text-align: left;
-        background: transparent;
-        overflow-wrap: anywhere;
-    }
-`;
+const CSS_URL = new URL('./files-android.css', import.meta.url).href;
 
 export const FILES_ANDROID_TOOLBAR_BUTTONS = [
     {
@@ -134,27 +40,31 @@ export default definePlugin({
         }
 
         // 1. 注入样式表（插件卸载时由 ctx.ui 自动移除）
-        ctx.ui.injectStyle(DROP_OVERLAY_CSS);
+        ctx.ui.injectStyleUrl(CSS_URL);
 
         // 2. 初始化文件管理器弹窗与工具栏按钮
         initFileManager(ctx, container);
 
         // 3. 创建拖拽提示遮罩层（由 ctx.ui 追踪，卸载时自动清理）
-        const overlay = ctx.ui.createOverlay('file-drop-overlay');
-        // 清除 createOverlay 默认内联 zIndex: 20，交由 .file-drop-overlay 样式的 z-index: 9999 控制
+        const overlay = ctx.ui.createOverlay('scrmux-files-drop-overlay');
+        // 清除 createOverlay 默认内联 zIndex: 20，交由 .scrmux-files-drop-overlay 样式的 z-index: 9999 控制
         overlay.style.zIndex = '';
         overlay.innerHTML = `
-            <svg viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
-            <div>${ctx.i18n.t('file_drop_title')}</div>
-            <div class="hint">${ctx.i18n.t('file_drop_hint')}</div>`;
+            <svg class="scrmux-files-drop-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/>
+            </svg>
+            <div class="scrmux-files-drop-title"></div>
+            <div class="scrmux-files-drop-hint"></div>`;
+        overlay.querySelector('.scrmux-files-drop-title').textContent = ctx.i18n.t('file_drop_title');
+        overlay.querySelector('.scrmux-files-drop-hint').textContent = ctx.i18n.t('file_drop_hint');
 
         let depth = 0; // dragenter/dragleave 会在子元素间反复触发，用计数避免闪烁
 
         const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
-        const showOverlay = () => overlay.classList.add('show');
+        const showOverlay = () => overlay.classList.add('is-visible');
         const hideOverlay = () => {
             depth = 0;
-            overlay.classList.remove('show');
+            overlay.classList.remove('is-visible');
         };
 
         async function pushFile(file) {
@@ -290,28 +200,37 @@ export default definePlugin({
 });
 
 function initFileManager(ctx, container) {
+    const EDGE_MARGIN = 12;
+
     const panel = document.createElement('section');
-    panel.className = 'android-file-manager';
+    panel.className = 'scrmux-files-panel';
     panel.hidden = true;
     panel.setAttribute('aria-label', ctx.i18n.t('file_manager'));
     panel.innerHTML = `
-        <div class="android-file-header">
-            <strong data-title></strong>
-            <button type="button" data-close></button>
+        <div class="scrmux-files-header">
+            <strong class="scrmux-files-title" data-title></strong>
+            <button type="button" class="scrmux-files-icon-btn" data-close></button>
         </div>
-        <div class="android-file-navigation">
-            <button type="button" data-up></button>
-            <span data-path></span>
-            <button type="button" data-refresh></button>
+        <div class="scrmux-files-nav">
+            <button type="button" class="scrmux-files-nav-btn" data-up></button>
+            <span class="scrmux-files-path" data-path></span>
+            <button type="button" class="scrmux-files-nav-btn" data-refresh></button>
         </div>
-        <div class="android-file-status" role="status"></div>
-        <div class="android-file-list"></div>`;
+        <div class="scrmux-files-status" role="status"></div>
+        <div class="scrmux-files-list"></div>`;
     container.appendChild(panel);
     // 插件卸载时确保移除面板 DOM
     ctx.onCleanup(() => panel.remove());
 
-    panel.querySelector('[data-title]').textContent = ctx.i18n.t('file_manager');
-    const close = panel.querySelector('[data-close]');
+    // 阻断面板内的指针与滚轮事件向底层 #input-surface 穿透
+    for (const evt of ['pointerdown', 'wheel', 'touchstart']) {
+        panel.addEventListener(evt, (e) => e.stopPropagation(), { signal: ctx.signal });
+    }
+
+    const header = panel.querySelector('.scrmux-files-header');
+    header.querySelector('[data-title]').textContent = ctx.i18n.t('file_manager');
+
+    const close = header.querySelector('[data-close]');
     close.textContent = '×';
     close.title = ctx.i18n.t('file_close');
     close.setAttribute('aria-label', close.title);
@@ -327,11 +246,100 @@ function initFileManager(ctx, container) {
     refresh.setAttribute('aria-label', refresh.title);
 
     const pathLabel = panel.querySelector('[data-path]');
-    const status = panel.querySelector('.android-file-status');
-    const list = panel.querySelector('.android-file-list');
+    const status = panel.querySelector('.scrmux-files-status');
+    const list = panel.querySelector('.scrmux-files-list');
 
     let currentPath = '/sdcard';
     let requestID = 0;
+
+    // 拖拽位移状态
+    let posX = 0;
+    let posY = 0;
+    let hasCustomPosition = false;
+
+    function applyPosition(rawX, rawY) {
+        const rect = panel.getBoundingClientRect();
+        const w = rect.width || 360;
+        const h = rect.height || 260;
+        const maxX = Math.max(EDGE_MARGIN, window.innerWidth - w - EDGE_MARGIN);
+        const maxY = Math.max(EDGE_MARGIN, window.innerHeight - h - EDGE_MARGIN);
+
+        posX = Math.round(Math.max(EDGE_MARGIN, Math.min(maxX, rawX)));
+        posY = Math.round(Math.max(EDGE_MARGIN, Math.min(maxY, rawY)));
+        panel.style.transform = `translate3d(${posX}px, ${posY}px, 0)`;
+    }
+
+    function bindPanelDrag() {
+        let pointerId = null;
+        let startClientX = 0;
+        let startClientY = 0;
+        let originX = 0;
+        let originY = 0;
+
+        header.addEventListener(
+            'pointerdown',
+            (e) => {
+                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                if (e.target.closest('button')) return;
+
+                pointerId = e.pointerId;
+                startClientX = e.clientX;
+                startClientY = e.clientY;
+                originX = posX;
+                originY = posY;
+                panel.classList.add('is-dragging');
+                header.setPointerCapture(pointerId);
+            },
+            { signal: ctx.signal }
+        );
+
+        header.addEventListener(
+            'pointermove',
+            (e) => {
+                if (e.pointerId !== pointerId) return;
+                hasCustomPosition = true;
+                applyPosition(
+                    originX + (e.clientX - startClientX),
+                    originY + (e.clientY - startClientY)
+                );
+            },
+            { signal: ctx.signal }
+        );
+
+        const endDrag = (e) => {
+            if (e.pointerId !== pointerId) return;
+            if (header.hasPointerCapture(pointerId)) {
+                header.releasePointerCapture(pointerId);
+            }
+            pointerId = null;
+            panel.classList.remove('is-dragging');
+        };
+
+        header.addEventListener('pointerup', endDrag, { signal: ctx.signal });
+        header.addEventListener('pointercancel', endDrag, { signal: ctx.signal });
+
+        window.addEventListener(
+            'resize',
+            () => {
+                if (!panel.hidden) {
+                    applyPosition(posX, posY);
+                }
+            },
+            { signal: ctx.signal }
+        );
+
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(() => {
+                if (!panel.hidden) {
+                    applyPosition(posX, posY);
+                }
+            });
+            ro.observe(panel);
+            ctx.signal.addEventListener('abort', () => ro.disconnect(), { once: true });
+        }
+    }
+
+    bindPanelDrag();
 
     function apiURL(endpoint, path) {
         const params = new URLSearchParams({ session_id: ctx.net.getSessionId() || '', path });
@@ -389,11 +397,13 @@ function initFileManager(ctx, container) {
             for (const file of data.files) {
                 const item = document.createElement('button');
                 item.type = 'button';
-                item.className = 'android-file-item';
+                item.className = 'scrmux-files-item';
                 item.textContent = `${file.is_dir ? '📁' : '📄'} ${file.name}`;
                 const filePath = `${data.path === '/' ? '' : data.path}/${file.name}`;
-                item.addEventListener('click', () =>
-                    file.is_dir ? load(filePath) : download(filePath, file.name)
+                item.addEventListener(
+                    'click',
+                    () => (file.is_dir ? load(filePath) : download(filePath, file.name)),
+                    { signal: ctx.signal }
                 );
                 list.appendChild(item);
             }
@@ -404,14 +414,31 @@ function initFileManager(ctx, container) {
         }
     }
 
+    const setPanelOpen = (open) => {
+        panel.hidden = !open;
+        toggleBtn.classList.toggle('is-active', open);
+        toggleBtn.classList.toggle('active', open);
+        toggleBtn.setAttribute('aria-pressed', String(open));
+
+        if (open) {
+            if (!hasCustomPosition) {
+                const rect = panel.getBoundingClientRect();
+                applyPosition(
+                    (window.innerWidth - rect.width) / 2,
+                    (window.innerHeight - rect.height) / 2
+                );
+            } else {
+                applyPosition(posX, posY);
+            }
+        }
+    };
+
     // 按 id 认领 manifest.toolbarButtons 中声明的按钮并同步面板开关态
     const toggleBtn = ctx.ui.addButton({
         id: 'android-files-btn',
         onClick: () => {
             const nextOpen = panel.hidden;
-            panel.hidden = !nextOpen;
-            toggleBtn.classList.toggle('active', nextOpen);
-            toggleBtn.setAttribute('aria-pressed', String(nextOpen));
+            setPanelOpen(nextOpen);
             if (nextOpen) load(currentPath);
         },
     });
@@ -419,11 +446,7 @@ function initFileManager(ctx, container) {
 
     close.addEventListener(
         'click',
-        () => {
-            panel.hidden = true;
-            toggleBtn.classList.remove('active');
-            toggleBtn.setAttribute('aria-pressed', 'false');
-        },
+        () => setPanelOpen(false),
         { signal: ctx.signal }
     );
 

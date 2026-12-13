@@ -5,7 +5,7 @@ export const BUILTIN_PLUGIN_URLS = [
     '/static/builtin/share.js',
     '/static/builtin/buttons-android.js',
     '/static/builtin/files-android.js',
-    '/static/builtin/shell-android.js',
+    '/static/builtin/web-terminal.js',
     '/static/builtin/trackpad.js',
     '/static/builtin/ocr-translate.js',
     '/static/builtin/fullscreen.js',

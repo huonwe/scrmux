@@ -6,7 +6,7 @@ import { FitAddon } from 'https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/+
 const TERMINAL_ICON_PATH =
     'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM7.5 15l-1.4-1.4L8.7 11 6.1 8.4 7.5 7l4 4-4 4zm7.5 0h-4v-2h4v2z';
 
-const SHELL_CSS_URL = new URL('./shell-android.css', import.meta.url).href;
+const SHELL_CSS_URL = new URL('./web-terminal.css', import.meta.url).href;
 
 let xtermCssLink = document.getElementById('xterm-css');
 if (!xtermCssLink) {
@@ -42,14 +42,8 @@ export default definePlugin({
     toolbarButtons: SHELL_ANDROID_TOOLBAR_BUTTONS,
 
     setup(ctx) {
-        let styleLink = document.getElementById('scrmux-shell-android-css');
-        if (!styleLink) {
-            styleLink = document.createElement('link');
-            styleLink.id = 'scrmux-shell-android-css';
-            styleLink.rel = 'stylesheet';
-            styleLink.href = SHELL_CSS_URL;
-            document.head.appendChild(styleLink);
-        }
+        // 1. 注入样式表（插件卸载时由 ctx.ui 自动移除）
+        ctx.ui.injectStyleUrl(SHELL_CSS_URL);
 
         let ws = null;
         let term = null;
@@ -60,7 +54,7 @@ export default definePlugin({
         let isMaximized = false;
         let prevRect = null;
 
-        // 1. 构建悬浮窗口 DOM
+        // 2. 构建悬浮窗口 DOM
         const win = ctx.ui.createOverlay('scrmux-term-win');
         win.style.cssText = ''; // 清除默认覆盖层全屏内联样式
         win.hidden = true;
@@ -72,7 +66,9 @@ export default definePlugin({
         titleGroup.className = 'scrmux-term-title-group';
         const statusDot = document.createElement('span');
         statusDot.className = 'scrmux-term-status-dot';
+        statusDot.dataset.status = 'idle';
         const titleText = document.createElement('span');
+        titleText.className = 'scrmux-term-title';
         titleText.textContent = 'Web Terminal';
         const sizeMeta = document.createElement('span');
         sizeMeta.className = 'scrmux-term-meta';
@@ -84,19 +80,22 @@ export default definePlugin({
 
         const reconnectBtn = document.createElement('button');
         reconnectBtn.type = 'button';
-        reconnectBtn.className = 'scrmux-term-win-btn';
+        reconnectBtn.className = 'scrmux-term-btn';
+        reconnectBtn.dataset.action = 'reconnect';
         reconnectBtn.title = 'Reconnect Shell';
         reconnectBtn.textContent = '↻';
 
         const maxBtn = document.createElement('button');
         maxBtn.type = 'button';
-        maxBtn.className = 'scrmux-term-win-btn';
+        maxBtn.className = 'scrmux-term-btn';
+        maxBtn.dataset.action = 'maximize';
         maxBtn.title = 'Maximize / Restore';
         maxBtn.textContent = '□';
 
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
-        closeBtn.className = 'scrmux-term-win-btn close';
+        closeBtn.className = 'scrmux-term-btn scrmux-term-btn-close';
+        closeBtn.dataset.action = 'close';
         closeBtn.title = 'Hide Terminal';
         closeBtn.textContent = '✕';
 
@@ -111,25 +110,25 @@ export default definePlugin({
 
         win.append(titlebar, body);
 
-        // 添加八向 Resize 手柄
+        // 添加八向 Resize 手柄（通过 data-dir 区分方向，避免单字母全局类名）
         const dirs = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
         for (const dir of dirs) {
             const handle = document.createElement('div');
-            handle.className = `scrmux-term-resizer ${dir}`;
+            handle.className = 'scrmux-term-resizer';
             handle.dataset.dir = dir;
             win.appendChild(handle);
         }
 
-        // 2. 阻止窗口内键盘、按下与滚轮事件冒泡到底层（放行 move/up 让 xterm.js 与画布正常结束拖拽）
+        // 3. 阻止窗口内键盘、指针按下与滚轮事件冒泡到底层 #input-surface
         const stopEvents = [
             'keydown', 'keyup', 'keypress',
-            'mousedown', 'touchstart', 'wheel',
+            'pointerdown', 'mousedown', 'touchstart', 'wheel',
         ];
         for (const evt of stopEvents) {
             win.addEventListener(evt, (e) => e.stopPropagation(), { signal: ctx.signal });
         }
 
-        // 3. 窗口定位、边界钳制与最大化控制
+        // 4. 窗口定位、边界钳制与最大化控制
         function getParentBounds() {
             const parent = win.parentElement || document.body;
             const rect = parent.getBoundingClientRect();
@@ -203,7 +202,7 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        // 4. 拖拽移动逻辑
+        // 5. 拖拽移动逻辑
         titlebar.addEventListener(
             'pointerdown',
             (e) => {
@@ -245,7 +244,7 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        // 5. 八向缩放逻辑
+        // 6. 八向缩放逻辑
         win.addEventListener(
             'pointerdown',
             (e) => {
@@ -320,11 +319,11 @@ export default definePlugin({
             { signal: ctx.signal }
         );
 
-        // 6. xterm.js 与 WebSocket 通信
+        // 7. xterm.js 与 WebSocket 通信
         function setStatus(state) {
-            statusDot.classList.remove('connected', 'disconnected');
-            if (state === 'connected') statusDot.classList.add('connected');
-            if (state === 'disconnected') statusDot.classList.add('disconnected');
+            statusDot.dataset.status = state;
+            statusDot.classList.toggle('is-connected', state === 'connected');
+            statusDot.classList.toggle('is-disconnected', state === 'disconnected');
         }
 
         function sendResize(cols, rows) {
@@ -389,10 +388,11 @@ export default definePlugin({
         function ensureInitialized() {
             if (!term) {
                 term = new Terminal({
+                    allowTransparency: true,
                     cursorBlink: true,
                     fontSize: 13,
                     fontFamily: 'JetBrains Mono, Menlo, Consolas, monospace',
-                    theme: { background: 'transparent' },
+                    theme: { background: 'rgba(0, 0, 0, 0)' },
                 });
                 fitAddon = new FitAddon();
                 term.loadAddon(fitAddon);
@@ -412,7 +412,6 @@ export default definePlugin({
                 resizeObserver = new ResizeObserver(() => scheduleFit());
                 resizeObserver.observe(termHost);
 
-                // 样式与字体加载后的重绘
                 xtermCssLink.addEventListener(
                     'load',
                     () => {
@@ -436,7 +435,7 @@ export default definePlugin({
             }
         }
 
-        // 7. 按 id 认领 manifest.toolbarButtons 中声明的按钮并同步窗口开关态
+        // 8. 按 id 认领 manifest.toolbarButtons 中声明的按钮并同步窗口开关态
         const btn = ctx.ui.addButton({
             id: 'terminalToggleBtn',
             onClick: () => setWindowVisible(win.hidden),
@@ -445,6 +444,7 @@ export default definePlugin({
 
         function setWindowVisible(visible) {
             win.hidden = !visible;
+            btn.classList.toggle('is-active', visible);
             btn.classList.toggle('active', visible);
             btn.setAttribute('aria-pressed', String(visible));
             if (visible) {
@@ -495,7 +495,6 @@ export default definePlugin({
                 ws.close();
             }
             term?.dispose();
-            styleLink?.remove();
         });
     },
 });
