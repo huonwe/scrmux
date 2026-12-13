@@ -9,6 +9,9 @@ import (
 )
 
 func (s *ViewSession) sendControl(event sdriver.Event) error {
+	if s.ShouldClose {
+		return errors.New("session should already closed")
+	}
 	if s.Permission&PERMISSION_INPUT == 0 {
 		return errors.New("session does not have input permission")
 	}
