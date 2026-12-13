@@ -1,0 +1,147 @@
+/* 独立浮动工具栏外壳（z-index 高于 status-overlay 的 45，低于弹窗的 2000） */
+.controls-container {
+    --scrmux-tb-bg: rgba(24, 24, 28, 0.84);
+    --scrmux-tb-backdrop: blur(12px);
+    --scrmux-tb-border: 1px solid rgba(255, 255, 255, 0.14);
+    --scrmux-tb-radius: 14px;
+    --scrmux-tb-shadow: 0 8px 28px rgba(0, 0, 0, 0.36);
+    --scrmux-tb-padding: 6px;
+    --scrmux-tb-gap: 6px;
+    --scrmux-tb-width: auto;
+    --scrmux-tb-height: auto;
+    --scrmux-tb-btn-size: 36px;
+    --scrmux-tb-icon-size: 18px;
+    --scrmux-tb-btn-bg: transparent;
+    --scrmux-tb-btn-border: 1px solid transparent;
+    --scrmux-tb-btn-color: rgba(255, 255, 255, 0.88);
+    --scrmux-tb-btn-hover-bg: rgba(255, 255, 255, 0.12);
+    --scrmux-tb-btn-active-bg: #3b82f6;
+    --scrmux-tb-btn-active-color: #ffffff;
+    --scrmux-tb-sep-color: rgba(255, 255, 255, 0.16);
+
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: var(--scrmux-tb-width);
+    height: var(--scrmux-tb-height);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    padding: var(--scrmux-tb-padding);
+    border-radius: var(--scrmux-tb-radius);
+    border: var(--scrmux-tb-border);
+    background: var(--scrmux-tb-bg);
+    backdrop-filter: var(--scrmux-tb-backdrop);
+    -webkit-backdrop-filter: var(--scrmux-tb-backdrop);
+    box-shadow: var(--scrmux-tb-shadow);
+    box-sizing: border-box;
+    user-select: none;
+    touch-action: none;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.controls-container.is-dragging {
+    transition: none;
+    cursor: grabbing;
+}
+
+.controls-container[data-orientation='horizontal'] {
+    flex-direction: row;
+}
+
+/* 按钮列表容器（toolbarManager.render 仅重建此层，不触碰外部 chrome 装饰） */
+.scrmux-tb-items {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: inherit;
+    align-items: center;
+    gap: var(--scrmux-tb-gap);
+}
+
+.scrmux-tb-btn {
+    appearance: none;
+    padding: 0;
+    width: var(--scrmux-tb-btn-size);
+    height: var(--scrmux-tb-btn-size);
+    border-radius: calc(var(--scrmux-tb-radius) * 0.65);
+    border: var(--scrmux-tb-btn-border);
+    background: var(--scrmux-tb-btn-bg);
+    color: var(--scrmux-tb-btn-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+        background 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease,
+        transform 0.12s ease;
+}
+
+.scrmux-tb-btn:hover {
+    background: var(--scrmux-tb-btn-hover-bg);
+}
+
+.scrmux-tb-btn:active {
+    transform: scale(0.95);
+}
+
+.scrmux-tb-btn.is-active,
+.scrmux-tb-btn.active,
+.scrmux-tb-btn[data-active='true'] {
+    background: var(--scrmux-tb-btn-active-bg);
+    color: var(--scrmux-tb-btn-active-color);
+}
+
+.scrmux-tb-btn svg,
+.scrmux-tb-btn img {
+    width: var(--scrmux-tb-icon-size);
+    height: var(--scrmux-tb-icon-size);
+    pointer-events: none;
+}
+
+/* 分隔线 */
+.scrmux-tb-sep {
+    background: var(--scrmux-tb-sep-color);
+    flex-shrink: 0;
+}
+
+.controls-container[data-orientation='vertical'] .scrmux-tb-sep {
+    width: 65%;
+    height: 1px;
+    margin: 2px 0;
+}
+
+.controls-container[data-orientation='horizontal'] .scrmux-tb-sep {
+    width: 1px;
+    height: 65%;
+    margin: 0 2px;
+}
+
+/* 折叠组展开动画与指示线 */
+.scrmux-tb-fold-item.is-animating,
+.scrmux-tb-fold-end.is-animating {
+    animation: scrmux-tb-fold-reveal 0.18s ease backwards;
+    animation-delay: calc(var(--scrmux-tb-fold-idx, 0) * 18ms);
+}
+
+.scrmux-tb-fold-end {
+    background: var(--scrmux-tb-fold-accent, var(--scrmux-tb-sep-color));
+    opacity: 0.7;
+}
+
+@keyframes scrmux-tb-fold-reveal {
+    from {
+        opacity: 0;
+        transform: scale(0.86);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}

@@ -13,6 +13,10 @@ const FOLD_MORE_ICON_PATH =
 const FOLD_COLLAPSE_ICON_PATH =
     'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z';
 
+const POS_STORAGE_KEY = 'scrmux.toolbar.floating_pos';
+const EDGE_MARGIN = 12;
+const DRAG_THRESHOLD = 5;
+
 export function isSeparatorToken(token) {
     return typeof token === 'string' && token.startsWith('sep:') && token.length > 4;
 }
@@ -72,6 +76,12 @@ export class ToolbarManager {
         /** @type {HTMLElement | null} */
         this.container = null;
 
+        /** @type {HTMLElement | null} 按钮列表内部承载层，与主题 chrome 装饰节点隔离 */
+        this.itemsEl = null;
+
+        /** @type {AbortController | null} */
+        this.containerAbort = null;
+
         /** @type {string[]} 有序 Token 列表 */
         this.layoutTokens = this.#loadLayout();
 
@@ -87,11 +97,26 @@ export class ToolbarManager {
         /** @type {Set<Function>} */
         this.subscribers = new Set();
 
+        /** @type {Map<string, Set<Function>>} 浮动状态事件监听器 */
+        this.eventListeners = new Map();
+
         this.renderScheduled = false;
         this.autoButtonSeq = 0;
-
-        this.expandedFolds = new Set();
         this.justExpandedToken = null; // 记录刚触发“展开”的 fold token
+
+        this.floatingState = {
+            anchor: 'right',          // 'right' | 'left' | 'top' | 'bottom' | null
+            orientation: 'vertical',  // 'vertical' | 'horizontal'
+            offsetRatio: 0.5,         // 沿贴靠边缘的相对比例 (0 ~ 1)
+            x: 0,
+            y: 0,
+            draggable: true,
+            snap: true,
+            autoOrientation: true,
+            handleSelector: null,
+        };
+
+        this.#restoreFloatingState();
     }
 
     #loadLayout() {
@@ -139,19 +164,383 @@ export class ToolbarManager {
     }
 
     /**
-     * 绑定宿主控制栏 DOM 容器
+     * 绑定宿主控制栏 DOM 容器（作为独立浮动 HUD 挂载）
      * @param {HTMLElement} containerEl
      */
     attachContainer(containerEl) {
+        if (this.containerAbort) {
+            this.containerAbort.abort();
+        }
+        this.containerAbort = new AbortController();
+        const { signal } = this.containerAbort;
+
         this.container = containerEl;
+        this.container.dataset.anchor = this.floatingState.anchor || 'free';
+        this.container.dataset.orientation = this.floatingState.orientation;
+
+        this.itemsEl = document.createElement('div');
+        this.itemsEl.className = 'scrmux-tb-items';
+        this.container.replaceChildren(this.itemsEl);
+
+        this.#bindInputIsolation(signal);
+        this.#bindDragAndSnap(signal);
+        this.#bindViewportClamp(signal);
+
         this.render();
+        requestAnimationFrame(() => this.reposition());
     }
 
-    /**
-     * 将新发现的按钮 Token 插入到默认位置：
-     * - 系统按钮：插入到 sep:system 之前（顶部系统区末尾）
-     * - 普通按钮：追加到列表末尾（sep:system 之后的普通功能区末尾）
-     */
+    // =========================================================================
+    // 浮动定位、吸附与主题装饰 API（供 SDK 代理封装暴露）
+    // =========================================================================
+
+    getFloatingState() {
+        const rect = this.container?.getBoundingClientRect();
+        return {
+            anchor: this.floatingState.anchor,
+            orientation: this.floatingState.orientation,
+            x: this.floatingState.x,
+            y: this.floatingState.y,
+            width: rect?.width || 0,
+            height: rect?.height || 0,
+            draggable: this.floatingState.draggable,
+        };
+    }
+
+    setOrientation(orientation) {
+        if (orientation !== 'vertical' && orientation !== 'horizontal') return;
+        if (this.floatingState.orientation === orientation) return;
+        this.floatingState.orientation = orientation;
+        if (this.container) {
+            this.container.dataset.orientation = orientation;
+        }
+        this.reposition();
+        this.#emitEvent('orientationchange', this.getFloatingState());
+    }
+
+    setAnchor(anchor, offsetRatio = this.floatingState.offsetRatio) {
+        if (!['right', 'left', 'top', 'bottom'].includes(anchor)) return;
+        this.floatingState.anchor = anchor;
+        this.floatingState.offsetRatio = Math.max(0, Math.min(1, offsetRatio));
+
+        if (this.floatingState.autoOrientation) {
+            const nextOri = anchor === 'top' || anchor === 'bottom' ? 'horizontal' : 'vertical';
+            if (this.floatingState.orientation !== nextOri) {
+                this.floatingState.orientation = nextOri;
+                if (this.container) {
+                    this.container.dataset.orientation = nextOri;
+                }
+                this.#emitEvent('orientationchange', this.getFloatingState());
+            }
+        }
+
+        if (this.container) {
+            this.container.dataset.anchor = anchor;
+        }
+        this.reposition();
+        this.#saveFloatingState();
+    }
+
+    setPosition({ x, y }) {
+        if (typeof x !== 'number' || typeof y !== 'number') return;
+        this.floatingState.anchor = null;
+        if (this.container) {
+            this.container.dataset.anchor = 'free';
+        }
+        this.#applyClampedCoords(x, y);
+        this.#saveFloatingState();
+    }
+
+    setDraggable(enabled, options = {}) {
+        this.floatingState.draggable = Boolean(enabled);
+        if (typeof options.snap === 'boolean') {
+            this.floatingState.snap = options.snap;
+        }
+        if (typeof options.autoOrientation === 'boolean') {
+            this.floatingState.autoOrientation = options.autoOrientation;
+        }
+        if ('handleSelector' in options) {
+            this.floatingState.handleSelector = options.handleSelector || null;
+        }
+    }
+
+    addChrome(element, slot = 'before') {
+        if (!this.container || !this.itemsEl || !(element instanceof Element)) {
+            return () => { };
+        }
+        element.setAttribute('data-tb-chrome-slot', slot);
+        if (slot === 'backdrop' && 'style' in element) {
+            element.style.position = 'absolute';
+            element.style.inset = '0';
+            element.style.zIndex = '0';
+            element.style.pointerEvents = 'none';
+            this.container.insertBefore(element, this.container.firstChild);
+        } else if (slot === 'after') {
+            this.container.appendChild(element);
+        } else {
+            this.container.insertBefore(element, this.itemsEl);
+        }
+        this.reposition();
+        return () => {
+            element.remove();
+            this.reposition();
+        };
+    }
+
+    on(event, handler) {
+        if (typeof handler !== 'function') return () => { };
+        if (!this.eventListeners.has(event)) {
+            this.eventListeners.set(event, new Set());
+        }
+        this.eventListeners.get(event).add(handler);
+        return () => this.eventListeners.get(event)?.delete(handler);
+    }
+
+    reposition() {
+        if (!this.container) return;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const rect = this.container.getBoundingClientRect();
+        const w = rect.width || 48;
+        const h = rect.height || 200;
+
+        let targetX = this.floatingState.x;
+        let targetY = this.floatingState.y;
+
+        if (this.floatingState.anchor === 'right') {
+            targetX = vw - w - EDGE_MARGIN;
+            targetY = EDGE_MARGIN + Math.max(0, vh - h - EDGE_MARGIN * 2) * this.floatingState.offsetRatio;
+        } else if (this.floatingState.anchor === 'left') {
+            targetX = EDGE_MARGIN;
+            targetY = EDGE_MARGIN + Math.max(0, vh - h - EDGE_MARGIN * 2) * this.floatingState.offsetRatio;
+        } else if (this.floatingState.anchor === 'top') {
+            targetX = EDGE_MARGIN + Math.max(0, vw - w - EDGE_MARGIN * 2) * this.floatingState.offsetRatio;
+            targetY = EDGE_MARGIN;
+        } else if (this.floatingState.anchor === 'bottom') {
+            targetX = EDGE_MARGIN + Math.max(0, vw - w - EDGE_MARGIN * 2) * this.floatingState.offsetRatio;
+            targetY = vh - h - EDGE_MARGIN;
+        }
+
+        this.#applyClampedCoords(targetX, targetY);
+    }
+
+    #applyClampedCoords(rawX, rawY) {
+        if (!this.container) return;
+        const rect = this.container.getBoundingClientRect();
+        const maxX = Math.max(EDGE_MARGIN, window.innerWidth - (rect.width || 48) - EDGE_MARGIN);
+        const maxY = Math.max(EDGE_MARGIN, window.innerHeight - (rect.height || 48) - EDGE_MARGIN);
+
+        this.floatingState.x = Math.round(Math.max(EDGE_MARGIN, Math.min(maxX, rawX)));
+        this.floatingState.y = Math.round(Math.max(EDGE_MARGIN, Math.min(maxY, rawY)));
+        this.container.style.transform = `translate3d(${this.floatingState.x}px, ${this.floatingState.y}px, 0)`;
+    }
+
+    #bindInputIsolation(signal) {
+        for (const evt of ['pointerdown', 'wheel', 'touchstart']) {
+            this.container.addEventListener(evt, (e) => e.stopPropagation(), { signal });
+        }
+    }
+
+    #bindDragAndSnap(signal) {
+        let pointerId = null;
+        let startClientX = 0;
+        let startClientY = 0;
+        let originX = 0;
+        let originY = 0;
+        let hasDragged = false;
+        let suppressNextClick = false;
+
+        // 拖拽发生后，在捕获阶段吞掉紧随其后的 click，防止松手误触按钮
+        this.container.addEventListener(
+            'click',
+            (e) => {
+                if (suppressNextClick) {
+                    suppressNextClick = false;
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            },
+            { capture: true, signal }
+        );
+
+        this.container.addEventListener(
+            'pointerdown',
+            (e) => {
+                if (!this.floatingState.draggable) return;
+                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                if (
+                    this.floatingState.handleSelector &&
+                    !e.target.closest(this.floatingState.handleSelector)
+                ) {
+                    return;
+                }
+
+                pointerId = e.pointerId;
+                startClientX = e.clientX;
+                startClientY = e.clientY;
+                originX = this.floatingState.x;
+                originY = this.floatingState.y;
+                hasDragged = false;
+            },
+            { signal }
+        );
+
+        this.container.addEventListener(
+            'pointermove',
+            (e) => {
+                if (e.pointerId !== pointerId) return;
+                const dx = e.clientX - startClientX;
+                const dy = e.clientY - startClientY;
+
+                if (!hasDragged) {
+                    if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+                    hasDragged = true;
+                    this.container.classList.add('is-dragging');
+                    this.container.setPointerCapture(pointerId);
+                }
+
+                this.#applyClampedCoords(originX + dx, originY + dy);
+                this.#emitEvent('move', this.getFloatingState());
+            },
+            { signal }
+        );
+
+        const endDrag = (e) => {
+            if (e.pointerId !== pointerId) return;
+            if (this.container.hasPointerCapture(pointerId)) {
+                this.container.releasePointerCapture(pointerId);
+            }
+            pointerId = null;
+            this.container.classList.remove('is-dragging');
+
+            if (!hasDragged) return;
+            suppressNextClick = true;
+            requestAnimationFrame(() => {
+                suppressNextClick = false;
+            });
+
+            if (this.floatingState.snap) {
+                this.#snapToNearestEdge();
+            } else {
+                this.floatingState.anchor = null;
+                this.container.dataset.anchor = 'free';
+                this.#saveFloatingState();
+            }
+        };
+
+        this.container.addEventListener('pointerup', endDrag, { signal });
+        this.container.addEventListener('pointercancel', endDrag, { signal });
+    }
+
+    #snapToNearestEdge() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const rect = this.container.getBoundingClientRect();
+
+        const distances = [
+            { edge: 'left', dist: rect.left },
+            { edge: 'right', dist: vw - rect.right },
+            { edge: 'top', dist: rect.top },
+            { edge: 'bottom', dist: vh - rect.bottom },
+        ];
+        distances.sort((a, b) => a.dist - b.dist);
+        const nearest = distances[0].edge;
+
+        // 先切换横竖方向，再按新尺寸计算沿边比例
+        if (this.floatingState.autoOrientation) {
+            const nextOri = nearest === 'top' || nearest === 'bottom' ? 'horizontal' : 'vertical';
+            if (this.floatingState.orientation !== nextOri) {
+                this.floatingState.orientation = nextOri;
+                this.container.dataset.orientation = nextOri;
+                this.#emitEvent('orientationchange', this.getFloatingState());
+            }
+        }
+
+        const updatedRect = this.container.getBoundingClientRect();
+        let ratio = 0.5;
+        if (nearest === 'left' || nearest === 'right') {
+            const span = Math.max(1, vh - updatedRect.height - EDGE_MARGIN * 2);
+            ratio = (this.floatingState.y - EDGE_MARGIN) / span;
+        } else {
+            const span = Math.max(1, vw - updatedRect.width - EDGE_MARGIN * 2);
+            ratio = (this.floatingState.x - EDGE_MARGIN) / span;
+        }
+
+        this.setAnchor(nearest, ratio);
+        this.#emitEvent('snap', this.getFloatingState());
+    }
+
+    #bindViewportClamp(signal) {
+        window.addEventListener('resize', () => this.reposition(), { signal });
+
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(() => {
+                this.reposition();
+                this.#emitEvent('resize', this.getFloatingState());
+            });
+            ro.observe(this.container);
+            signal.addEventListener('abort', () => ro.disconnect(), { once: true });
+        }
+    }
+
+    #restoreFloatingState() {
+        try {
+            const raw = localStorage.getItem(POS_STORAGE_KEY);
+            if (!raw) return;
+            const saved = JSON.parse(raw);
+            if (['right', 'left', 'top', 'bottom', null].includes(saved.anchor)) {
+                this.floatingState.anchor = saved.anchor;
+            }
+            if (saved.orientation === 'vertical' || saved.orientation === 'horizontal') {
+                this.floatingState.orientation = saved.orientation;
+            }
+            if (typeof saved.offsetRatio === 'number' && Number.isFinite(saved.offsetRatio)) {
+                this.floatingState.offsetRatio = Math.max(0, Math.min(1, saved.offsetRatio));
+            }
+            if (typeof saved.x === 'number' && Number.isFinite(saved.x)) {
+                this.floatingState.x = saved.x;
+            }
+            if (typeof saved.y === 'number' && Number.isFinite(saved.y)) {
+                this.floatingState.y = saved.y;
+            }
+        } catch {
+            // 忽略损坏的本地缓存
+        }
+    }
+
+    #saveFloatingState() {
+        try {
+            localStorage.setItem(
+                POS_STORAGE_KEY,
+                JSON.stringify({
+                    anchor: this.floatingState.anchor,
+                    orientation: this.floatingState.orientation,
+                    offsetRatio: this.floatingState.offsetRatio,
+                    x: this.floatingState.x,
+                    y: this.floatingState.y,
+                })
+            );
+        } catch {
+            // 忽略无痕模式或存储配额限制
+        }
+    }
+
+    #emitEvent(event, payload) {
+        const set = this.eventListeners.get(event);
+        if (!set) return;
+        for (const fn of Array.from(set)) {
+            try {
+                fn(payload);
+            } catch (err) {
+                console.error(`[ToolbarManager] Event "${event}" listener error:`, err);
+            }
+        }
+    }
+
+    // =========================================================================
+    // 按钮注册、生命周期与排序渲染逻辑
+    // =========================================================================
+
     #ensureTokenInLayout(token, { isSystem = false } = {}) {
         if (this.layoutTokens.includes(token)) return false;
 
@@ -170,14 +559,10 @@ export class ToolbarManager {
         return true;
     }
 
-    /**
-     * 预登记插件 manifest.toolbarButtons（即使插件处于禁用或 standby 未挂载状态也能在编辑器中排序）
-     */
     registerManifest(manifest, { isSystem = false } = {}) {
         if (!manifest || !manifest.id || !Array.isArray(manifest.toolbarButtons)) return;
         if (manifest.toolbarButtons.length === 0) return;
 
-        // 静态权限校验：未声明 ui:toolbar 权限的插件禁止预注册控制栏按钮
         const perms = Array.isArray(manifest.permissions) ? manifest.permissions : [];
         if (!isSystem && !perms.includes('ui:toolbar')) {
             console.warn(
@@ -215,9 +600,6 @@ export class ToolbarManager {
         }
     }
 
-    /**
-     * 彻底卸载外部插件时，清理其元数据与有序列表占位（禁用或断连时不调用此方法，以保留用户排序）
-     */
     unregisterPlugin(pluginId) {
         const prefix = `${pluginId}:`;
         let changed = false;
@@ -248,11 +630,7 @@ export class ToolbarManager {
         }
     }
 
-    /**
-     * 运行时绑定按钮实例与事件监听（供 ctx.ui.addButton 调用）
-     */
     bindButton(pluginId, options = {}, { signal = null, isSystem = false, hasToolbarPermission = false } = {}) {
-        // 1. 底层硬拦截：无 ui:toolbar 权限直接抛错，绝不渲染到控制栏
         if (!isSystem && !hasToolbarPermission) {
             const err = new Error(
                 `Plugin "${pluginId}" is missing required permission "ui:toolbar" to add toolbar buttons.`
@@ -265,7 +643,7 @@ export class ToolbarManager {
             : `btn-${++this.autoButtonSeq}`;
         const token = `${pluginId}:${rawId}`;
         const existingMeta = this.buttonMeta.get(token);
-        // 2. 若未传图标/标题且未在 manifest.toolbarButtons 中预登记，给出明确 Warning
+
         if (!existingMeta && !options.iconPath && !options.icon) {
             console.warn(
                 `[ToolbarManager] Button "${token}" was not found in manifest.toolbarButtons and has no iconPath; falling back to default icon.`
@@ -290,7 +668,9 @@ export class ToolbarManager {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = rawId;
-        btn.className = options.className ? `control-btn ${options.className}` : 'control-btn';
+        btn.className = options.className
+            ? `scrmux-tb-btn ${options.className}`
+            : 'scrmux-tb-btn';
         btn.dataset.toolbarToken = token;
 
         const resolvedTitle = resolveTitle(mergedMeta, rawId);
@@ -301,7 +681,8 @@ export class ToolbarManager {
             const img = document.createElement('img');
             img.src = mergedMeta.icon.trim();
             img.alt = '';
-            img.style.cssText = 'width:18px;height:18px;object-fit:contain;border-radius:4px;pointer-events:none;';
+            img.style.cssText =
+                'width:var(--scrmux-tb-icon-size, 18px);height:var(--scrmux-tb-icon-size, 18px);object-fit:contain;border-radius:4px;pointer-events:none;';
             btn.appendChild(img);
         } else {
             btn.appendChild(createSvgIcon(mergedMeta.iconPath));
@@ -346,14 +727,8 @@ export class ToolbarManager {
         });
     }
 
-    /**
-     * 按有序列表调和渲染控制栏 DOM：
-     * 1. 跳过未挂载/当前设备不兼容的按钮
-     * 2. 自动合并连续分隔符、裁剪首尾分隔符
-     * 3. 折叠 fold:<uid> 直到下一个 sep:* 或 fold:* 的所有按钮（若折叠区为空则隐藏折叠按钮）
-     */
     render() {
-        if (!this.container) return;
+        if (!this.container || !this.itemsEl) return;
 
         const tokens = this.layoutTokens;
         const justExpandedToken = this.justExpandedToken;
@@ -368,7 +743,7 @@ export class ToolbarManager {
         const flushPendingSeparator = () => {
             if (!pendingSepToken) return;
             const sep = document.createElement('div');
-            sep.className = 'control-separator';
+            sep.className = 'scrmux-tb-sep';
             sep.dataset.toolbarToken = pendingSepToken;
             fragment.appendChild(sep);
             pendingSepToken = null;
@@ -403,11 +778,11 @@ export class ToolbarManager {
                     const foldBtn = document.createElement('button');
                     foldBtn.type = 'button';
                     foldBtn.className = isExpanded
-                        ? 'control-btn scrmux-toolbar-fold-btn active'
-                        : 'control-btn scrmux-toolbar-fold-btn';
+                        ? 'scrmux-tb-btn scrmux-tb-fold-btn is-active'
+                        : 'scrmux-tb-btn scrmux-tb-fold-btn';
                     foldBtn.dataset.toolbarToken = token;
                     foldBtn.setAttribute('aria-expanded', String(isExpanded));
-                    foldBtn.title = isExpanded ? '收起工具栏分组' : `展开更多 (${foldedEntries.length})`;
+                    foldBtn.title = isExpanded ? 'Collapse' : `Expand (${foldedEntries.length})`;
                     foldBtn.appendChild(
                         createSvgIcon(isExpanded ? FOLD_COLLAPSE_ICON_PATH : FOLD_MORE_ICON_PATH)
                     );
@@ -427,20 +802,20 @@ export class ToolbarManager {
                         const shouldAnimate = justExpandedToken === token;
 
                         foldedEntries.forEach((item, idx) => {
-                            item.element.classList.add('scrmux-folded-item');
+                            item.element.classList.add('scrmux-tb-fold-item');
                             item.element.classList.toggle('is-animating', shouldAnimate);
                             if (shouldAnimate) {
-                                item.element.style.setProperty('--fold-idx', String(Math.min(idx, 8)));
+                                item.element.style.setProperty('--scrmux-tb-fold-idx', String(Math.min(idx, 8)));
                             } else {
-                                item.element.style.removeProperty('--fold-idx');
+                                item.element.style.removeProperty('--scrmux-tb-fold-idx');
                             }
                             fragment.appendChild(item.element);
                         });
 
                         const foldEndSep = document.createElement('div');
                         foldEndSep.className = shouldAnimate
-                            ? 'control-separator scrmux-toolbar-fold-end is-animating'
-                            : 'control-separator scrmux-toolbar-fold-end';
+                            ? 'scrmux-tb-sepscrmux-tb-fold-end is-animating'
+                            : 'scrmux-tb-sep scrmux-tb-fold-end';
                         foldEndSep.dataset.foldEnd = token;
                         foldEndSep.setAttribute('aria-hidden', 'true');
                         fragment.appendChild(foldEndSep);
@@ -477,7 +852,8 @@ export class ToolbarManager {
             i++;
         }
 
-        this.container.replaceChildren(fragment);
+        // 仅更新内部按钮承载层，保留主题插件挂载在 container 下的 chrome 装饰元素
+        this.itemsEl.replaceChildren(fragment);
 
         for (const { foldBtn, foldEndSep, items } of activeFoldPairs) {
             const styles = getComputedStyle(foldBtn);
@@ -489,10 +865,10 @@ export class ToolbarManager {
                     : styles.color;
 
             if (activeColor) {
-                foldBtn.style.setProperty('--fold-accent', activeColor);
-                foldEndSep.style.setProperty('--fold-accent', activeColor);
+                foldBtn.style.setProperty('--scrmux-tb-fold-accent', activeColor);
+                foldEndSep.style.setProperty('--scrmux-tb-fold-accent', activeColor);
                 for (const item of items) {
-                    item.element.style.setProperty('--fold-accent', activeColor);
+                    item.element.style.setProperty('--scrmux-tb-fold-accent', activeColor);
                 }
             }
         }
@@ -545,13 +921,11 @@ export class ToolbarManager {
             }
         }
 
-        // 确保系统锚点始终存在，防止异常同步数据导致系统按钮无处归位
         if (!seen.has(SYSTEM_ANCHOR_TOKEN)) {
             seen.add(SYSTEM_ANCHOR_TOKEN);
             deduped.unshift(SYSTEM_ANCHOR_TOKEN);
         }
 
-        // 防丢失兜底：系统按钮补回 sep:system 之前，普通按钮补回列表末尾
         for (const [token, meta] of this.buttonMeta) {
             if (seen.has(token)) continue;
             seen.add(token);
@@ -567,7 +941,6 @@ export class ToolbarManager {
             }
         }
 
-        // 归一化后若与当前序列一致，跳过存储写入与 DOM 重绘
         if (
             Array.isArray(this.layoutTokens) &&
             this.layoutTokens.length === deduped.length &&

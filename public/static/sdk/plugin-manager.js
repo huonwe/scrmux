@@ -306,18 +306,35 @@ export class PluginManager {
         return this.setEnabled(id, false);
     }
 
+#getExclusiveSlots(manifest) {
+        const slots = new Set();
+        if (typeof manifest?.exclusiveSlot === 'string' && manifest.exclusiveSlot.trim()) {
+            slots.add(manifest.exclusiveSlot.trim());
+        }
+        if (Array.isArray(manifest?.exclusiveSlots)) {
+            for (const slot of manifest.exclusiveSlots) {
+                if (typeof slot === 'string' && slot.trim()) {
+                    slots.add(slot.trim());
+                }
+            }
+        }
+        return slots;
+    }
+
     async #enforceExclusiveSlot(activeEntry) {
-        const targetSlot = activeEntry?.manifest?.exclusiveSlot;
-        if (!targetSlot) return;
+        const targetSlots = this.#getExclusiveSlots(activeEntry?.manifest);
+        if (targetSlots.size === 0) return;
 
         for (const [otherId, otherEntry] of this.entries) {
-            if (
-                otherId !== activeEntry.id &&
-                !otherEntry.builtin &&
-                otherEntry.enabled &&
-                otherEntry.manifest?.exclusiveSlot === targetSlot
-            ) {
-                await this.setEnabled(otherId, false);
+            if (otherId === activeEntry.id || otherEntry.builtin || !otherEntry.enabled) {
+                continue;
+            }
+            const otherSlots = this.#getExclusiveSlots(otherEntry.manifest);
+            for (const slot of targetSlots) {
+                if (otherSlots.has(slot)) {
+                    await this.setEnabled(otherId, false);
+                    break;
+                }
             }
         }
     }
@@ -496,11 +513,6 @@ export class PluginManager {
                     throw new Error(`Module "${entry.url}" does not export a valid plugin definition.`);
                 }
                 entry.cachedDefinition = definition;
-                // entry.manifest = {
-                //     ...entry.manifest,
-                //     ...definition,
-                //     id: entry.id,
-                // };
                 entry.manifest = mergePluginManifest(entry.staticManifest, definition, {
                     isBuiltin: entry.builtin,
                 });
@@ -543,6 +555,7 @@ export class PluginManager {
                 },
                 inputSlotManager: this.slotManager,
                 serviceBus: this.serviceBus,
+                toolbarManager, // 注入浮动工具栏管理器实例
                 getSessionState: () => this.getSessionState(),
                 onSessionStateChange: (cb, opts) => this.onSessionStateChange(cb, opts),
 

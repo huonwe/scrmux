@@ -646,7 +646,117 @@ export function __createPluginContext(plugin, runtime) {
     });
 
     // --- 4.3 UI 挂载（自动追踪 DOM，卸载时一并销毁） ---
+    const createToolbarController = () => {
+        const appliedVars = new Set();
+        const appliedClasses = new Set();
+        const cleanups = [];
+        let modifiedDraggable = false;
+
+        signal?.addEventListener(
+            'abort',
+            () => {
+                const el = toolbarManager?.container;
+                if (el) {
+                    for (const prop of appliedVars) el.style.removeProperty(prop);
+                    for (const cls of appliedClasses) el.classList.remove(cls);
+                }
+                if (modifiedDraggable && toolbarManager) {
+                    toolbarManager.setDraggable(true, {
+                        snap: true,
+                        autoOrientation: true,
+                        handleSelector: null,
+                    });
+                }
+                while (cleanups.length > 0) {
+                    try {
+                        cleanups.pop()();
+                    } catch {
+                        // ignore
+                    }
+                }
+            },
+            { once: true }
+        );
+
+        return Object.freeze({
+            getState() {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.getState()');
+                return toolbarManager.getFloatingState();
+            },
+            setVars(varMap) {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.setVars()');
+                const el = toolbarManager.container;
+                if (!el || !varMap || typeof varMap !== 'object') return;
+                for (const [key, val] of Object.entries(varMap)) {
+                    const cssVar = key.startsWith('--') ? key : `--scrmux-tb-${key}`;
+                    if (val === null || val === undefined || val === '') {
+                        el.style.removeProperty(cssVar);
+                        appliedVars.delete(cssVar);
+                    } else {
+                        el.style.setProperty(cssVar, String(val));
+                        appliedVars.add(cssVar);
+                    }
+                }
+            },
+            addClass(...tokens) {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.addClass()');
+                const el = toolbarManager.container;
+                if (!el) return;
+                for (const token of tokens) {
+                    if (typeof token !== 'string') continue;
+                    for (const cls of token.trim().split(/\s+/)) {
+                        if (!cls) continue;
+                        el.classList.add(cls);
+                        appliedClasses.add(cls);
+                    }
+                }
+            },
+            removeClass(...tokens) {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.removeClass()');
+                const el = toolbarManager.container;
+                if (!el) return;
+                for (const token of tokens) {
+                    if (typeof token !== 'string') continue;
+                    for (const cls of token.trim().split(/\s+/)) {
+                        if (!cls) continue;
+                        el.classList.remove(cls);
+                        appliedClasses.delete(cls);
+                    }
+                }
+            },
+            addChrome(element, slot = 'before') {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.addChrome()');
+                const dispose = toolbarManager.addChrome(element, slot);
+                cleanups.push(dispose);
+                return dispose;
+            },
+            setOrientation(orientation) {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.setOrientation()');
+                toolbarManager.setOrientation(orientation);
+            },
+            setAnchor(anchor, offsetRatio) {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.setAnchor()');
+                toolbarManager.setAnchor(anchor, offsetRatio);
+            },
+            setPosition(pos) {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.setPosition()');
+                toolbarManager.setPosition(pos);
+            },
+            setDraggable(enabled, options) {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.setDraggable()');
+                modifiedDraggable = true;
+                toolbarManager.setDraggable(enabled, options);
+            },
+            on(event, handler) {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.on()');
+                const off = toolbarManager.on(event, handler);
+                cleanups.push(off);
+                return off;
+            },
+        });
+    };
     const ui = Object.freeze({
+        toolbar: createToolbarController(),
         toast(message, duration = 2200) {
             ShowToast(message, duration);
         },
@@ -660,13 +770,6 @@ export function __createPluginContext(plugin, runtime) {
             requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.addButton()');
             return toolbarManager.bindButton(plugin.id, options, { signal, hasToolbarPermission: true, });
         },
-        // addSeparator() {
-        //     requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.addSeparator()');
-        //     console.warn(
-        //         `[Plugin "${plugin.id}"] ctx.ui.addSeparator() is deprecated; separators are now managed via toolbar layout tokens.`
-        //     );
-        //     return null;
-        // },
         createOverlay(className = '') {
             requirePerm(PERMISSIONS.UI_OVERLAY, 'ui.createOverlay()');
             const container = getCanvasContainer();

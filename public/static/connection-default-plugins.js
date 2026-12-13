@@ -14,5 +14,5 @@ export const BUILTIN_PLUGIN_URLS = [
     '/static/builtin/mouse.js',
     '/static/builtin/touch.js',
     '/static/builtin/scroll.js',
-    '/static/builtin/status-overlay-default.js'
+    '/static/builtin/theme-default.js'
 ];
