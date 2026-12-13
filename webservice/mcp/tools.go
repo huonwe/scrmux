@@ -66,19 +66,22 @@ type TouchWaitThenCaptureArgs struct {
 	Sessions
 	Duration
 	Wait
+	Capture bool `json:"capture" jsonschema:"Whether to capture the screen after the touch action and wait duration"`
 }
 
 type MouseDoubleClickWaitThenCaptureArgs struct {
 	Wait
 	Point
 	Sessions
+	Capture bool `json:"capture" jsonschema:"Whether to capture the screen after the mouse double click and wait duration"`
 }
 
 type MouseClickWaitThenCaptureArgs struct {
 	Wait
 	Point
 	Sessions
-	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
+	Button  string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
+	Capture bool   `json:"capture" jsonschema:"Whether to capture the screen after the mouse click and wait duration"`
 }
 
 type RelativeMouseDragArgs struct {
@@ -235,7 +238,14 @@ func sleepCtx(ctx context.Context, ms uint32) error {
 	}
 }
 
-func (m *MCPManager) captureResult(ids []string, msg string) (*mcp.CallToolResult, error) {
+func (m *MCPManager) captureResult(ids []string, msg string, capture bool) (*mcp.CallToolResult, error) {
+	if !capture {
+		return &mcp.CallToolResult{
+			Content: []mcp.Content{
+				&mcp.TextContent{Text: msg},
+			},
+		}, nil
+	}
 	jpegBytes, err := m.manager.Capture(ids...)
 	if err != nil {
 		return nil, err
@@ -378,10 +388,10 @@ func (m *MCPManager) InitTools() {
 			return nil, nil, err
 		}
 		if capped {
-			res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms (capped at max %dms; use `wait` for waiting longer). Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs))
+			res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms (capped at max %dms; use `wait` for waiting longer). Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs), a.Capture)
 			return res, nil, err
 		}
-		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs))
+		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs), a.Capture)
 		return res, nil, err
 
 	})
@@ -537,7 +547,7 @@ func (m *MCPManager) InitTools() {
 		if err := sleepCtx(ctx, a.WaitMs); err != nil {
 			return nil, nil, err
 		}
-		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Clicked at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs))
+		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Clicked at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs), a.Capture)
 		if capped {
 			return res, nil, fmt.Errorf("Wait time capped at max %dms. Use `idle` to wait longer.", maxDurationMs)
 		}
@@ -565,7 +575,7 @@ func (m *MCPManager) InitTools() {
 		if err := sleepCtx(ctx, a.WaitMs); err != nil {
 			return nil, nil, err
 		}
-		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Double-clicked at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs))
+		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Double-clicked at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs), a.Capture)
 		if capped {
 			return res, nil, fmt.Errorf("Wait time capped at max %dms. Use `idle` to wait longer.", maxDurationMs)
 		}
