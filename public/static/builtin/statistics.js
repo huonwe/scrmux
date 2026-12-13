@@ -1,26 +1,9 @@
-// /static/capabilities/statistics.js
+// /static/builtin/statistics.js
 import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 
 const STATS_ICON_PATH = 'M3 3h2v18H3zm4 10h3v6H7zm5-5h3v11h-3zm5-4h3v15h-3z';
+const CSS_URL = new URL('./statistics.css', import.meta.url).href;
 const PING_TIMEOUT_MS = 3000;
-
-const OVERLAY_CSS = `
-#stream-statistics:not([hidden]) {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    z-index: 20;
-    width: 280px;
-    max-width: calc(100% - 24px);
-    box-sizing: border-box;
-    padding: 10px 12px;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.4);
-    color: #fff;
-    font: 12px/1.5 monospace;
-    white-space: pre-wrap;
-    pointer-events: none;
-}`
 
 function delta(current, old, field) {
     if (!old || current.id !== old.id || !Number.isFinite(current[field]) || !Number.isFinite(old[field])) {
@@ -72,10 +55,17 @@ export default definePlugin({
     setup(ctx) {
         const protocol = ctx.net.getProtocol();
         const worker = ctx.session.getStreamWorker();
-        ctx.ui.injectStyle(OVERLAY_CSS);
-        const overlay = ctx.ui.createOverlay('scrmux-statistics-overlay');
+
+        ctx.ui.injectStyleUrl(CSS_URL);
+
+        const overlay = ctx.ui.createOverlay('scrmux-stats-overlay');
+        // 清除 createOverlay 默认内联 zIndex: 20，交由 .scrmux-stats-overlay 样式控制层级
+        overlay.style.zIndex = '';
+
         const panel = document.createElement('div');
-        panel.id = 'stream-statistics';
+        panel.className = 'scrmux-stats-panel';
+        panel.setAttribute('role', 'status');
+        panel.setAttribute('aria-live', 'off');
         panel.hidden = true;
         overlay.appendChild(panel);
 
@@ -217,6 +207,7 @@ export default definePlugin({
                 ctx.screen.setSrStatsEnabled(enabled);
                 clearTimers();
                 panel.hidden = !enabled;
+                button.classList.toggle('is-active', enabled);
                 button.classList.toggle('active', enabled);
                 button.setAttribute('aria-pressed', String(enabled));
 
