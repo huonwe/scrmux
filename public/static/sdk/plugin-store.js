@@ -211,7 +211,7 @@ class PluginStoreUI {
                 tabBtn.addEventListener('click', () => {
                     this.activeTab = tabBtn.dataset.tab;
                     backdrop.querySelectorAll('[data-tab]').forEach((b) =>
-                        b.classList.toggle('active', b === tabBtn)
+                        b.classList.toggle('is-active', b === tabBtn)
                     );
                     this.closeDetailSheet();
                     this.renderBody();
@@ -267,7 +267,7 @@ class PluginStoreUI {
     async open() {
         await this.ensureDOM();
         this.backdrop.hidden = false;
-        document.getElementById('pluginStoreToggleBtn')?.classList.add('active');
+        document.getElementById('pluginStoreToggleBtn')?.classList.add('is-active');
         this.renderBody();
         if (this.remotePlugins.length === 0 && !this.loading) {
             this.fetchRegistry();
@@ -278,7 +278,7 @@ class PluginStoreUI {
         if (!this.backdrop) return;
         this.closeDetailSheet();
         this.backdrop.hidden = true;
-        document.getElementById('pluginStoreToggleBtn')?.classList.remove('active');
+        document.getElementById('pluginStoreToggleBtn')?.classList.remove('is-active');
     }
 
     toggle() {

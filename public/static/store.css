@@ -8,7 +8,7 @@
 .scrmux-store-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 9999;
+    z-index: 2000;
     background: rgba(8, 10, 14, 0.72);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
@@ -81,7 +81,7 @@
     color: #e8eaed;
 }
 
-.scrmux-store-tab.active {
+.scrmux-store-tab.is-active {
     background: #2d323e;
     color: #8ab4f8;
 }

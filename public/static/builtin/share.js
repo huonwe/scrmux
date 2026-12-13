@@ -1,6 +1,8 @@
 // /static/builtin/share.js
 import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 
+const CSS_URL = new URL('./share.css', import.meta.url).href;
+
 const SHARE_ICON_PATH =
     'M18 16.08c-.76 0-1.44.3-1.96.77l-7.12-4.14a3.1 3.1 0 0 0 0-1.42l7.05-4.11a3 3 0 1 0-.94-1.73L7.98 9.56a3 3 0 1 0 0 4.88l7.12 4.16a3 3 0 1 0 2.9-2.52z';
 
@@ -27,14 +29,16 @@ export default definePlugin({
     toolbarButtons: SHARE_TOOLBAR_BUTTONS,
 
     setup(ctx) {
+        ctx.ui.injectStyleUrl(CSS_URL);
+
         const dialog = document.createElement('dialog');
-        dialog.className = 'share-dialog';
-        dialog.setAttribute('aria-labelledby', 'share-dialog-title');
+        dialog.className = 'scrmux-share-dialog';
+        dialog.setAttribute('aria-labelledby', 'scrmux-share-dialog-title');
         dialog.innerHTML = `
-            <form class="share-form">
-                <div class="share-header">
-                    <div class="share-title-group">
-                        <span class="share-icon-badge" aria-hidden="true">
+            <form class="scrmux-share-form">
+                <div class="scrmux-share-header">
+                    <div class="scrmux-share-title-group">
+                        <span class="scrmux-share-icon-badge" aria-hidden="true">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <circle cx="18" cy="5" r="3"></circle>
                                 <circle cx="6" cy="12" r="3"></circle>
@@ -43,16 +47,16 @@ export default definePlugin({
                                 <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
                             </svg>
                         </span>
-                        <h2 id="share-dialog-title">${ctx.i18n.t('share_title')}</h2>
+                        <h2 id="scrmux-share-dialog-title" class="scrmux-share-title">${ctx.i18n.t('share_title')}</h2>
                     </div>
-                    <button type="button" class="share-icon-close" data-close aria-label="${ctx.i18n.t('close')}">
+                    <button type="button" class="scrmux-share-close-btn" data-close aria-label="${ctx.i18n.t('close')}">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                             <path d="M18 6L6 18M6 6l12 12"/>
                         </svg>
                     </button>
                 </div>
 
-                <p class="share-warning">
+                <p class="scrmux-share-warning">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <circle cx="12" cy="12" r="10"></circle>
                         <line x1="12" y1="16" x2="12" y2="12"></line>
@@ -61,19 +65,19 @@ export default definePlugin({
                     <span>${ctx.i18n.t('share_warning')}</span>
                 </p>
 
-                <fieldset class="share-permissions">
-                    <legend>${ctx.i18n.t('share_permissions')}</legend>
-                    <label class="share-option share-option--warn">
-                        <input type="checkbox" name="write">
-                        <span class="share-checkbox" aria-hidden="true"></span>
-                        <span class="share-option-text">${ctx.i18n.t('share_write')}</span>
+                <fieldset class="scrmux-share-permissions">
+                    <legend class="scrmux-share-legend">${ctx.i18n.t('share_permissions')}</legend>
+                    <label class="scrmux-share-option scrmux-share-option--warn">
+                        <input type="checkbox" class="scrmux-share-native-checkbox" name="write">
+                        <span class="scrmux-share-checkbox" aria-hidden="true"></span>
+                        <span class="scrmux-share-option-text">${ctx.i18n.t('share_write')}</span>
                     </label>
                 </fieldset>
 
-                <div class="share-expiry-row">
-                    <label for="share-expires-select">${ctx.i18n.t('share_expiry')}</label>
-                    <div class="share-select-wrap">
-                        <select id="share-expires-select" name="expires_in">
+                <div class="scrmux-share-expiry-row">
+                    <label class="scrmux-share-label" for="scrmux-share-expires-select">${ctx.i18n.t('share_expiry')}</label>
+                    <div class="scrmux-share-select-wrap">
+                        <select id="scrmux-share-expires-select" class="scrmux-share-select" name="expires_in">
                             <option value="3600">${ctx.i18n.t('share_one_hour')}</option>
                             <option value="86400">${ctx.i18n.t('share_one_day')}</option>
                             <option value="604800">${ctx.i18n.t('share_one_week')}</option>
@@ -81,18 +85,18 @@ export default definePlugin({
                     </div>
                 </div>
 
-                <p class="share-status" role="alert" hidden></p>
+                <p class="scrmux-share-status" role="alert" hidden></p>
 
-                <div class="share-result" hidden>
-                    <label for="share-link">${ctx.i18n.t('share_link')}</label>
-                    <div class="share-link-box">
-                        <input id="share-link" type="text" readonly>
-                        <button type="button" class="share-copy-btn" data-copy>
-                            <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <div class="scrmux-share-result" hidden>
+                    <label class="scrmux-share-label" for="scrmux-share-link">${ctx.i18n.t('share_link')}</label>
+                    <div class="scrmux-share-link-box">
+                        <input id="scrmux-share-link" class="scrmux-share-link-input" type="text" readonly>
+                        <button type="button" class="scrmux-share-copy-btn" data-copy>
+                            <svg class="scrmux-share-icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                             </svg>
-                            <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" hidden>
+                            <svg class="scrmux-share-icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" hidden>
                                 <polyline points="20 6 9 17 4 12"></polyline>
                             </svg>
                             <span>${ctx.i18n.t('share_copy')}</span>
@@ -100,10 +104,10 @@ export default definePlugin({
                     </div>
                 </div>
 
-                <div class="share-actions">
-                    <button type="button" class="btn-secondary" data-close>${ctx.i18n.t('close')}</button>
-                    <button type="submit" class="btn-primary" data-generate>
-                        <span class="btn-spinner" aria-hidden="true"></span>
+                <div class="scrmux-share-actions">
+                    <button type="button" class="scrmux-share-btn" data-close>${ctx.i18n.t('close')}</button>
+                    <button type="submit" class="scrmux-share-btn scrmux-share-btn--primary" data-generate>
+                        <span class="scrmux-share-spinner" aria-hidden="true"></span>
                         <span>${ctx.i18n.t('share_generate')}</span>
                     </button>
                 </div>
@@ -112,16 +116,21 @@ export default definePlugin({
         const container = ctx.screen.getContainer() || document.body;
         container.appendChild(dialog);
 
+        // 阻止弹窗内的键盘与指针事件向底层输入层穿透
+        for (const evt of ['keydown', 'keyup', 'keypress', 'pointerdown', 'wheel']) {
+            dialog.addEventListener(evt, (e) => e.stopPropagation(), { signal: ctx.signal });
+        }
+
         const form = dialog.querySelector('form');
         const write = form.elements.write;
         const expiry = form.elements.expires_in;
-        const result = dialog.querySelector('.share-result');
-        const link = dialog.querySelector('#share-link');
-        const statusEl = dialog.querySelector('.share-status');
+        const result = dialog.querySelector('.scrmux-share-result');
+        const link = dialog.querySelector('#scrmux-share-link');
+        const statusEl = dialog.querySelector('.scrmux-share-status');
         const generate = dialog.querySelector('[data-generate]');
         const copy = dialog.querySelector('[data-copy]');
-        const copyIcon = copy.querySelector('.icon-copy');
-        const checkIcon = copy.querySelector('.icon-check');
+        const copyIcon = copy.querySelector('.scrmux-share-icon-copy');
+        const checkIcon = copy.querySelector('.scrmux-share-icon-check');
 
         let copyTimer = null;
 
@@ -144,13 +153,24 @@ export default definePlugin({
             checkIcon.hidden = true;
         }
 
-        // 按 id 认领 manifest.toolbarButtons 中声明的按钮并绑定事件
-        ctx.ui.addButton({
+        // 按 id 认领 manifest.toolbarButtons 中声明的按钮并同步高亮状态
+        const shareBtn = ctx.ui.addButton({
             id: 'share-btn',
             onClick() {
-                dialog.showModal();
+                if (!dialog.open) {
+                    dialog.showModal();
+                    shareBtn.classList.add('is-active');
+                }
             },
         });
+
+        dialog.addEventListener(
+            'close',
+            () => {
+                shareBtn.classList.remove('is-active');
+            },
+            { signal: ctx.signal }
+        );
 
         dialog.querySelectorAll('[data-close]').forEach((el) => {
             el.addEventListener('click', () => dialog.close(), { signal: ctx.signal });

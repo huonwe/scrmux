@@ -4,6 +4,7 @@ import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 const TRANSLATE_ICON_PATH =
     'M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z';
 
+const CSS_URL = new URL('./ocr-translate.css', import.meta.url).href;
 const DEFAULT_SAMPLE_INTERVAL_MS = 200;
 const WORKER_SCRIPT_URL = new URL('../paddleocr/worker.js', import.meta.url);
 
@@ -68,9 +69,9 @@ export default definePlugin({
             type: 'textarea',
             default: `你是一个专业的本地化翻译专家。请将用户输入的文本准确翻译成自然、贴合语境的用户指定语言。
                     严格遵守以下规则：
-                    1. 只输出最终的译文，绝对不要输出任何解释、注释、拼音、原文对照或多余的标点符号。
-                    2. 输入文本来自 OCR 识别，若存在明显的个别错别字、多余空格或识别噪点，请结合语境自动修正后再翻译。
-                    3. 保留原文中的特殊符号（如「」、……、！？、♪ 等）。`,
+1. 只输出最终的译文，绝对不要输出任何解释、注释、拼音、原文对照或多余的标点符号。
+2. 输入文本来自 OCR 识别，若存在明显的个别错别字、多余空格或识别噪点，请结合语境自动修正后再翻译。
+3. 保留原文中的特殊符号（如「」、……、！？、♪ 等）。`,
         },
         {
             key: 'ocr_sample_interval_ms',
@@ -85,6 +86,8 @@ export default definePlugin({
     ],
 
     setup(ctx) {
+        ctx.ui.injectStyleUrl(CSS_URL);
+
         // 状态: 'idle' | 'selecting' | 'running'
         let translateState = 'idle';
         let ocrWorker = null;
@@ -196,6 +199,7 @@ export default definePlugin({
         translateBtn.setAttribute('aria-pressed', 'false');
 
         function setButtonActive(active) {
+            translateBtn.classList.toggle('is-active', active);
             translateBtn.classList.toggle('active', active);
             translateBtn.setAttribute('aria-pressed', String(active));
         }
@@ -225,8 +229,9 @@ export default definePlugin({
                     } else if (msg.type === 'ERROR') {
                         console.warn('[OCR Worker]', msg.error);
                         if (subtitleTextBox && !subtitleTextBox.dataset.hasText) {
+                            subtitleTextBox.dataset.state = 'error';
                             subtitleTextBox.textContent = `[OCR Init] ${msg.error}`;
-                            subtitleTextBox.style.display = 'block';
+                            subtitleTextBox.classList.add('is-visible');
                         }
                     }
                 };
@@ -270,46 +275,17 @@ export default definePlugin({
             }
 
             selectorOverlay = document.createElement('div');
-            selectorOverlay.id = 'gs-ocr-selector';
-            Object.assign(selectorOverlay.style, {
-                position: 'absolute',
-                inset: '0',
-                zIndex: '40',
-                cursor: 'crosshair',
-                background: 'rgba(0, 0, 0, 0.35)',
-                userSelect: 'none',
-                touchAction: 'none',
-            });
+            selectorOverlay.className = 'scrmux-ocr-selector';
 
             const hint = document.createElement('div');
+            hint.className = 'scrmux-ocr-hint';
             hint.textContent = t(
                 'ocr_select_hint',
                 'Please drag to select the text area (Esc or right-click to cancel)'
             );
-            Object.assign(hint.style, {
-                position: 'absolute',
-                top: '16px',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                padding: '6px 14px',
-                borderRadius: '16px',
-                background: 'rgba(20, 22, 26, 0.88)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                color: '#fff',
-                fontSize: '13px',
-                pointerEvents: 'none',
-                whiteSpace: 'nowrap',
-            });
 
             const selectionBox = document.createElement('div');
-            Object.assign(selectionBox.style, {
-                position: 'absolute',
-                border: '2px solid #a8c7fa',
-                background: 'rgba(168, 199, 250, 0.16)',
-                boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.35)',
-                display: 'none',
-                pointerEvents: 'none',
-            });
+            selectionBox.className = 'scrmux-ocr-selection-box';
 
             selectorOverlay.appendChild(hint);
             selectorOverlay.appendChild(selectionBox);
@@ -334,13 +310,11 @@ export default definePlugin({
                 const top = Math.min(startY, curY);
                 const width = Math.abs(curX - startX);
                 const height = Math.abs(curY - startY);
-                Object.assign(selectionBox.style, {
-                    display: 'block',
-                    left: `${left}px`,
-                    top: `${top}px`,
-                    width: `${width}px`,
-                    height: `${height}px`,
-                });
+                selectionBox.classList.add('is-visible');
+                selectionBox.style.left = `${left}px`;
+                selectionBox.style.top = `${top}px`;
+                selectionBox.style.width = `${width}px`;
+                selectionBox.style.height = `${height}px`;
             };
 
             const finishDrag = () => {
@@ -360,7 +334,7 @@ export default definePlugin({
                         ),
                         1800
                     );
-                    selectionBox.style.display = 'none';
+                    selectionBox.classList.remove('is-visible');
                     return;
                 }
 
@@ -385,7 +359,7 @@ export default definePlugin({
                         ),
                         1800
                     );
-                    selectionBox.style.display = 'none';
+                    selectionBox.classList.remove('is-visible');
                     return;
                 }
 
@@ -498,41 +472,13 @@ export default definePlugin({
         function createSubtitleOverlay(container) {
             if (!container) return;
             subtitleOverlay = document.createElement('div');
-            subtitleOverlay.id = 'gs-ocr-overlay';
-            Object.assign(subtitleOverlay.style, {
-                position: 'absolute',
-                inset: '0',
-                zIndex: '22', // 位于 canvas-2d (0) 和 canvas-sr (1) 上方
-                pointerEvents: 'none',
-                overflow: 'hidden',
-            });
+            subtitleOverlay.className = 'scrmux-ocr-overlay';
 
             roiGuideBox = document.createElement('div');
-            Object.assign(roiGuideBox.style, {
-                position: 'absolute',
-                border: '1px dashed rgba(168, 199, 250, 0.45)',
-                borderRadius: '6px',
-                boxSizing: 'border-box',
-            });
+            roiGuideBox.className = 'scrmux-ocr-roi-box';
 
             subtitleTextBox = document.createElement('div');
-            Object.assign(subtitleTextBox.style, {
-                position: 'absolute',
-                padding: '10px 16px',
-                borderRadius: '10px',
-                background: 'rgba(12, 14, 18, 0.84)',
-                border: '1px solid rgba(255, 255, 255, 0.16)',
-                color: '#f8fafc',
-                fontSize: 'clamp(14px, 1.5vw, 22px)',
-                lineHeight: '1.55',
-                letterSpacing: '0.02em',
-                textShadow: '0 1px 2px rgba(0, 0, 0, 0.85)',
-                backdropFilter: 'blur(6px)',
-                boxSizing: 'border-box',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-                display: 'none',
-            });
+            subtitleTextBox.className = 'scrmux-ocr-subtitle';
 
             subtitleOverlay.appendChild(roiGuideBox);
             subtitleOverlay.appendChild(subtitleTextBox);
@@ -554,33 +500,31 @@ export default definePlugin({
             const boxWidth = roiNorm.nw * content.width;
             const boxHeight = roiNorm.nh * content.height;
 
-            Object.assign(roiGuideBox.style, {
-                left: `${boxLeft}px`,
-                top: `${boxTop}px`,
-                width: `${boxWidth}px`,
-                height: `${boxHeight}px`,
-            });
+            roiGuideBox.style.left = `${boxLeft}px`;
+            roiGuideBox.style.top = `${boxTop}px`;
+            roiGuideBox.style.width = `${boxWidth}px`;
+            roiGuideBox.style.height = `${boxHeight}px`;
 
             const placeAbove = roiNorm.ny + roiNorm.nh / 2 > 0.45;
-            Object.assign(subtitleTextBox.style, {
-                left: `${boxLeft}px`,
-                width: `${boxWidth}px`,
-                top: placeAbove ? 'auto' : `${boxTop + boxHeight + 8}px`,
-                bottom: placeAbove ? `${containerRect.height - boxTop + 8}px` : 'auto',
-            });
+            subtitleTextBox.style.left = `${boxLeft}px`;
+            subtitleTextBox.style.width = `${boxWidth}px`;
+            subtitleTextBox.style.top = placeAbove ? 'auto' : `${boxTop + boxHeight + 8}px`;
+            subtitleTextBox.style.bottom = placeAbove ? `${containerRect.height - boxTop + 8}px` : 'auto';
         }
 
         function renderTranslationResult(translatedText) {
             if (!subtitleTextBox || translateState !== 'running') return;
             const text = (translatedText || '').trim();
             if (!text) {
-                subtitleTextBox.style.display = 'none';
+                subtitleTextBox.classList.remove('is-visible');
                 delete subtitleTextBox.dataset.hasText;
+                delete subtitleTextBox.dataset.state;
                 return;
             }
+            delete subtitleTextBox.dataset.state;
             subtitleTextBox.dataset.hasText = '1';
             subtitleTextBox.textContent = text;
-            subtitleTextBox.style.display = 'block';
+            subtitleTextBox.classList.add('is-visible');
             syncOverlayPosition();
         }
 

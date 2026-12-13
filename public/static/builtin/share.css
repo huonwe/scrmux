@@ -1,0 +1,461 @@
+/* =========================================================================
+   Session Share Modal (scrmux.builtin.share)
+   ========================================================================= */
+
+.scrmux-share-dialog {
+    --scrmux-share-color-scheme: dark;
+    --scrmux-share-bg-surface: rgba(24, 24, 27, 0.94);
+    --scrmux-share-bg-elevated: rgba(255, 255, 255, 0.045);
+    --scrmux-share-bg-elevated-hover: rgba(255, 255, 255, 0.08);
+    --scrmux-share-bg-input: rgba(9, 9, 11, 0.75);
+    --scrmux-share-bg-select: #27272a;
+    --scrmux-share-bg-select-hover: #323236;
+    --scrmux-share-bg-option: #18181b;
+    --scrmux-share-border-subtle: rgba(255, 255, 255, 0.1);
+    --scrmux-share-text-primary: #f4f4f5;
+    --scrmux-share-text-secondary: #a1a1aa;
+    --scrmux-share-accent: #3b82f6;
+    --scrmux-share-accent-hover: #2563eb;
+    --scrmux-share-accent-text: #ffffff;
+    --scrmux-share-accent-soft: rgba(59, 130, 246, 0.14);
+    --scrmux-share-warn-soft: rgba(245, 158, 11, 0.12);
+    --scrmux-share-warn-border: rgba(245, 158, 11, 0.35);
+
+    color-scheme: var(--scrmux-share-color-scheme);
+    width: min(420px, calc(100vw - 32px));
+    padding: 0;
+    border: 1px solid var(--scrmux-share-border-subtle);
+    border-radius: 16px;
+    background: var(--scrmux-share-bg-surface);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    color: var(--scrmux-share-text-primary);
+    box-shadow:
+        0 24px 48px -12px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+}
+
+.scrmux-share-dialog[open] {
+    animation: scrmux-share-dialog-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scrmux-share-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(3px);
+}
+
+@keyframes scrmux-share-dialog-in {
+    from {
+        opacity: 0;
+        transform: scale(0.96) translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.scrmux-share-dialog .scrmux-share-form {
+    padding: 20px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* 顶部标题栏 */
+.scrmux-share-dialog .scrmux-share-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.scrmux-share-dialog .scrmux-share-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.scrmux-share-dialog .scrmux-share-icon-badge {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    background: var(--scrmux-share-accent-soft);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.25);
+    flex-shrink: 0;
+}
+
+.scrmux-share-dialog .scrmux-share-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.scrmux-share-dialog .scrmux-share-close-btn {
+    appearance: none;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--scrmux-share-text-secondary);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.scrmux-share-dialog .scrmux-share-close-btn:hover {
+    background: var(--scrmux-share-bg-elevated-hover);
+    color: var(--scrmux-share-text-primary);
+}
+
+/* 说明提示条 */
+.scrmux-share-dialog .scrmux-share-warning {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    color: var(--scrmux-share-text-secondary);
+    font-size: 12.5px;
+    line-height: 1.45;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.scrmux-share-dialog .scrmux-share-warning svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #71717a;
+}
+
+/* 权限选择区（保留 .scrmux-share-dialog 与标签限定以覆盖全局 fieldset / label 样式） */
+.scrmux-share-dialog fieldset.scrmux-share-permissions {
+    border: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.scrmux-share-dialog fieldset.scrmux-share-permissions > .scrmux-share-legend {
+    padding: 0;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--scrmux-share-text-secondary);
+}
+
+.scrmux-share-dialog label.scrmux-share-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--scrmux-share-bg-elevated);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--scrmux-share-text-primary);
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.scrmux-share-dialog label.scrmux-share-option:hover {
+    background: var(--scrmux-share-bg-elevated-hover);
+}
+
+.scrmux-share-dialog label.scrmux-share-option .scrmux-share-native-checkbox {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* 自定义复选框 */
+.scrmux-share-dialog .scrmux-share-checkbox {
+    width: 17px;
+    height: 17px;
+    border-radius: 5px;
+    border: 1.5px solid #52525b;
+    background: rgba(0, 0, 0, 0.25);
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    transition: all 0.15s ease;
+}
+
+.scrmux-share-dialog .scrmux-share-checkbox::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid #ffffff;
+    border-bottom: 2px solid #ffffff;
+    transform: rotate(-45deg) scale(0);
+    margin-top: -2px;
+    transition: transform 0.12s ease;
+}
+
+.scrmux-share-dialog label.scrmux-share-option .scrmux-share-native-checkbox:checked + .scrmux-share-checkbox {
+    background: var(--scrmux-share-accent);
+    border-color: var(--scrmux-share-accent);
+}
+
+.scrmux-share-dialog label.scrmux-share-option .scrmux-share-native-checkbox:checked + .scrmux-share-checkbox::after {
+    transform: rotate(-45deg) scale(1);
+}
+
+.scrmux-share-dialog label.scrmux-share-option:has(.scrmux-share-native-checkbox:checked) {
+    background: var(--scrmux-share-accent-soft);
+    border-color: rgba(59, 130, 246, 0.35);
+}
+
+.scrmux-share-dialog label.scrmux-share-option--warn:has(.scrmux-share-native-checkbox:checked) {
+    background: var(--scrmux-share-warn-soft);
+    border-color: var(--scrmux-share-warn-border);
+}
+
+.scrmux-share-dialog label.scrmux-share-option--warn .scrmux-share-native-checkbox:checked + .scrmux-share-checkbox {
+    background: #d97706;
+    border-color: #d97706;
+}
+
+/* 有效期行 & 下拉菜单 */
+.scrmux-share-dialog .scrmux-share-expiry-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 2px;
+    font-size: 13px;
+    color: var(--scrmux-share-text-secondary);
+}
+
+.scrmux-share-dialog .scrmux-share-expiry-row > .scrmux-share-label {
+    display: inline-block;
+    margin: 0;
+}
+
+.scrmux-share-dialog .scrmux-share-select-wrap {
+    position: relative;
+}
+
+.scrmux-share-dialog .scrmux-share-select-wrap::after {
+    content: "";
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid var(--scrmux-share-text-secondary);
+    border-bottom: 1.5px solid var(--scrmux-share-text-secondary);
+    transform: translateY(-65%) rotate(45deg);
+    pointer-events: none;
+}
+
+.scrmux-share-dialog .scrmux-share-select {
+    color-scheme: var(--scrmux-share-color-scheme);
+    appearance: none;
+    background-color: var(--scrmux-share-bg-select);
+    border: 1px solid var(--scrmux-share-border-subtle);
+    border-radius: 8px;
+    color: var(--scrmux-share-text-primary);
+    font-size: 13px;
+    padding: 6px 30px 6px 12px;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+.scrmux-share-dialog .scrmux-share-select:hover {
+    background-color: var(--scrmux-share-bg-select-hover);
+}
+
+.scrmux-share-dialog .scrmux-share-select:focus {
+    border-color: var(--scrmux-share-accent);
+}
+
+.scrmux-share-dialog .scrmux-share-select option {
+    background-color: var(--scrmux-share-bg-option);
+    color: var(--scrmux-share-text-primary);
+}
+
+/* 生成结果区 */
+.scrmux-share-dialog .scrmux-share-result {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.scrmux-share-dialog .scrmux-share-result[hidden] {
+    display: none;
+}
+
+.scrmux-share-dialog .scrmux-share-result > .scrmux-share-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--scrmux-share-text-secondary);
+}
+
+.scrmux-share-dialog .scrmux-share-link-box {
+    display: flex;
+    align-items: center;
+    background: var(--scrmux-share-bg-input);
+    border: 1px solid var(--scrmux-share-border-subtle);
+    border-radius: 10px;
+    padding: 4px 4px 4px 12px;
+    gap: 8px;
+    transition: border-color 0.15s;
+}
+
+.scrmux-share-dialog .scrmux-share-link-box:focus-within {
+    border-color: var(--scrmux-share-accent);
+}
+
+.scrmux-share-dialog .scrmux-share-link-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--scrmux-share-text-primary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    outline: none;
+}
+
+.scrmux-share-dialog .scrmux-share-copy-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--scrmux-share-border-subtle);
+    background: var(--scrmux-share-bg-elevated-hover);
+    color: var(--scrmux-share-text-primary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s;
+}
+
+.scrmux-share-dialog .scrmux-share-copy-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.scrmux-share-dialog .scrmux-share-copy-btn.is-copied {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.4);
+    color: #34d399;
+}
+
+/* 状态提示（错误 / 成功） */
+.scrmux-share-dialog .scrmux-share-status {
+    margin: 0;
+    padding: 8px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
+.scrmux-share-dialog .scrmux-share-status[hidden] {
+    display: none;
+}
+
+.scrmux-share-dialog .scrmux-share-status[data-type="error"] {
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+}
+
+.scrmux-share-dialog .scrmux-share-status[data-type="success"] {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #6ee7b7;
+}
+
+/* 底部操作栏 */
+.scrmux-share-dialog .scrmux-share-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 4px;
+    padding-top: 14px;
+    border-top: 1px solid var(--scrmux-share-border-subtle);
+}
+
+.scrmux-share-dialog .scrmux-share-actions .scrmux-share-btn {
+    appearance: none;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 9px;
+    background: transparent;
+    border: 1px solid var(--scrmux-share-border-subtle);
+    color: var(--scrmux-share-text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: all 0.15s ease;
+}
+
+.scrmux-share-dialog .scrmux-share-actions .scrmux-share-btn:hover:not(:disabled) {
+    background: var(--scrmux-share-bg-elevated-hover);
+    color: var(--scrmux-share-text-primary);
+}
+
+.scrmux-share-dialog .scrmux-share-actions .scrmux-share-btn--primary {
+    background: var(--scrmux-share-accent);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--scrmux-share-accent-text);
+    box-shadow: 0 2px 10px rgba(59, 130, 246, 0.3);
+}
+
+.scrmux-share-dialog .scrmux-share-actions .scrmux-share-btn--primary:hover:not(:disabled) {
+    background: var(--scrmux-share-accent-hover);
+    color: var(--scrmux-share-accent-text);
+}
+
+.scrmux-share-dialog .scrmux-share-actions .scrmux-share-btn:disabled,
+.scrmux-share-dialog label.scrmux-share-option:has(.scrmux-share-native-checkbox:disabled),
+.scrmux-share-dialog .scrmux-share-select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.scrmux-share-dialog .scrmux-share-spinner {
+    display: none;
+    width: 13px;
+    height: 13px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: scrmux-share-spin 0.7s linear infinite;
+}
+
+.scrmux-share-dialog .scrmux-share-btn--primary.is-loading .scrmux-share-spinner {
+    display: inline-block;
+}
+
+@keyframes scrmux-share-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
