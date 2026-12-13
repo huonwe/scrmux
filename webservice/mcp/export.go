@@ -17,8 +17,6 @@ import (
 	"strconv"
 )
 
-var ErrSessionNotFound = errors.New("session not found")
-
 type DeviceMCPView struct {
 	DeviceType string `json:"device_type" jsonschema:"Device type"`
 	DeviceID   string `json:"device_id" jsonschema:"Device ID"`
@@ -34,18 +32,33 @@ type DeviceMCPView struct {
 	DeviceStreaming    bool   `json:"device_streaming"`
 }
 
+var ErrAmbiguousSession = errors.New("multiple sessions are active; specify a session ID")
+var ErrSessionNotFound = errors.New("session not found")
+
+// removeSessionLocked 关闭底层视图会话，并同步清理两个索引 map（调用前需持有写锁）。
+func (m *Manager) removeSessionLocked(remoteUUID, sessionID string) {
+	if sessionID != "" {
+		m.nexus.CloseViewSession(sessionID)
+		delete(m.ownedSessions, sessionID)
+	}
+	if remoteUUID != "" {
+		delete(m.remoteUUID2sessionID, remoteUUID)
+	}
+}
+
 func (m *Manager) ListOwnedSessions() []sessionInfo {
-	m.RLock()
-	defer m.RUnlock()
-	sessions := make([]sessionInfo, 0, len(m.ownedSessions))
-	for remoteUUID, session := range m.ownedSessions {
-		if m.nexus.SessionExists(session.SessionID) {
+	m.Lock()
+	defer m.Unlock()
+
+	sessions := make([]sessionInfo, 0, len(m.remoteUUID2sessionID))
+	for remoteUUID, sessionID := range m.remoteUUID2sessionID {
+		if m.nexus.SessionExists(sessionID) {
 			sessions = append(sessions, sessionInfo{
 				RemoteUUID: remoteUUID,
-				SessionID:  session.SessionID,
+				SessionID:  sessionID,
 			})
 		} else {
-			delete(m.ownedSessions, session.SessionID)
+			delete(m.ownedSessions, sessionID)
 			delete(m.remoteUUID2sessionID, remoteUUID)
 		}
 	}
@@ -55,10 +68,9 @@ func (m *Manager) ListOwnedSessions() []sessionInfo {
 func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
 	m.Lock()
 	defer m.Unlock()
-	if sessionID := m.remoteUUID2sessionID[remoteUUID]; sessionID != "" {
-		m.nexus.CloseViewSession(sessionID)
-		delete(m.remoteUUID2sessionID, remoteUUID)
-		delete(m.ownedSessions, sessionID)
+
+	if oldSessionID, exists := m.remoteUUID2sessionID[remoteUUID]; exists {
+		m.removeSessionLocked(remoteUUID, oldSessionID)
 	}
 
 	session, err := m.nexus.NewViewSession("mcp", 0b111, "h264", false)
@@ -69,18 +81,18 @@ func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
 	session.ConnectionConfig.VideoCodec = "h264"
 	session.ConnectionConfig.RemoteUUID = remoteUUID
 	session.ConnectToNexusMCP(m.nexus)
-	// var remoteConfig map[string]string
-	remoteConfig := make(map[string]string)
-	remoteConfig["video_codec"] = "h264"
-	remoteConfig["intra_refresh"] = "false"
-	remoteConfig["video_bit_rate"] = "8M"
-	remoteConfig["resolution"] = "1920x1080"
-	remoteConfig["max_size"] = "1920"
-	remoteConfig["host_audio"] = "true"
-	remoteConfig["MCP"] = "Connected"
 
-	_, err = m.nexus.ConnectToRemote(remoteUUID, remoteConfig)
-	if err != nil {
+	remoteConfig := map[string]string{
+		"video_codec":    "h264",
+		"intra_refresh":  "false",
+		"video_bit_rate": "8M",
+		"resolution":     "1920x1080",
+		"max_size":       "1920",
+		"host_audio":     "true",
+		"MCP":            "Connected",
+	}
+
+	if _, err := m.nexus.ConnectToRemote(remoteUUID, remoteConfig); err != nil {
 		m.nexus.CloseViewSession(session.SessionID)
 		return err
 	}
@@ -88,8 +100,9 @@ func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
 		m.nexus.CloseViewSession(session.SessionID)
 		return err
 	}
+
 	go session.PushingAVMMCP(needScreenshot)
-	m.ownedSessions[remoteUUID] = session
+	m.ownedSessions[session.SessionID] = session
 	m.remoteUUID2sessionID[remoteUUID] = session.SessionID
 	return nil
 }
@@ -97,77 +110,29 @@ func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
 func (m *Manager) StopSessionByRemoteUUID(remoteUUID string) error {
 	m.Lock()
 	defer m.Unlock()
+
 	sessionID := m.remoteUUID2sessionID[remoteUUID]
 	if sessionID == "" {
 		return errors.New("no session found for remote UUID")
 	}
-	m.nexus.CloseViewSession(sessionID)
-	delete(m.remoteUUID2sessionID, remoteUUID)
-	delete(m.ownedSessions, sessionID)
+	m.removeSessionLocked(remoteUUID, sessionID)
 	return nil
 }
 
 func (m *Manager) StopAllSessions() error {
 	m.Lock()
 	defer m.Unlock()
+
 	for remoteUUID, sessionID := range m.remoteUUID2sessionID {
+		m.removeSessionLocked(remoteUUID, sessionID)
+	}
+	// 兜底清理可能残留的孤立 session
+	for sessionID := range m.ownedSessions {
 		m.nexus.CloseViewSession(sessionID)
 		delete(m.ownedSessions, sessionID)
-		delete(m.remoteUUID2sessionID, remoteUUID)
 	}
 	return nil
 }
-
-func (m *Manager) ListDevices() []DeviceMCPView {
-
-	records, err := db.QueryAllDevices(consts.DB)
-	if err != nil {
-		log.Printf("Error querying all devices: %v", err)
-
-	}
-	androidDevices, androidErr := scrcpy.GetDevices()
-	linuxDevices, linuxErr := linuxDriver.GetDevices()
-	rockchipDevices, rockchipErr := rockchipDriver.GetDevices()
-	gamestreamDevices, gamestreamErr := gamestream.GetDevices()
-	for name, err := range map[string]error{"Android": androidErr, "Linux": linuxErr, "Rockchip": rockchipErr, "GameStream": gamestreamErr} {
-		if err != nil {
-			log.Printf("[device-list] %s discovery failed: %v", name, err)
-		}
-	}
-	var discovered []db.DeviceInfo
-	adbStates := make(map[string]string)
-	for _, d := range androidDevices {
-		adbStates[d.DeviceID] = d.DeviceADBState
-		device := db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID()}
-		if host, port, err := net.SplitHostPort(d.DeviceID); err == nil {
-			if _, err := netip.ParseAddr(host); err == nil {
-				device.DeviceIP = host
-				device.DevicePort, _ = strconv.Atoi(port)
-			}
-		}
-		discovered = append(discovered, device)
-	}
-	for _, d := range linuxDevices {
-		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
-	}
-	for _, d := range rockchipDevices {
-		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DevicePort: d.GetPort()})
-	}
-	for _, d := range gamestreamDevices {
-		discovered = append(discovered, db.DeviceInfo{DeviceType: d.GetType(), DeviceID: d.GetDeviceID(), DeviceIP: d.GetIP(), DeviceIPv6: d.IPv6, DevicePreferredIP: d.PreferredIP, DevicePort: d.GetPort()})
-	}
-	views := buildDeviceViews(records, discovered, adbStates, androidErr, linuxErr, rockchipErr)
-	if err := updateGameStreamStatuses(context.Background(), views); err != nil {
-		log.Printf("[device-list] GameStream status check interrupted: %v", err)
-	}
-	for i := range views {
-		views[i].DeviceStreaming, _ = m.nexus.GetStreamingConfigByRemoteUUID(views[i].RemoteUUID)
-	}
-	// log.Println("Device views:", views)
-	return views
-}
-
-var ErrAmbiguousSession = errors.New("multiple sessions are active; specify a session ID")
 
 // targets resolves explicit session IDs, or all active sessions when none are given.
 func (m *Manager) targets(sessionIDs []string) ([]*nexus.ViewSession, error) {
@@ -209,6 +174,88 @@ func (m *Manager) forTargets(sessionIDs []string, action func(*nexus.ViewSession
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (m *Manager) ListDevices() []DeviceMCPView {
+	records, err := db.QueryAllDevices(consts.DB)
+	if err != nil {
+		log.Printf("Error querying all devices: %v", err)
+	}
+
+	discovered, adbStates, androidErr, linuxErr, rockchipErr := discoverAllDevices()
+
+	views := buildDeviceViews(records, discovered, adbStates, androidErr, linuxErr, rockchipErr)
+	if err := updateGameStreamStatuses(context.Background(), views); err != nil {
+		log.Printf("[device-list] GameStream status check interrupted: %v", err)
+	}
+	for i := range views {
+		views[i].DeviceStreaming, _ = m.nexus.GetStreamingConfigByRemoteUUID(views[i].RemoteUUID)
+	}
+	return views
+}
+
+func discoverAllDevices() ([]db.DeviceInfo, map[string]string, error, error, error) {
+	androidDevices, androidErr := scrcpy.GetDevices()
+	linuxDevices, linuxErr := linuxDriver.GetDevices()
+	rockchipDevices, rockchipErr := rockchipDriver.GetDevices()
+	gamestreamDevices, gamestreamErr := gamestream.GetDevices()
+
+	logDiscoveryErr := func(name string, err error) {
+		if err != nil {
+			log.Printf("[device-list] %s discovery failed: %v", name, err)
+		}
+	}
+	logDiscoveryErr("Android", androidErr)
+	logDiscoveryErr("Linux", linuxErr)
+	logDiscoveryErr("Rockchip", rockchipErr)
+	logDiscoveryErr("GameStream", gamestreamErr)
+
+	total := len(androidDevices) + len(linuxDevices) + len(rockchipDevices) + len(gamestreamDevices)
+	discovered := make([]db.DeviceInfo, 0, total)
+	adbStates := make(map[string]string, len(androidDevices))
+
+	for _, d := range androidDevices {
+		adbStates[d.DeviceID] = d.DeviceADBState
+		info := db.DeviceInfo{
+			DeviceType: d.GetType(),
+			DeviceID:   d.GetDeviceID(),
+		}
+		if host, port, err := net.SplitHostPort(d.DeviceID); err == nil {
+			if _, err := netip.ParseAddr(host); err == nil {
+				info.DeviceIP = host
+				info.DevicePort, _ = strconv.Atoi(port)
+			}
+		}
+		discovered = append(discovered, info)
+	}
+	for _, d := range linuxDevices {
+		discovered = append(discovered, db.DeviceInfo{
+			DeviceType: d.GetType(),
+			DeviceID:   d.GetDeviceID(),
+			DeviceIP:   d.GetIP(),
+			DevicePort: d.GetPort(),
+		})
+	}
+	for _, d := range rockchipDevices {
+		discovered = append(discovered, db.DeviceInfo{
+			DeviceType: d.GetType(),
+			DeviceID:   d.GetDeviceID(),
+			DeviceIP:   d.GetIP(),
+			DevicePort: d.GetPort(),
+		})
+	}
+	for _, d := range gamestreamDevices {
+		discovered = append(discovered, db.DeviceInfo{
+			DeviceType:        d.GetType(),
+			DeviceID:          d.GetDeviceID(),
+			DeviceIP:          d.GetIP(),
+			DeviceIPv6:        d.IPv6,
+			DevicePreferredIP: d.PreferredIP,
+			DevicePort:        d.GetPort(),
+		})
+	}
+
+	return discovered, adbStates, androidErr, linuxErr, rockchipErr
 }
 
 func (m *Manager) Capture(sessionIDs ...string) ([]byte, error) {
