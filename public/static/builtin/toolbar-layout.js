@@ -84,7 +84,7 @@ export default definePlugin({
     id: 'scrmux.builtin.toolbar-layout',
     name: 'Toolbar Layout Organizer',
     version: '1.2.0',
-    description: 'Reorder control bar buttons by drag, rank input, and collapsible separator groups.',
+    description: 'Reorder tool bar buttons by drag, rank input, and collapsible separator groups.',
     author: 'scrmux',
     scope: 'global',
     iconPath: TOOLBAR_LAYOUT_ICON_PATH,
