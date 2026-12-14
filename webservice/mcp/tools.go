@@ -18,19 +18,22 @@ const (
 	maxWaitCaptureMs = 10000
 	maxIdleMs        = 10000
 )
+
 const (
 	sessionIDDesc     = `Target session IDs from 'list_sessions'. Omit or pass an empty array to broadcast to all active sessions.`
 	singleSessionDesc = `Requires a single target session: omit 'session_ids' when only one session is active, or pass a single-element array ["<session_id>"] when multiple sessions exist.`
 )
 
 type Sessions struct {
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to apply the action to all active sessions or only one session exists."`
+	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to apply the action to all active sessions or when only one session exists."`
 }
+
 type Wait struct {
-	WaitMs uint32 `json:"wait_ms" jsonschema:"Idle or wait duration in milliseconds. Use this when waiting for countdowns, ads, or long loading screens before taking a screenshot. For longer waits, call 'wait' multiple times."`
+	WaitMs uint32 `json:"wait_ms" jsonschema:"Idle or wait duration in milliseconds (1-10000). Use this when waiting for countdowns, ads, or long loading screens before taking a screenshot. For longer waits, call 'wait' multiple times."`
 }
+
 type Duration struct {
-	DurationMs uint32 `json:"duration_ms" jsonschema:"Duration in milliseconds. Use this when specifying how long an action should take."`
+	DurationMs uint32 `json:"duration_ms,omitempty" jsonschema:"Duration in milliseconds (default 300, max 10000). Controls how long the press, swipe, or drag motion takes."`
 }
 
 type Point struct {
@@ -54,12 +57,6 @@ type LineArgs struct {
 	Line
 	Sessions
 }
-
-// type MouseClickArgs struct {
-// 	Point
-// 	Sessions
-// 	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle"`
-// }
 
 type TouchWaitThenCaptureArgs struct {
 	Point
@@ -85,57 +82,44 @@ type MouseClickWaitThenCaptureArgs struct {
 }
 
 type RelativeMouseDragArgs struct {
-	DX       int    `json:"dx" jsonschema:"Horizontal pixels, positive is right"`
-	DY       int    `json:"dy" jsonschema:"Vertical pixels, positive is down"`
-	HoldMs   uint32 `json:"hold_ms" jsonschema:"Hold duration in milliseconds. Before move starts, how long to hold the initial position"`
-	Steps    uint32 `json:"steps" jsonschema:"Number of steps for the drag"`
-	SettleMs uint32 `json:"settle_ms" jsonschema:"Settle duration in milliseconds. After the drag ends, how long to wait before considering it settled"`
-	Release  bool   `json:"release" jsonschema:"Whether to release at the end of the drag"`
+	DX     int    `json:"dx" jsonschema:"Horizontal pixels, positive is right"`
+	DY     int    `json:"dy" jsonschema:"Vertical pixels, positive is down"`
+	HoldMs uint32 `json:"hold_ms,omitempty" jsonschema:"Hold duration in milliseconds before movement starts (max 10000)"`
+	Duration
+	SettleMs uint32 `json:"settle_ms,omitempty" jsonschema:"Settle duration in milliseconds after movement ends before releasing (max 10000)"`
+	Release  bool   `json:"release" jsonschema:"Whether to release the button at the end of the drag. If false, call 'mouse_release' to finish."`
 	Sessions
 }
 
 type DragArgs struct {
 	Line
-	HoldMs   uint32 `json:"hold_ms" jsonschema:"Hold duration in milliseconds. Before move starts, how long to hold the initial position"`
-	Steps    uint32 `json:"steps" jsonschema:"Number of steps for the drag"`
-	SettleMs uint32 `json:"settle_ms" jsonschema:"Settle duration in milliseconds. After the drag ends, how long to wait before considering it settled"`
-	Release  bool   `json:"release" jsonschema:"Whether to release at the end of the drag"`
+	HoldMs uint32 `json:"hold_ms,omitempty" jsonschema:"Hold duration in milliseconds at start position before moving (max 10000)"`
+	Duration
+	SettleMs uint32 `json:"settle_ms,omitempty" jsonschema:"Settle duration in milliseconds at end position before releasing (max 10000)"`
+	Release  bool   `json:"release" jsonschema:"Whether to release at the end. Set false to keep holding while inspecting a screenshot, then call 'drag' again to micro-adjust from the current held position or 'drag_release' to drop."`
 	Sessions
 }
 
 type ScrollArgs struct {
 	Direction string `json:"direction" jsonschema:"Scroll direction: up, down, left, or right"`
 	Point
-	Amount int `json:"amount,omitempty" jsonschema:"Number of wheel delta, default 120, max 1200"`
+	Amount int `json:"amount,omitempty" jsonschema:"Wheel scroll delta, default 120, max 1200"`
 	Sessions
 }
 
 type RelativeMouseArgs struct {
-	Action string `json:"action" jsonschema:"move: shift the pointer by dx,dy pixels; click: click the button at the current pointer; drag: hold the button while shifting by dx,dy"`
-	DX     int    `json:"dx,omitempty" jsonschema:"Horizontal pixels, positive is right (for move and drag)"`
-	DY     int    `json:"dy,omitempty" jsonschema:"Vertical pixels, positive is down (for move and drag)"`
-	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle (for click and drag)"`
-	Duration
+	Action string `json:"action" jsonschema:"move: shift the pointer by dx,dy pixels; click: click the button at the current pointer"`
+	DX     int    `json:"dx,omitempty" jsonschema:"Horizontal pixels, positive is right (for move)"`
+	DY     int    `json:"dy,omitempty" jsonschema:"Vertical pixels, positive is down (for move)"`
+	Button string `json:"button,omitempty" jsonschema:"Mouse button: left (default), right, or middle (for click)"`
 	Sessions
 }
-
-// type LongPressArgs struct {
-// 	Point
-// 	Duration
-// 	Sessions
-// }
 
 type FingerMoveArgs struct {
 	Line
 	Duration
 	Sessions
 }
-
-// type FingerDragArgs struct {
-// 	Line
-// 	Duration
-// 	Sessions
-// }
 
 type SlideArgs struct {
 	Line
@@ -151,14 +135,26 @@ type InputTextArgs struct {
 type KeyArgs struct {
 	Key       string   `json:"key" jsonschema:"W3CKeyboardEventCode, e.g., 'Enter', 'ArrowUp', 'KeyA', 'Digit3', 'F1', 'ShiftLeft'"`
 	Modifiers []string `json:"modifiers,omitempty" jsonschema:"List of modifier keys (Shift, Control, Alt, Meta)"`
-	Release   bool     `json:"release" jsonschema:"Whether to release the key (for key up)"`
+	Release   bool     `json:"release" jsonschema:"Whether to release the key after pressing (set false only if holding a key)"`
+	Sessions
+}
+
+type KeyReleaseArgs struct {
+	Key       string   `json:"key" jsonschema:"W3CKeyboardEventCode to release, e.g., 'Enter', 'ArrowUp', 'KeyA', 'ShiftLeft'"`
+	Modifiers []string `json:"modifiers,omitempty" jsonschema:"List of modifier keys (Shift, Control, Alt, Meta)"`
 	Sessions
 }
 
 type KeyAndroidKeyCodeArgs struct {
-	AndroidKeyCode uint32   `json:"android_key_code" jsonschema:"Android key code to press"`
+	AndroidKeyCode uint32   `json:"android_key_code" jsonschema:"Android key code to press (e.g., 3 for Home, 4 for Back)"`
 	Modifiers      []string `json:"modifiers,omitempty" jsonschema:"List of modifier keys (Shift, Ctrl, Alt, Meta)"`
 	Release        bool     `json:"release" jsonschema:"Whether to release the key after pressing"`
+	Sessions
+}
+
+type KeyAndroidKeyCodeReleaseArgs struct {
+	AndroidKeyCode uint32   `json:"android_key_code" jsonschema:"Android key code to release"`
+	Modifiers      []string `json:"modifiers,omitempty" jsonschema:"List of modifier keys (Shift, Ctrl, Alt, Meta)"`
 	Sessions
 }
 
@@ -215,6 +211,15 @@ func validateDelta(vals ...int) error {
 	return nil
 }
 
+func validateDelta32(vals ...int) error {
+	for _, v := range vals {
+		if v < math.MinInt32 || v > math.MaxInt32 {
+			return fmt.Errorf("delta %d is outside %d..%d", v, math.MinInt32, math.MaxInt32)
+		}
+	}
+	return nil
+}
+
 func rawCoord(v uint32) uint32 { return v * 65535 / 1000 }
 
 func defaultDuration(v, def uint32) uint32 {
@@ -252,7 +257,7 @@ func (m *MCPManager) captureResult(ids []string, msg string, capture bool) (*mcp
 	}
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{
-			&mcp.TextContent{Text: msg},
+			&mcp.TextContent{Text: msg + " Current screen captured (normalized coordinate space: 0-1000)."},
 			&mcp.ImageContent{Data: jpegBytes, MIMEType: "image/jpeg"},
 		},
 	}, nil
@@ -318,8 +323,8 @@ func (m *MCPManager) InitTools() {
 		})
 
 	addAction(m, "wait",
-		"Wait/sleep for a specified duration (max 5000ms) without performing any input. Useful for letting animations settle, waiting out countdowns, or pausing during long app loads before calling 'screenshot'.",
-		func(ctx context.Context, a Wait) (string, error) { // 注意：若复用 addAction，需让 addAction 把 ctx 透传给 run
+		"Wait/sleep for a specified duration (max 10000ms) without performing any input. Useful for letting animations settle, waiting out countdowns, or pausing during long app loads before calling 'screenshot'.",
+		func(ctx context.Context, a Wait) (string, error) {
 			if a.WaitMs == 0 || a.WaitMs > maxIdleMs {
 				return "", fmt.Errorf("wait_ms %d must be between 1 and %d; call 'wait' multiple times for longer waits", a.WaitMs, maxIdleMs)
 			}
@@ -359,19 +364,9 @@ func (m *MCPManager) InitTools() {
 		}, nil, nil
 	})
 
-	// addAction(m, "tap",
-	// 	"Tap a single point on the screen using normalized coordinates (0-1000). Use to open apps, click buttons, select items, or focus input fields. "+sessionIDDesc,
-	// 	func(ctx context.Context, a PointArgs) (string, error) {
-	// 		if err := validateCoords(a.X, a.Y); err != nil {
-	// 			return "", err
-	// 		}
-	// 		err := m.manager.TouchOnce(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
-	// 		return fmt.Sprintf("Tapped at (%d, %d).", a.X, a.Y), err
-	// 	})
-
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
 		Name:        "tap",
-		Description: "Tap or press a point using normalized coordinates (0-1000) with duration_ms specifying the press duration, wait for wait_ms milliseconds, then capture and return the live screen JPEG. " + singleSessionDesc,
+		Description: "Tap (or long-press when duration_ms > 0) a point on touch screens using normalized coordinates (0-1000), optionally wait wait_ms milliseconds, and capture the screen when capture=true. For desktop hosts (GameStream/Wolf/Linux), prefer 'click'. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a TouchWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
 			return nil, nil, err
@@ -381,42 +376,32 @@ func (m *MCPManager) InitTools() {
 			a.WaitMs = maxWaitCaptureMs
 			capped = true
 		}
-		if err := m.manager.TouchOnce(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...); err != nil {
-			return nil, nil, err
+		if a.DurationMs > 0 {
+			dur := a.DurationMs
+			if dur > maxDurationMs {
+				dur = maxDurationMs
+			}
+			if err := m.manager.FingerPressThenRelease(rawCoord(a.X), rawCoord(a.Y), dur, a.SessionIDs...); err != nil {
+				return nil, nil, err
+			}
+		} else {
+			if err := m.manager.TouchOnce(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...); err != nil {
+				return nil, nil, err
+			}
 		}
 		if err := sleepCtx(ctx, a.WaitMs); err != nil {
 			return nil, nil, err
 		}
+		msg := fmt.Sprintf("Tapped at (%d, %d) and waited %dms.", a.X, a.Y, a.WaitMs)
 		if capped {
-			res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms (capped at max %dms; use `wait` for waiting longer). Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs), a.Capture)
-			return res, nil, err
+			msg = fmt.Sprintf("Tapped at (%d, %d) and waited %dms (capped at max %dms; use 'wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
 		}
-		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Tapped at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs), a.Capture)
+		res, err := m.captureResult(a.SessionIDs, msg, a.Capture)
 		return res, nil, err
-
 	})
 
-	// addAction(m, "finger_press_then_release",
-	// 	"Press and hold at normalized coordinates (0-1000) for a duration, then release. Use for long-press context menus, app shortcuts, or text selection. "+sessionIDDesc,
-	// 	func(ctx context.Context, a LongPressArgs) (string, error) {
-	// 		if err := validateCoords(a.X, a.Y); err != nil {
-	// 			return "", err
-	// 		}
-	// 		capped := false
-	// 		dur := defaultDuration(a.DurationMs, 800)
-	// 		if dur > maxDurationMs {
-	// 			dur = maxDurationMs
-	// 			capped = true
-	// 		}
-	// 		err := m.manager.FingerPressThenRelease(rawCoord(a.X), rawCoord(a.Y), dur, a.SessionIDs...)
-	// 		if capped {
-	// 			return fmt.Sprintf("Long pressed at (%d, %d) for %dms (capped at max %dms; Combine `finger_on`, `idle`, and `finger_off` for longer presses).", a.X, a.Y, dur, maxDurationMs), err
-	// 		}
-	// 		return fmt.Sprintf("Long pressed at (%d, %d) for %dms.", a.X, a.Y, dur), err
-	// 	})
-
 	addAction(m, "slide",
-		"Swipe or scroll from (x1, y1) to (x2, y2) in normalized coordinates (0-1000). To scroll DOWN a page (reveal lower content), swipe UP (e.g. y1=800 to y2=200); to move to the next page on the right, swipe LEFT (x1=800 to x2=200). "+sessionIDDesc,
+		"Swipe or scroll smoothly from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) at a fixed 100Hz polling rate. To scroll DOWN a page (reveal lower content), swipe UP (e.g. y1=800 to y2=200); to move to the next page on the right, swipe LEFT (x1=800 to x2=200). "+sessionIDDesc,
 		func(ctx context.Context, a SlideArgs) (string, error) {
 			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
 				return "", err
@@ -429,27 +414,23 @@ func (m *MCPManager) InitTools() {
 			}
 			err := m.manager.Slide(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), dur, a.SessionIDs...)
 			if capped {
-				return fmt.Sprintf("Swiped from (%d, %d) to (%d, %d) in %dms (capped at max %dms; Combine `finger_on`, `finger_move`, and `finger_off` for longer swipes).", a.X1, a.Y1, a.X2, a.Y2, dur, maxDurationMs), err
+				return fmt.Sprintf("Swiped from (%d, %d) to (%d, %d) in %dms (capped at max %dms; combine 'finger_on', 'finger_move', and 'finger_off' for longer swipes).", a.X1, a.Y1, a.X2, a.Y2, dur, maxDurationMs), err
 			}
 			return fmt.Sprintf("Swiped from (%d, %d) to (%d, %d) in %dms.", a.X1, a.Y1, a.X2, a.Y2, dur), err
 		})
 
 	addAction(m, "finger_on",
-		"Touch down at normalized coordinates (0-1000) without releasing. Only use for multi-step gestures combined with 'finger_move' and 'finger_off'; prefer 'slide' or 'finger_drag' for simple drags. "+sessionIDDesc,
+		"Touch down at normalized coordinates (0-1000) without releasing. Only use for multi-segment gestures combined with 'finger_move' and 'finger_off'; prefer 'slide' or 'drag' for standard drags. "+sessionIDDesc,
 		func(ctx context.Context, a PointArgs) (string, error) {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
 			}
-
 			err := m.manager.FingerOn(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
-			// if capped {
-			// 	return fmt.Sprintf("Finger placed at (%d, %d) for %dms (capped at max %dms)", a.X, a.Y, dur, maxDurationMs), err
-			// }
 			return fmt.Sprintf("Finger placed at (%d, %d).", a.X, a.Y), err
 		})
 
 	addAction(m, "finger_move",
-		"Move an active touch from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) without releasing. Must be preceded by 'finger_on' and followed by 'finger_off'. "+sessionIDDesc,
+		"Move an active touch smoothly to (x2, y2) in normalized coordinates (0-1000) without releasing. If 'finger_on' is active, continues from the current held finger position; otherwise interpolates from (x1, y1). Follow with 'finger_off' to finish. "+sessionIDDesc,
 		func(ctx context.Context, a FingerMoveArgs) (string, error) {
 			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
 				return "", err
@@ -462,81 +443,59 @@ func (m *MCPManager) InitTools() {
 			}
 			err := m.manager.FingerMove(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), dur, a.SessionIDs...)
 			if capped {
-				return fmt.Sprintf("Finger moved from (%d, %d) to (%d, %d) for %dms (capped at max %dms).", a.X1, a.Y1, a.X2, a.Y2, dur, maxDurationMs), err
+				return fmt.Sprintf("Finger moved to (%d, %d) in %dms (capped at max %dms).", a.X2, a.Y2, dur, maxDurationMs), err
 			}
-			return fmt.Sprintf("Finger moved from (%d, %d) to (%d, %d) for %dms.", a.X1, a.Y1, a.X2, a.Y2, dur), err
+			return fmt.Sprintf("Finger moved to (%d, %d) in %dms.", a.X2, a.Y2, dur), err
 		})
 
 	addAction(m, "finger_off",
-		"Lift the finger at normalized coordinates (0-1000) to finish a multi-step gesture started with 'finger_on'. "+sessionIDDesc,
-		func(ctx context.Context, a PointArgs) (string, error) {
-			if err := validateCoords(a.X, a.Y); err != nil {
-				return "", err
-			}
-			err := m.manager.FingerOff(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
-			return fmt.Sprintf("Finger released at (%d, %d).", a.X, a.Y), err
+		"Lift the finger at its current tracked position to finish a multi-step gesture started with 'finger_on'. "+sessionIDDesc,
+		func(ctx context.Context, a Sessions) (string, error) {
+			err := m.manager.FingerOff(a.SessionIDs...)
+			return "Finger released.", err
 		})
 
 	addAction(m, "drag",
-		"Drag a finger smoothly from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) and optional release. Use for drag-and-drop/hold, or gesture locks. Requires 'drag_release' to finish if not released. "+sessionIDDesc,
+		"Drag smoothly from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) at a fixed 100Hz polling rate (works on both Android touch and desktop mouse). Set release=false to keep holding so you can inspect a screenshot, call 'drag' again to micro-adjust from the current held position, and finish with 'drag_release' (auto-releases after 15s if left held). "+sessionIDDesc,
 		func(ctx context.Context, a DragArgs) (string, error) {
 			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
 				return "", err
 			}
-
-			err := m.manager.Drag(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), a.HoldMs, a.Steps, a.SettleMs, a.Release, a.SessionIDs...)
-
-			return fmt.Sprintf("Finger dragged from (%d, %d) to (%d, %d) for %dms.", a.X1, a.Y1, a.X2, a.Y2, a.HoldMs), err
-		})
-	addAction(m, "drag_release",
-		"Release a drag gesture at the current finger position. Must be preceded by 'drag'. "+sessionIDDesc,
-		func(ctx context.Context, a PointArgs) (string, error) {
-			if err := validateCoords(a.X, a.Y); err != nil {
-				return "", err
+			holdMs := a.HoldMs
+			if holdMs > maxDurationMs {
+				holdMs = maxDurationMs
 			}
-			err := m.manager.DragRelease(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
-			return fmt.Sprintf("Drag released at (%d, %d).", a.X, a.Y), err
+			dur := defaultDuration(a.DurationMs, 300)
+			if dur > maxDurationMs {
+				dur = maxDurationMs
+			}
+			settleMs := a.SettleMs
+			if settleMs > maxDurationMs {
+				settleMs = maxDurationMs
+			}
+			err := m.manager.Drag(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), holdMs, dur, settleMs, a.Release, a.SessionIDs...)
+			return fmt.Sprintf("Dragged from (%d, %d) to (%d, %d) in %dms (release: %v).", a.X1, a.Y1, a.X2, a.Y2, dur, a.Release), err
 		})
 
-	// addAction(m, "click",
-	// 	"Move the pointer to normalized coordinates (0-1000) and click a mouse button (left by default, or right/middle). Prefer this over 'tap' on desktop GameStream devices (Wolf, Sunshine, PCs) where touch input is ignored; on Android it maps to 'tap'. "+sessionIDDesc,
-	// 	func(ctx context.Context, a MouseClickArgs) (string, error) {
-	// 		if err := validateCoords(a.X, a.Y); err != nil {
-	// 			return "", err
-	// 		}
-	// 		buttons, err := parseButton(a.Button)
-	// 		if err != nil {
-	// 			return "", err
-	// 		}
-	// 		err = m.manager.AbsClick(rawCoord(a.X), rawCoord(a.Y), buttons, a.SessionIDs...)
-	// 		return fmt.Sprintf("Clicked at (%d, %d).", a.X, a.Y), err
-	// 	})
-
-	// addAction(m, "mouse_doubleclick",
-	// 	"Move the pointer to normalized coordinates (0-1000) and double-click the left mouse button. "+sessionIDDesc,
-	// 	func(ctx context.Context, a PointArgs) (string, error) {
-	// 		if err := validateCoords(a.X, a.Y); err != nil {
-	// 			return "", err
-	// 		}
-	// 		err := m.manager.AbsDoubleClick(rawCoord(a.X), rawCoord(a.Y), 0, a.SessionIDs...)
-	// 		return fmt.Sprintf("Double-clicked at (%d, %d).", a.X, a.Y), err
-	// 	})
+	addAction(m, "drag_release",
+		"Release an active drag gesture at its current held position. Use after calling 'drag' with release=false. "+sessionIDDesc,
+		func(ctx context.Context, a Sessions) (string, error) {
+			err := m.manager.DragRelease(a.SessionIDs...)
+			return "Drag released.", err
+		})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
 		Name:        "click",
-		Description: "Move the pointer to normalized coordinates (0-1000), click a mouse button (left by default, or right/middle), wait for wait_ms milliseconds, then capture and return the live screen JPEG. " + singleSessionDesc,
+		Description: "Move the pointer to normalized coordinates (0-1000), click a mouse button (left by default, or right/middle), optionally wait wait_ms milliseconds, and capture the screen when capture=true. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a MouseClickWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
 			return nil, nil, err
 		}
 		capped := false
-		if a.WaitMs > maxDurationMs {
-			a.WaitMs = maxDurationMs
+		if a.WaitMs > maxWaitCaptureMs {
+			a.WaitMs = maxWaitCaptureMs
 			capped = true
 		}
-		// if err := validateWaitCaptureMs(a.WaitMs); err != nil {
-		// 	return nil, nil, err
-		// }
 		buttons, err := parseButton(a.Button)
 		if err != nil {
 			return nil, nil, err
@@ -547,38 +506,37 @@ func (m *MCPManager) InitTools() {
 		if err := sleepCtx(ctx, a.WaitMs); err != nil {
 			return nil, nil, err
 		}
-		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Clicked at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs), a.Capture)
+		msg := fmt.Sprintf("Clicked at (%d, %d) and waited %dms.", a.X, a.Y, a.WaitMs)
 		if capped {
-			return res, nil, fmt.Errorf("Wait time capped at max %dms. Use `idle` to wait longer.", maxDurationMs)
+			msg = fmt.Sprintf("Clicked at (%d, %d) and waited %dms (capped at max %dms; use 'wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
 		}
+		res, err := m.captureResult(a.SessionIDs, msg, a.Capture)
 		return res, nil, err
 	})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
 		Name:        "doubleclick",
-		Description: "Move the pointer to normalized coordinates (0-1000), double-click the left mouse button, wait for wait_ms milliseconds, then capture and return the live screen JPEG. " + singleSessionDesc,
+		Description: "Move the pointer to normalized coordinates (0-1000), double-click the left mouse button, optionally wait wait_ms milliseconds, and capture the screen when capture=true. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a MouseDoubleClickWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
 			return nil, nil, err
 		}
 		capped := false
-		if a.WaitMs > maxDurationMs {
-			a.WaitMs = maxDurationMs
+		if a.WaitMs > maxWaitCaptureMs {
+			a.WaitMs = maxWaitCaptureMs
 			capped = true
 		}
-		// if err := validateWaitCaptureMs(a.WaitMs); err != nil {
-		// 	return nil, nil, err
-		// }
 		if err := m.manager.AbsDoubleClick(rawCoord(a.X), rawCoord(a.Y), 0, a.SessionIDs...); err != nil {
 			return nil, nil, err
 		}
 		if err := sleepCtx(ctx, a.WaitMs); err != nil {
 			return nil, nil, err
 		}
-		res, err := m.captureResult(a.SessionIDs, fmt.Sprintf("Double-clicked at (%d, %d) and waited %dms. Current screen captured (normalized coordinate space: 0-1000).", a.X, a.Y, a.WaitMs), a.Capture)
+		msg := fmt.Sprintf("Double-clicked at (%d, %d) and waited %dms.", a.X, a.Y, a.WaitMs)
 		if capped {
-			return res, nil, fmt.Errorf("Wait time capped at max %dms. Use `idle` to wait longer.", maxDurationMs)
+			msg = fmt.Sprintf("Double-clicked at (%d, %d) and waited %dms (capped at max %dms; use 'wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
 		}
+		res, err := m.captureResult(a.SessionIDs, msg, a.Capture)
 		return res, nil, err
 	})
 
@@ -600,7 +558,7 @@ func (m *MCPManager) InitTools() {
 		})
 
 	addAction(m, "scroll",
-		"Scroll the mouse wheel on desktop devices (GameStream/Wolf, Linux). Optionally pass non-zero x and y to point at the area to scroll first. On Android use 'slide' instead. "+sessionIDDesc,
+		"Scroll the mouse wheel on desktop devices (GameStream/Wolf, Linux). Optionally pass x and y to point at the area to scroll first. On Android use 'slide' instead. "+sessionIDDesc,
 		func(ctx context.Context, a ScrollArgs) (string, error) {
 			amount := a.Amount
 			if amount == 0 {
@@ -623,26 +581,22 @@ func (m *MCPManager) InitTools() {
 			default:
 				return "", fmt.Errorf("unknown direction %q, expected up, down, left or right", a.Direction)
 			}
-			if a.X != 0 && a.Y != 0 {
-
+			if a.X != 0 || a.Y != 0 {
 				if err := validateCoords(a.X, a.Y); err != nil {
 					return "", err
 				}
 				if err := m.manager.AbsMove(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...); err != nil {
 					return "", err
 				}
-				// 给主机侧落地的时间，否则 wheel 会打在上一个位置
-				select {
-				case <-ctx.Done():
-					return "", ctx.Err()
-				case <-time.After(50 * time.Millisecond):
+				if err := sleepCtx(ctx, 50); err != nil {
+					return "", err
 				}
 			}
 
 			if err := m.manager.RelativeMouseWheel(dx, dy, a.SessionIDs...); err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("Scrolled %s (axis: dx=%d, dy=%d)", a.Direction, dx, dy), nil
+			return fmt.Sprintf("Scrolled %s (axis: dx=%d, dy=%d).", a.Direction, dx, dy), nil
 		})
 
 	addAction(m, "relative_mouse",
@@ -651,15 +605,6 @@ func (m *MCPManager) InitTools() {
 			if err := validateDelta(a.DX, a.DY); err != nil {
 				return "", err
 			}
-			dur := defaultDuration(a.DurationMs, 500)
-			capped := false
-			if dur > maxDurationMs {
-				dur = maxDurationMs
-				capped = true
-			}
-			// if err := validateDuration(dur); err != nil {
-			// 	return "", err
-			// }
 			buttons, err := parseButton(a.Button)
 			if err != nil {
 				return "", err
@@ -671,52 +616,59 @@ func (m *MCPManager) InitTools() {
 			case "click":
 				err = m.manager.RelativeMouseClick(buttons, a.SessionIDs...)
 			default:
-				return "", fmt.Errorf("unknown action %q, expected move, click or drag", a.Action)
-			}
-			if capped {
-				return fmt.Sprintf("Relative mouse %s done (duration capped at max %dms).", strings.ToLower(a.Action), maxDurationMs), err
+				return "", fmt.Errorf("unknown action %q, expected move or click", a.Action)
 			}
 			return "Relative mouse " + strings.ToLower(a.Action) + " done.", err
 		})
 
 	addAction(m, "relative_mouse_drag",
-		"Relative mouse drag for desktop environments where the pointer is captured (games, remote-desktop apps, 3D viewports). Android does not support relative mouse drag."+sessionIDDesc,
+		"Relative mouse drag for desktop environments where the pointer is captured (games, 3D camera rotation, remote-desktop apps). Smoothly shifts by dx,dy pixels over duration_ms at a fixed 100Hz polling rate. Android does not support relative mouse drag. "+sessionIDDesc,
 		func(ctx context.Context, a RelativeMouseDragArgs) (string, error) {
-			if err := validateDelta(a.DX, a.DY); err != nil {
+			if err := validateDelta32(a.DX, a.DY); err != nil {
 				return "", err
 			}
-			dx, dy := int16(a.DX), int16(a.DY)
-			return "Relative mouse drag done.", m.manager.RelativeMouseDrag(dx, dy, a.HoldMs, a.Steps, a.SettleMs, a.Release, a.SessionIDs...)
-
+			holdMs := a.HoldMs
+			if holdMs > maxDurationMs {
+				holdMs = maxDurationMs
+			}
+			dur := defaultDuration(a.DurationMs, 300)
+			if dur > maxDurationMs {
+				dur = maxDurationMs
+			}
+			settleMs := a.SettleMs
+			if settleMs > maxDurationMs {
+				settleMs = maxDurationMs
+			}
+			err := m.manager.RelativeMouseDrag(int32(a.DX), int32(a.DY), holdMs, dur, settleMs, a.Release, a.SessionIDs...)
+			return fmt.Sprintf("Relative mouse dragged by (%d, %d) in %dms (release: %v).", a.DX, a.DY, dur, a.Release), err
 		})
 
 	addAction(m, "key",
-		"Press a key with optional release flag."+sessionIDDesc,
+		"Press a keyboard key with optional modifiers and release flag (set release=false to hold, then call 'key_release'). "+sessionIDDesc,
 		func(ctx context.Context, a KeyArgs) (string, error) {
 			err := m.manager.Key(a.Key, a.Modifiers, a.Release, a.SessionIDs...)
-			return fmt.Sprintf("key: %s (release: %v)", a.Key, a.Release), err
+			return fmt.Sprintf("Key %s pressed (release: %v).", a.Key, a.Release), err
 		})
 
 	addAction(m, "key_release",
-		"Release a key."+sessionIDDesc,
-		func(ctx context.Context, a KeyArgs) (string, error) {
-			a.Release = true
+		"Release a previously held keyboard key. "+sessionIDDesc,
+		func(ctx context.Context, a KeyReleaseArgs) (string, error) {
 			err := m.manager.KeyRelease(a.Key, a.Modifiers, a.SessionIDs...)
-			return fmt.Sprintf("key: %s (release: %v)", a.Key, a.Release), err
+			return fmt.Sprintf("Key %s released.", a.Key), err
 		})
 
 	addAction(m, "key_android_key_code",
-		"Press an Android key with optional release flag. Also can be used to non-Android devices. Useful when you want to send a key that only exists on Android, e.g., Home(3)."+sessionIDDesc,
+		"Press a key by Android key code with optional modifiers and release flag (e.g., 3 for Home, 4 for Back). Also works on non-Android devices mapped via scrcpy/driver keycodes. "+sessionIDDesc,
 		func(ctx context.Context, a KeyAndroidKeyCodeArgs) (string, error) {
 			err := m.manager.KeyAndroidKeyCode(a.AndroidKeyCode, a.Modifiers, a.Release, a.SessionIDs...)
-			return fmt.Sprintf("Android key code: %d (release: %v)", a.AndroidKeyCode, a.Release), err
+			return fmt.Sprintf("Android key code %d pressed (release: %v).", a.AndroidKeyCode, a.Release), err
 		})
 
 	addAction(m, "key_android_key_code_release",
-		"Release an Android key. Also can be used to non-Android devices."+sessionIDDesc,
-		func(ctx context.Context, a KeyAndroidKeyCodeArgs) (string, error) {
+		"Release a previously held key by Android key code. "+sessionIDDesc,
+		func(ctx context.Context, a KeyAndroidKeyCodeReleaseArgs) (string, error) {
 			err := m.manager.KeyAndroidKeyCodeRelease(a.AndroidKeyCode, a.Modifiers, a.SessionIDs...)
-			return fmt.Sprintf("Android key code: %d (release: true)", a.AndroidKeyCode), err
+			return fmt.Sprintf("Android key code %d released.", a.AndroidKeyCode), err
 		})
 
 	addAction(m, "input_text",
@@ -727,10 +679,10 @@ func (m *MCPManager) InitTools() {
 		})
 
 	addAction(m, "set_clipboard",
-		"Set the clipboard content with optional paste flag. Useful for inputting non-ASCII/Unicode text (like Chinese) on Android where 'input_text' may fail. Only works on Android."+sessionIDDesc,
+		"Set the clipboard content with optional paste flag. Useful for inputting non-ASCII/Unicode text (like Chinese) on Android where 'input_text' may fail. Only works on Android. "+sessionIDDesc,
 		func(ctx context.Context, a SetClipboardArgs) (string, error) {
 			err := m.manager.SetClipboard(a.Text, a.Paste, a.SessionIDs...)
-			return fmt.Sprintf("Clipboard set (paste: %v)", a.Paste), err
+			return fmt.Sprintf("Clipboard set (paste: %v).", a.Paste), err
 		})
 
 	m.HttpHandler = mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {

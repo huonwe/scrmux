@@ -62,6 +62,7 @@ type ViewSession struct {
 
 	mcpStateOnce sync.Once
 	mcpState     *mcpCaptureState
+	PointerState activePointerState
 
 	done      chan struct{}
 	closeOnce sync.Once
@@ -412,6 +413,13 @@ func (v *ViewSession) Close() {
 				_ = v.peerConnection.Close()
 			}
 		}
+		v.inputActionMutex.Lock()
+		if v.PointerState.timer != nil {
+			v.PointerState.timer.Stop()
+			v.PointerState.timer = nil
+		}
+		v.PointerState.active = false
+		v.inputActionMutex.Unlock()
 	})
 }
 

@@ -310,8 +310,8 @@ func (m *Manager) FingerMove(x1, y1, x2, y2, durationMs uint32, sessionIDs ...st
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerMove(x1, y1, x2, y2, durationMs) })
 }
 
-func (m *Manager) FingerOff(x, y uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerOff(x, y) })
+func (m *Manager) FingerOff(sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.FingerOff() })
 }
 
 func (m *Manager) Drag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool, sessionIDs ...string) error {
@@ -320,8 +320,8 @@ func (m *Manager) Drag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32,
 	})
 }
 
-func (m *Manager) DragRelease(x, y uint32, sessionIDs ...string) error {
-	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.DragRelease(x, y) })
+func (m *Manager) DragRelease(sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.DragRelease() })
 }
 
 func (m *Manager) Key(W3CKeyboardEventCode string, modifiers []string, release bool, sessionIDs ...string) error {
@@ -363,7 +363,7 @@ func (m *Manager) RelativeMouseClick(buttons uint32, sessionIDs ...string) error
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.RelativeMouseClick(buttons) })
 }
 
-func (m *Manager) RelativeMouseDrag(dx, dy int16, hold_ms, steps, settle_ms uint32, release bool, sessionIDs ...string) error {
+func (m *Manager) RelativeMouseDrag(dx, dy int32, hold_ms, steps, settle_ms uint32, release bool, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error {
 		return s.RelativeMouseDrag(dx, dy, hold_ms, steps, settle_ms, release)
 	})

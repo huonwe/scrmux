@@ -8,6 +8,24 @@ import (
 	"time"
 )
 
+const (
+	// 固定 100Hz (10ms) 回报率，兼顾触控 UI 流畅度与桌面视角平滑度，避免事件总线积压
+	defaultPollingInterval   = 10 * time.Millisecond
+	maxInputDurationMs       = 10000
+	dragHoldTimeout          = 15 * time.Second
+	mouseHoverSettleDuration = 70 * time.Millisecond // 覆盖 60fps 约 4 帧、30fps 约 2 帧
+	mouseClickHoldDuration   = 50 * time.Millisecond // 防止 DOWN/UP 落在同一渲染帧内被吞
+)
+
+type activePointerState struct {
+	active    bool
+	isAndroid bool
+	lastX     uint32
+	lastY     uint32
+	gen       uint64
+	timer     *time.Timer
+}
+
 func (s *ViewSession) sendControl(event sdriver.Event) error {
 	if s.ShouldClose {
 		return errors.New("session should already closed")
@@ -19,7 +37,6 @@ func (s *ViewSession) sendControl(event sdriver.Event) error {
 		return errors.New("input handler is not available")
 	}
 	if s.isMCP {
-		// log.Printf("Sending MCP input event for remote Connection Config: %+v", s.ConnectionConfig)
 		mcpEvent := wrapMCPInputEvent(event, s.ConnectionConfig.RemoteUUID)
 		s.mcpEventBus <- mcpEvent
 	}
@@ -35,6 +52,121 @@ func validateCoordinates(coords ...uint32) error {
 	return nil
 }
 
+func clampDurationMs(ms, fallback uint32) uint32 {
+	if ms == 0 {
+		return fallback
+	}
+	if ms > maxInputDurationMs {
+		return maxInputDurationMs
+	}
+	return ms
+}
+
+// interpolateSteps 按固定回报率驱动插值，自动补偿 sendControl 的网络/总线耗时
+func interpolateSteps(durationMs uint32, minSteps int, emit func(progress float64) error) error {
+	duration := time.Duration(durationMs) * time.Millisecond
+	steps := int(duration / defaultPollingInterval)
+	if steps < minSteps {
+		steps = minSteps
+	}
+
+	start := time.Now()
+	for i := 1; i <= steps; i++ {
+		targetTime := start.Add(time.Duration(i) * duration / time.Duration(steps))
+		if wait := time.Until(targetTime); wait > 0 {
+			time.Sleep(wait)
+		}
+
+		var progress float64
+		if i == steps || duration == 0 {
+			progress = 1.0
+		} else {
+			progress = float64(time.Since(start)) / float64(duration)
+			if progress > 1.0 {
+				progress = 1.0
+			}
+		}
+
+		if err := emit(progress); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// armPointerWatchdogLocked 在未释放时启动兜底定时器（调用前需持有 inputActionMutex）
+func (s *ViewSession) armPointerWatchdogLocked(isAndroid bool, x, y uint32) {
+	if s.PointerState.timer != nil {
+		s.PointerState.timer.Stop()
+	}
+	s.PointerState.active = true
+	s.PointerState.isAndroid = isAndroid
+	s.PointerState.lastX = x
+	s.PointerState.lastY = y
+	s.PointerState.gen++
+	currentGen := s.PointerState.gen
+
+	s.PointerState.timer = time.AfterFunc(dragHoldTimeout, func() {
+		s.inputActionMutex.Lock()
+		defer s.inputActionMutex.Unlock()
+		if !s.PointerState.active || s.PointerState.gen != currentGen {
+			return
+		}
+		_ = s.releasePointerLocked()
+	})
+}
+
+// releasePointerLocked 内部无锁释放逻辑（调用前需持有 inputActionMutex）
+func (s *ViewSession) releasePointerLocked() error {
+	if s.PointerState.timer != nil {
+		s.PointerState.timer.Stop()
+		s.PointerState.timer = nil
+	}
+	if !s.PointerState.active {
+		return nil
+	}
+	wasAndroid := s.PointerState.isAndroid
+	x, y := s.PointerState.lastX, s.PointerState.lastY
+	s.PointerState.active = false
+
+	if wasAndroid {
+		return s.sendControl(&sdriver.TouchEvent{
+			Action: sdriver.INPUT_ACTION_UP, PosX: x, PosY: y, Pressure: 0,
+		})
+	}
+	return s.sendControl(&sdriver.AbsMouseEvent{
+		Action: sdriver.INPUT_ACTION_UP, PosX: x, PosY: y, Buttons: sdriver.BUTTON_PRIMARY,
+	})
+}
+
+func (s *ViewSession) pointerDownLocked(isAndroid bool, x, y uint32) error {
+	if isAndroid {
+		return s.sendControl(&sdriver.TouchEvent{
+			Action: sdriver.INPUT_ACTION_DOWN, PosX: x, PosY: y, Pressure: 65535,
+		})
+	}
+	if err := s.sendControl(&sdriver.AbsMouseEvent{
+		Action: sdriver.INPUT_ACTION_MOVE, PosX: x, PosY: y,
+	}); err != nil {
+		return err
+	}
+	time.Sleep(100 * time.Millisecond)
+	return s.sendControl(&sdriver.AbsMouseEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, PosX: x, PosY: y, Buttons: sdriver.BUTTON_PRIMARY,
+	})
+}
+
+func (s *ViewSession) pointerMoveLocked(isAndroid bool, x, y uint32) error {
+	if isAndroid {
+		return s.sendControl(&sdriver.TouchEvent{
+			Action: sdriver.INPUT_ACTION_MOVE, PosX: x, PosY: y, Pressure: 65535,
+		})
+	}
+	return s.sendControl(&sdriver.AbsMouseEvent{
+		Action: sdriver.INPUT_ACTION_MOVE, PosX: x, PosY: y, Buttons: sdriver.BUTTON_PRIMARY,
+	})
+}
+
 func (s *ViewSession) IDRRequest() error {
 	return s.sendControl(sdriver.IDRReqEvent{})
 }
@@ -46,6 +178,10 @@ func (s *ViewSession) TouchOnce(posX, posY uint32) error {
 	}
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
+
+	if s.PointerState.active {
+		_ = s.releasePointerLocked()
+	}
 	if err := s.sendControl(&sdriver.TouchEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Pressure: 65535,
 	}); err != nil {
@@ -68,19 +204,22 @@ func (s *ViewSession) AbsClick(posX, posY, buttons uint32) error {
 	}
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	// Games and remote UIs need the pointer to hover for a few frames before they accept a press.
+
+	if s.PointerState.active {
+		_ = s.releasePointerLocked()
+	}
 	if err := s.sendControl(&sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_MOVE, PosX: posX, PosY: posY,
 	}); err != nil {
 		return err
 	}
-	time.Sleep(120 * time.Millisecond)
+	time.Sleep(mouseHoverSettleDuration)
 	if err := s.sendControl(&sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Buttons: buttons,
 	}); err != nil {
 		return err
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(mouseClickHoldDuration)
 	return s.sendControl(&sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY, Buttons: buttons,
 	})
@@ -97,9 +236,12 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 
+	if s.PointerState.active {
+		_ = s.releasePointerLocked()
+	}
+
 	isPressed := false
 	defer func() {
-		// 异常退出时兜底释放按键，防止远程端鼠标卡在按下状态
 		if isPressed {
 			_ = s.sendControl(&sdriver.AbsMouseEvent{
 				Action:  sdriver.INPUT_ACTION_UP,
@@ -110,7 +252,6 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 		}
 	}()
 
-	// Games and remote UIs need the pointer to hover for a few frames before they accept a press.
 	if err := s.sendControl(&sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_MOVE,
 		PosX:   posX,
@@ -118,7 +259,7 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 	}); err != nil {
 		return err
 	}
-	time.Sleep(120 * time.Millisecond)
+	time.Sleep(mouseHoverSettleDuration)
 
 	click := func() error {
 		if err := s.sendControl(&sdriver.AbsMouseEvent{
@@ -131,7 +272,7 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 		}
 		isPressed = true
 
-		time.Sleep(40 * time.Millisecond)
+		time.Sleep(mouseClickHoldDuration)
 
 		if err := s.sendControl(&sdriver.AbsMouseEvent{
 			Action:  sdriver.INPUT_ACTION_UP,
@@ -148,7 +289,7 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 	if err := click(); err != nil {
 		return err
 	}
-	time.Sleep(70 * time.Millisecond)
+	time.Sleep(mouseHoverSettleDuration)
 	return click()
 }
 
@@ -162,75 +303,56 @@ func (s *ViewSession) AbsMove(posX, posY uint32) error {
 	return s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: posX, PosY: posY})
 }
 
-// RelativeMouseDrag holds a button while moving the pointer by a total signed delta
-func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int16, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
+// RelativeMouseDrag holds a button while moving the pointer by a total signed delta at a fixed polling rate.
+func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int32, holdMs, durationMs, settleMs uint32, release bool) error {
 	if s.deviceCaps.IsAndroid() {
 		return fmt.Errorf("relative mouse drag is not supported on Android")
 	}
+	holdMs = clampDurationMs(holdMs, 0)
+	durationMs = clampDurationMs(durationMs, 300)
+	settleMs = clampDurationMs(settleMs, 0)
+
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	if err := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_DOWN, Buttons: sdriver.BUTTON_PRIMARY}); err != nil {
+
+	if err := s.sendControl(&sdriver.MouseEvent{
+		Action: sdriver.INPUT_ACTION_DOWN, Buttons: sdriver.BUTTON_PRIMARY,
+	}); err != nil {
 		return err
 	}
-	time.Sleep(time.Duration(hold_ms) * time.Millisecond)
-	// steps, stepDuration := dragSteps(1000)
-	// Each MOVE carries the increment since the previous step, not the running total.
+	if holdMs > 0 {
+		time.Sleep(time.Duration(holdMs) * time.Millisecond)
+	}
+
 	var sentX, sentY int32
-	for i := 1; i <= int(steps); i++ {
-		time.Sleep(time.Duration(10) * time.Millisecond)
-		progress := float64(i) / float64(steps)
+	err := interpolateSteps(durationMs, 1, func(progress float64) error {
 		targetX := int32(math.Round(float64(deltaX) * progress))
 		targetY := int32(math.Round(float64(deltaY) * progress))
 		stepX, stepY := targetX-sentX, targetY-sentY
 		sentX, sentY = targetX, targetY
 		if stepX == 0 && stepY == 0 {
-			continue
+			return nil
 		}
-		if err := s.sendControl(&sdriver.MouseEvent{
-			Action: sdriver.INPUT_ACTION_MOVE, DX: int32(stepX), DY: int32(stepY),
-		}); err != nil {
-			releaseErr := s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY})
-			return errors.Join(err, releaseErr)
-		}
+		return s.sendControl(&sdriver.MouseEvent{
+			Action: sdriver.INPUT_ACTION_MOVE, DX: stepX, DY: stepY,
+		})
+	})
+	if err != nil {
+		releaseErr := s.sendControl(&sdriver.MouseEvent{
+			Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY,
+		})
+		return errors.Join(err, releaseErr)
 	}
-	time.Sleep(time.Duration(settle_ms) * time.Millisecond)
-	if !release {
-		return nil
-	}
-	return s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY})
-}
 
-// AbsDrag presses a button at the start point, moves to the end point and releases it.
-func (s *ViewSession) absDrag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
-	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
-		return err
+	if settleMs > 0 {
+		time.Sleep(time.Duration(settleMs) * time.Millisecond)
 	}
-	s.inputActionMutex.Lock()
-	defer s.inputActionMutex.Unlock()
-	if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: posX1, PosY: posY1}); err != nil {
-		return err
-	}
-	time.Sleep(100 * time.Millisecond)
-	if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_DOWN, PosX: posX1, PosY: posY1, Buttons: sdriver.BUTTON_PRIMARY}); err != nil {
-		return err
-	}
-	time.Sleep(time.Duration(hold_ms) * time.Millisecond)
-	currX, currY := posX1, posY1
-	for i := 1; i <= int(steps); i++ {
-		time.Sleep(10 * time.Millisecond)
-		progress := float64(i) / float64(steps)
-		currX = uint32(math.Round(float64(posX1) + (float64(posX2)-float64(posX1))*progress))
-		currY = uint32(math.Round(float64(posY1) + (float64(posY2)-float64(posY1))*progress))
-		if err := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: currX, PosY: currY, Buttons: sdriver.BUTTON_PRIMARY}); err != nil {
-			releaseErr := s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_UP, PosX: currX, PosY: currY, Buttons: sdriver.BUTTON_PRIMARY})
-			return errors.Join(err, releaseErr)
-		}
-	}
-	time.Sleep(time.Duration(settle_ms) * time.Millisecond)
 	if !release {
 		return nil
 	}
-	return s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_UP, PosX: posX2, PosY: posY2, Buttons: sdriver.BUTTON_PRIMARY})
+	return s.sendControl(&sdriver.MouseEvent{
+		Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY,
+	})
 }
 
 func (s *ViewSession) MouseRelease() error {
@@ -240,6 +362,9 @@ func (s *ViewSession) MouseRelease() error {
 }
 
 func (s *ViewSession) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY int16) error {
+	if err := validateCoordinates(posX, posY); err != nil {
+		return err
+	}
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	return s.sendControl(&sdriver.ScrollEvent{
@@ -248,7 +373,6 @@ func (s *ViewSession) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY 
 }
 
 // RelativeMouseWheel scrolls the wheel. Positive deltaY scrolls down, positive deltaX scrolls right.
-// The wheel has no dedicated action: any action other than DOWN/UP (here MOVE with zero motion) only scrolls.
 func (s *ViewSession) RelativeMouseWheel(wheelDeltaX, wheelDeltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
@@ -283,70 +407,67 @@ func (s *ViewSession) RelativeMouseMove(deltaX, deltaY int16) error {
 	})
 }
 
-// SlideOnce swipes between normalized screen coordinates (0-65535).
+// Slide swipes between normalized screen coordinates (0-65535) at a fixed polling rate.
 func (s *ViewSession) Slide(posX1, posY1, posX2, posY2 uint32, durationMs uint32) error {
 	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
 		return err
 	}
-	if durationMs == 0 {
-		durationMs = 300
-	}
+	durationMs = clampDurationMs(durationMs, 300)
+
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
+
+	if s.PointerState.active {
+		_ = s.releasePointerLocked()
+	}
+
 	if err := s.sendControl(&sdriver.TouchEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX1, PosY: posY1, Pressure: 65535,
 	}); err != nil {
 		return err
 	}
 
-	duration := time.Duration(durationMs) * time.Millisecond
-	steps := int(duration / (16 * time.Millisecond))
-	if steps < 2 {
-		steps = 2
-	}
-	stepDuration := duration / time.Duration(steps)
+	prevX, prevY := posX1, posY1
 	startX, startY := float64(posX1), float64(posY1)
 	deltaX, deltaY := float64(posX2)-startX, float64(posY2)-startY
-	currX, currY := posX1, posY1
-	for i := 1; i <= steps; i++ {
-		time.Sleep(stepDuration)
-		progress := float64(i) / float64(steps)
-		currX = uint32(math.Round(startX + deltaX*progress))
-		currY = uint32(math.Round(startY + deltaY*progress))
-		if err := s.sendControl(&sdriver.TouchEvent{
-			Action: sdriver.INPUT_ACTION_MOVE, PosX: currX, PosY: currY, Pressure: 65535,
-		}); err != nil {
-			releaseErr := s.sendControl(&sdriver.TouchEvent{
-				Action: sdriver.INPUT_ACTION_UP, PosX: currX, PosY: currY,
-			})
-			return errors.Join(err, releaseErr)
+
+	err := interpolateSteps(durationMs, 2, func(progress float64) error {
+		curX := uint32(math.Round(startX + deltaX*progress))
+		curY := uint32(math.Round(startY + deltaY*progress))
+		if curX == prevX && curY == prevY {
+			return nil
 		}
-	}
-	time.Sleep(50 * time.Millisecond)
-	return s.sendControl(&sdriver.TouchEvent{
+		prevX, prevY = curX, curY
+		return s.sendControl(&sdriver.TouchEvent{
+			Action: sdriver.INPUT_ACTION_MOVE, PosX: curX, PosY: curY, Pressure: 65535,
+		})
+	})
+
+	upErr := s.sendControl(&sdriver.TouchEvent{
 		Action: sdriver.INPUT_ACTION_UP, PosX: posX2, PosY: posY2,
 	})
+	return errors.Join(err, upErr)
 }
 
 func (s *ViewSession) FingerPressThenRelease(posX, posY, durationMs uint32) error {
 	if err := validateCoordinates(posX, posY); err != nil {
 		return err
 	}
-	if durationMs == 0 {
-		durationMs = 300
-	}
+	durationMs = clampDurationMs(durationMs, 300)
 	return s.Slide(posX, posY, posX, posY, durationMs)
 }
 
+// FingerOn presses down at (posX, posY) and records position in PointerState for subsequent FingerMove / FingerOff.
 func (s *ViewSession) FingerOn(posX, posY uint32) error {
 	if err := validateCoordinates(posX, posY); err != nil {
 		return err
 	}
-	// if durationMs == 0 {
-	// 	durationMs = 300
-	// }
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
+
+	if s.PointerState.active {
+		_ = s.releasePointerLocked()
+	}
 
 	if err := s.sendControl(&sdriver.TouchEvent{
 		Action:   sdriver.INPUT_ACTION_DOWN,
@@ -356,125 +477,139 @@ func (s *ViewSession) FingerOn(posX, posY uint32) error {
 	}); err != nil {
 		return err
 	}
-	time.Sleep(1000 * time.Millisecond)
+
+	s.armPointerWatchdogLocked(true, posX, posY)
 	return nil
 }
 
+// FingerMove interpolates touch movement at a fixed polling rate and updates PointerState.
 func (s *ViewSession) FingerMove(posX1, posY1, posX2, posY2, durationMs uint32) error {
 	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
 		return err
 	}
-	if durationMs == 0 {
-		durationMs = 300
-	}
+	durationMs = clampDurationMs(durationMs, 300)
+
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 
-	// 按约 15ms 一帧（~66Hz）进行线性插值，避免坐标瞬移导致游戏或滚动列表无法识别拖拽
-	const frameIntervalMs = 15
-	steps := int(durationMs / frameIntervalMs)
-	if steps < 1 {
-		steps = 1
+	startX, startY := posX1, posY1
+	if s.PointerState.active && s.PointerState.isAndroid {
+		startX, startY = s.PointerState.lastX, s.PointerState.lastY
 	}
-	stepSleep := time.Duration(durationMs) * time.Millisecond / time.Duration(steps)
 
-	deltaX := float64(posX2) - float64(posX1)
-	deltaY := float64(posY2) - float64(posY1)
+	prevX, prevY := startX, startY
+	fStartX, fStartY := float64(startX), float64(startY)
+	deltaX, deltaY := float64(posX2)-fStartX, float64(posY2)-fStartY
 
-	for i := 1; i <= steps; i++ {
-		progress := float64(i) / float64(steps)
-		curX := uint32(math.Round(float64(posX1) + deltaX*progress))
-		curY := uint32(math.Round(float64(posY1) + deltaY*progress))
-
-		if err := s.sendControl(&sdriver.TouchEvent{
+	err := interpolateSteps(durationMs, 1, func(progress float64) error {
+		curX := uint32(math.Round(fStartX + deltaX*progress))
+		curY := uint32(math.Round(fStartY + deltaY*progress))
+		if curX == prevX && curY == prevY {
+			return nil
+		}
+		prevX, prevY = curX, curY
+		return s.sendControl(&sdriver.TouchEvent{
 			Action:   sdriver.INPUT_ACTION_MOVE,
 			PosX:     curX,
 			PosY:     curY,
 			Pressure: 65535,
-		}); err != nil {
-			return err
+		})
+	})
+
+	if s.PointerState.active && s.PointerState.isAndroid {
+		if err != nil {
+			s.PointerState.lastX, s.PointerState.lastY = prevX, prevY
+			return errors.Join(err, s.releasePointerLocked())
 		}
-		time.Sleep(stepSleep)
+		s.armPointerWatchdogLocked(true, prevX, prevY)
 	}
-	return nil
+	return err
 }
 
-func (s *ViewSession) FingerOff(posX, posY uint32) error {
-	if err := validateCoordinates(posX, posY); err != nil {
-		return err
-	}
+// FingerOff releases the currently pressed finger using the last tracked PointerState coordinates.
+func (s *ViewSession) FingerOff() error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 
-	return s.sendControl(&sdriver.TouchEvent{
-		Action:   sdriver.INPUT_ACTION_UP,
-		PosX:     posX,
-		PosY:     posY,
-		Pressure: 0,
-	})
+	if !s.PointerState.active || !s.PointerState.isAndroid {
+		return nil
+	}
+	return s.releasePointerLocked()
 }
 
-func (s *ViewSession) fingerDrag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
+// Drag supports both initial drag and continuation micro-adjustments after release=false.
+func (s *ViewSession) Drag(posX1, posY1, posX2, posY2, holdMs, durationMs, settleMs uint32, release bool) error {
 	if err := validateCoordinates(posX1, posY1, posX2, posY2); err != nil {
 		return err
 	}
+	holdMs = clampDurationMs(holdMs, 0)
+	durationMs = clampDurationMs(durationMs, 300)
+	settleMs = clampDurationMs(settleMs, 0)
+	isAndroid := s.deviceCaps.IsAndroid()
 
-	isPressed := false
-	needCleanup := true
-	releaseX, releaseY := posX1, posY1
+	s.inputActionMutex.Lock()
+	defer s.inputActionMutex.Unlock()
 
-	defer func() {
-		// 仅在中间步骤报错提前返回时补发抬起，正常结束（含 release=false）不再触发
-		if needCleanup && isPressed {
-			_ = s.FingerOff(releaseX, releaseY)
-		}
-	}()
-
-	if err := s.FingerOn(posX1, posY1); err != nil {
-		return err
+	if s.PointerState.active && s.PointerState.isAndroid != isAndroid {
+		_ = s.releasePointerLocked()
 	}
-	isPressed = true
-	time.Sleep(time.Duration(hold_ms) * time.Millisecond)
 
-	if err := s.FingerMove(posX1, posY1, posX2, posY2, uint32(steps)*10); err != nil {
-		return err
-	}
-	releaseX, releaseY = posX2, posY2
-	time.Sleep(time.Duration(settle_ms) * time.Millisecond)
-
-	if release {
-		if err := s.FingerOff(posX2, posY2); err != nil {
+	var startX, startY uint32
+	if s.PointerState.active {
+		// 续接微调：跳过 hover 与 DOWN，从上次停留坐标平滑移动到新目标
+		startX, startY = s.PointerState.lastX, s.PointerState.lastY
+	} else {
+		startX, startY = posX1, posY1
+		if err := s.pointerDownLocked(isAndroid, startX, startY); err != nil {
 			return err
 		}
-		isPressed = false
+		if holdMs > 0 {
+			time.Sleep(time.Duration(holdMs) * time.Millisecond)
+		}
 	}
 
-	needCleanup = false
+	prevX, prevY := startX, startY
+	fStartX, fStartY := float64(startX), float64(startY)
+	deltaX, deltaY := float64(posX2)-fStartX, float64(posY2)-fStartY
+
+	err := interpolateSteps(durationMs, 1, func(progress float64) error {
+		curX := uint32(math.Round(fStartX + deltaX*progress))
+		curY := uint32(math.Round(fStartY + deltaY*progress))
+		if curX == prevX && curY == prevY {
+			return nil
+		}
+		prevX, prevY = curX, curY
+		return s.pointerMoveLocked(isAndroid, curX, curY)
+	})
+
+	s.PointerState.isAndroid = isAndroid
+	s.PointerState.lastX, s.PointerState.lastY = prevX, prevY
+
+	if err != nil {
+		return errors.Join(err, s.releasePointerLocked())
+	}
+
+	if settleMs > 0 {
+		time.Sleep(time.Duration(settleMs) * time.Millisecond)
+	}
+
+	if release {
+		return s.releasePointerLocked()
+	}
+
+	s.armPointerWatchdogLocked(isAndroid, prevX, prevY)
 	return nil
 }
 
-func (s *ViewSession) Drag(posX1, posY1, posX2, posY2, hold_ms uint32, steps uint32, settle_ms uint32, release bool) error {
-	if s.deviceCaps.IsAndroid() {
-		return s.fingerDrag(posX1, posY1, posX2, posY2, hold_ms, steps, settle_ms, release)
-	}
-	return s.absDrag(posX1, posY1, posX2, posY2, hold_ms, steps, settle_ms, release)
-}
-
-func (s *ViewSession) DragRelease(posX, posY uint32) error {
-	if s.deviceCaps.IsAndroid() {
-		return s.FingerOff(posX, posY)
-	}
-	if err := validateCoordinates(posX, posY); err != nil {
-		return err
-	}
+// DragRelease releases any active pointer hold at its last tracked coordinates.
+func (s *ViewSession) DragRelease() error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	return s.sendControl(&sdriver.AbsMouseEvent{
-		Action:  sdriver.INPUT_ACTION_UP,
-		PosX:    posX,
-		PosY:    posY,
-		Buttons: sdriver.BUTTON_PRIMARY,
-	})
+
+	if !s.PointerState.active {
+		return nil
+	}
+	return s.releasePointerLocked()
 }
 
 const (
@@ -487,7 +622,7 @@ const (
 var modifierToMeta = map[string]uint32{
 	"Shift":   ametaShift,
 	"Ctrl":    ametaCtrl,
-	"Control": ametaCtrl, // 兼容 W3C KeyboardEvent.key 标准名称
+	"Control": ametaCtrl,
 	"Alt":     ametaAlt,
 	"Meta":    ametaMeta,
 }
@@ -526,7 +661,7 @@ func (s *ViewSession) KeyAndroidKeyCode(AndroidKeyCode uint32, modifiers []strin
 		return s.sendControl(&sdriver.KeyEvent{
 			Action:    sdriver.INPUT_ACTION_UP,
 			KeyCode:   AndroidKeyCode,
-			Modifiers: 0, // 单次组合键释放时清零修饰位，防止 Sunshine 修饰键残留
+			Modifiers: 0,
 		})
 	}
 	return nil
