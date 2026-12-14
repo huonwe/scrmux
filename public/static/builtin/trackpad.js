@@ -235,11 +235,12 @@ export default definePlugin({
                         const zoomStep = Math.trunc(tpPinchAccum);
                         if (zoomStep !== 0) {
                             tpPinchAccum -= zoomStep;
-                            sendMouse(INPUT_ACTION.MOVE, 0, 0, MOUSE_BUTTON.NONE, 0, zoomStep);
+                            sendMouse(INPUT_ACTION.MOVE, 0, 0, MOUSE_BUTTON.NONE, 0, zoomStep*120);
                         }
                     } else if (twoFingerIntent === 'scroll') {
-                        tpScrollAccumX += dx / 24;
-                        tpScrollAccumY -= dy / 24;
+                        const SCROLL_MULTIPLIER = 120 / 24
+                        tpScrollAccumX += dx * SCROLL_MULTIPLIER;
+                        tpScrollAccumY -= dy * SCROLL_MULTIPLIER;
                         const sx = Math.trunc(tpScrollAccumX);
                         const sy = Math.trunc(tpScrollAccumY);
                         if (sx !== 0 || sy !== 0) {
