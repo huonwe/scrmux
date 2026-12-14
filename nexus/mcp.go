@@ -447,6 +447,13 @@ func wrapMCPInputEvent(event sdriver.Event, remoteUUID string) sdriver.MCPInputE
 			eventWithUUID.DY = me.DY
 			eventWithUUID.Buttons = me.Buttons
 		}
+		if me, ok := event.(*sdriver.AbsMouseEvent); ok {
+			eventWithUUID.InputType = sdriver.EVENT_TYPE_MOUSE
+			eventWithUUID.Action = me.Action
+			eventWithUUID.PosX = me.PosX
+			eventWithUUID.PosY = me.PosY
+			eventWithUUID.Buttons = me.Buttons
+		}
 	case sdriver.EVENT_TYPE_TOUCH:
 		if te, ok := event.(*sdriver.TouchEvent); ok {
 			eventWithUUID.InputType = sdriver.EVENT_TYPE_TOUCH
