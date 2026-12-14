@@ -77,22 +77,32 @@ func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
 	if err != nil {
 		return err
 	}
+	streaming, remoteConfig := m.nexus.GetStreamingConfigByRemoteUUID(remoteUUID)
 	session.SetMCP(needScreenshot)
-	session.ConnectionConfig.VideoCodec = "h264"
+	if streaming {
+		session.ConnectionConfig.VideoCodec = remoteConfig["video_codec"]
+	} else {
+		session.ConnectionConfig.VideoCodec = "h264"
+	}
 	session.ConnectionConfig.RemoteUUID = remoteUUID
 	session.ConnectToNexusMCP(m.nexus)
 
-	remoteConfig := map[string]string{
-		"video_codec":    "h264",
-		"intra_refresh":  "false",
-		"video_bit_rate": "8M",
-		"resolution":     "1920x1080",
-		"max_size":       "1920",
-		"host_audio":     "true",
-		"MCP":            "Connected",
+	var MCPRemoteConfig map[string]string
+	if streaming {
+		MCPRemoteConfig = remoteConfig
+	} else {
+		MCPRemoteConfig = map[string]string{
+			"video_codec":    "h264",
+			"intra_refresh":  "false",
+			"video_bit_rate": "8M",
+			"resolution":     "1920x1080",
+			"max_size":       "1920",
+			"host_audio":     "true",
+			"MCP":            "Connected",
+		}
 	}
 
-	if _, err := m.nexus.ConnectToRemote(remoteUUID, remoteConfig); err != nil {
+	if _, err := m.nexus.ConnectToRemote(remoteUUID, MCPRemoteConfig); err != nil {
 		m.nexus.CloseViewSession(session.SessionID)
 		return err
 	}

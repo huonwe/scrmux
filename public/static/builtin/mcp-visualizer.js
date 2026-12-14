@@ -142,9 +142,10 @@ export default definePlugin({
          */
         const activeTouches = new Map();
 
-        // 虚拟鼠标状态（媒体像素坐标系）
+        // 虚拟鼠标状态（媒体像素坐标系 + 绝对坐标模式标记）
         let virtualMouseX = null;
         let virtualMouseY = null;
+        let hasAbsMouse = false;
         let lastMouseButtons = 0;
         let mouseHideTimer = null;
 
@@ -215,6 +216,8 @@ export default definePlugin({
             return {
                 x: content.left + normX * content.width,
                 y: content.top + normY * content.height,
+                normX,
+                normY,
                 content,
             };
         }
@@ -346,23 +349,41 @@ export default definePlugin({
         }
 
         /**
-         * 处理鼠标相对位移与点击事件（0x01）
+         * 处理鼠标绝对坐标（AbsMouseEvent）及相对位移（MouseEvent）事件（0x01）
          * @param {NonNullable<ReturnType<typeof decodeMCPInputEvent>>} evt
          */
         function renderMouseEvent(evt) {
             const content = getRenderedContentRect();
             if (content.width <= 0 || content.height <= 0) return;
 
-            if (virtualMouseX === null || virtualMouseY === null) {
-                virtualMouseX = content.mediaW / 2;
-                virtualMouseY = content.mediaH / 2;
+            const isRelMove = evt.dx !== 0 || evt.dy !== 0;
+            const isExplicitAbs = evt.posX !== 0 || evt.posY !== 0;
+            if (isExplicitAbs) {
+                hasAbsMouse = true;
             }
 
-            virtualMouseX = Math.max(0, Math.min(content.mediaW, virtualMouseX + evt.dx));
-            virtualMouseY = Math.max(0, Math.min(content.mediaH, virtualMouseY + evt.dy));
+            let screenX;
+            let screenY;
 
-            const screenX = content.left + (virtualMouseX / content.mediaW) * content.width;
-            const screenY = content.top + (virtualMouseY / content.mediaH) * content.height;
+            if (!isRelMove && (isExplicitAbs || hasAbsMouse || virtualMouseX === null)) {
+                // AbsMouseEvent：0–65535 归一化绝对坐标
+                const pt = mapToOverlayPoint(evt.posX, evt.posY);
+                if (!pt) return;
+                virtualMouseX = pt.normX * content.mediaW;
+                virtualMouseY = pt.normY * content.mediaH;
+                screenX = pt.x;
+                screenY = pt.y;
+            } else {
+                // 兼容相对位移 MouseEvent 或相对模式下的原地点击
+                if (virtualMouseX === null || virtualMouseY === null) {
+                    virtualMouseX = content.mediaW / 2;
+                    virtualMouseY = content.mediaH / 2;
+                }
+                virtualMouseX = Math.max(0, Math.min(content.mediaW, virtualMouseX + evt.dx));
+                virtualMouseY = Math.max(0, Math.min(content.mediaH, virtualMouseY + evt.dy));
+                screenX = content.left + (virtualMouseX / content.mediaW) * content.width;
+                screenY = content.top + (virtualMouseY / content.mediaH) * content.height;
+            }
 
             mouseCursor.style.transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0)`;
             mouseCursor.classList.add('is-visible');
@@ -432,6 +453,7 @@ export default definePlugin({
             mouseCursor.classList.remove('is-visible', 'is-pressed');
             virtualMouseX = null;
             virtualMouseY = null;
+            hasAbsMouse = false;
             lastMouseButtons = 0;
             keyHud.replaceChildren();
         }
