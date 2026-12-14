@@ -1,5 +1,6 @@
 // /static/sdk/plugin-store.js
-import { pluginManager, compareVersion, SDK_VERSION, checkSdkCompatibility } from './plugin-manager.js';
+import { SDK_VERSION } from './index.js';
+import { pluginManager, compareVersion, checkSdkCompatibility } from './plugin-manager.js';
 import { toolbarManager } from './toolbar-manager.js';
 import { i18n } from '../i18n.js';
 
