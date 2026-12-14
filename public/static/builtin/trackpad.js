@@ -68,15 +68,32 @@ export default definePlugin({
         let tpPanTotal = 0;
         let tpPinchTotal = 0;
 
-        // 双击按住拖拽 & Ctrl 键状态
-        let lastTapTime = 0;
+        const sendMouse = (action, dx, dy, buttons = MOUSE_BUTTON.NONE, wheelX = 0, wheelY = 0) => {
+            ctx.net.sendMouse(action, dx, dy, buttons, wheelX, wheelY);
+        };
+
+        // 单击延迟确认 & 双击按住拖拽 & Ctrl 键状态
+        let pendingTap = false;
+        let pendingTapTimer = null;
         let lastTapX = 0;
         let lastTapY = 0;
         let isLeftDragging = false;
         let isCtrlHeld = false;
 
-        const sendMouse = (action, dx, dy, buttons = MOUSE_BUTTON.NONE, wheelX = 0, wheelY = 0) => {
-            ctx.net.sendMouse(action, dx, dy, buttons, wheelX, wheelY);
+        const clearPendingTap = () => {
+            if (pendingTapTimer !== null) {
+                clearTimeout(pendingTapTimer);
+                pendingTapTimer = null;
+            }
+            pendingTap = false;
+        };
+
+        const flushPendingTap = () => {
+            if (pendingTap) {
+                clearPendingTap();
+                sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+            }
         };
 
         const releaseLeftDrag = () => {
@@ -89,15 +106,14 @@ export default definePlugin({
         const setCtrlHeld = (held) => {
             if (isCtrlHeld !== held) {
                 isCtrlHeld = held;
-                // 通过服务总线调用标准键盘插件，若未启用键盘插件则静默忽略
                 ctx.services.invoke('keyboard:setModifier', 'ControlLeft', held);
             }
         };
 
         const resetGestureState = () => {
+            clearPendingTap();
             releaseLeftDrag();
             setCtrlHeld(false);
-            lastTapTime = 0;
             tpMode = 'idle';
             twoFingerIntent = 'undecided';
         };
@@ -149,18 +165,21 @@ export default definePlugin({
                     tpLastX = x;
                     tpLastY = y;
 
-                    const distFromLastTap = Math.hypot(x - lastTapX, y - lastTapY);
-                    if (
-                        now - lastTapTime <= DOUBLE_TAP_WINDOW_MS &&
-                        distFromLastTap <= DOUBLE_TAP_MAX_DIST
-                    ) {
-                        lastTapTime = 0;
-                        isLeftDragging = true;
-                        sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                    if (pendingTap) {
+                        const distFromLastTap = Math.hypot(x - lastTapX, y - lastTapY);
+                        if (distFromLastTap <= DOUBLE_TAP_MAX_DIST) {
+                            // 窗口期内二次落指：取消单击延迟，直接发送唯一一次 DOWN 进入拖拽
+                            clearPendingTap();
+                            isLeftDragging = true;
+                            sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                        } else {
+                            // 两次落点过远：先结算上一次单击
+                            flushPendingTap();
+                        }
                     }
                 } else if (e.touches.length === 2) {
+                    flushPendingTap();
                     releaseLeftDrag();
-                    lastTapTime = 0;
 
                     tpMode = 'two';
                     twoFingerIntent = 'undecided';
@@ -235,7 +254,7 @@ export default definePlugin({
                         const zoomStep = Math.trunc(tpPinchAccum);
                         if (zoomStep !== 0) {
                             tpPinchAccum -= zoomStep;
-                            sendMouse(INPUT_ACTION.MOVE, 0, 0, MOUSE_BUTTON.NONE, 0, zoomStep*120);
+                            sendMouse(INPUT_ACTION.MOVE, 0, 0, MOUSE_BUTTON.NONE, 0, zoomStep * 120);
                         }
                     } else if (twoFingerIntent === 'scroll') {
                         const SCROLL_MULTIPLIER = 120 / 24
@@ -260,29 +279,42 @@ export default definePlugin({
 
             const now = Date.now();
             const elapsed = now - tpStartTime;
+            const isTouchEnd = e.type === 'touchend';
 
             if (e.touches.length === 0) {
                 setCtrlHeld(false);
 
                 if (isLeftDragging) {
                     releaseLeftDrag();
-                } else if (tpMode === 'one' && elapsed < 250 && tpMovedDist < 8) {
-                    sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
-                    sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
-                    lastTapTime = now;
+                    // 第二下同样是短促轻触且未移动 -> 补发第二击，完成正常双击
+                    if (isTouchEnd && elapsed < 250 && tpMovedDist < 8) {
+                        sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                        sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                    }
+                } else if (isTouchEnd && tpMode === 'one' && elapsed < 250 && tpMovedDist < 8) {
+                    // 第一次轻触抬起：延迟 DOUBLE_TAP_WINDOW_MS 再决定是单击还是拖拽/双击
+                    flushPendingTap();
+                    pendingTap = true;
                     lastTapX = tpLastX;
                     lastTapY = tpLastY;
+                    pendingTapTimer = setTimeout(() => {
+                        pendingTapTimer = null;
+                        pendingTap = false;
+                        sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                        sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
+                    }, DOUBLE_TAP_WINDOW_MS);
                 } else if (
+                    isTouchEnd &&
                     tpMode === 'two' &&
                     twoFingerIntent === 'undecided' &&
                     elapsed < 300 &&
                     tpMovedDist < 12
                 ) {
-                    // 未触发滚动或缩放的双指轻触 -> 鼠标右键
-                    lastTapTime = 0;
+                    flushPendingTap();
                     sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.RIGHT, 0, 0);
                     sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.RIGHT, 0, 0);
                 }
+
                 tpMode = 'idle';
                 twoFingerIntent = 'undecided';
             }
