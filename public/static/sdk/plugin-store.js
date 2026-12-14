@@ -1,5 +1,5 @@
 // /static/sdk/plugin-store.js
-import { pluginManager, compareVersion } from './plugin-manager.js';
+import { pluginManager, compareVersion, SDK_VERSION, checkSdkCompatibility } from './plugin-manager.js';
 import { toolbarManager } from './toolbar-manager.js';
 import { i18n } from '../i18n.js';
 
@@ -380,6 +380,28 @@ class PluginStoreUI {
         fillBadges('protocols', protocols, (pr) => tWithFallback(`store_protocol_${pr}`, pr), 'store_req_all_protocols', 'ok');
 
         const permsBox = sheet.querySelector('[data-field="perms"]');
+        const sdkCheck = checkSdkCompatibility(item.sdkVersion);
+        if (sdkCheck.mismatch) {
+            const warnRow = document.createElement('div');
+            warnRow.className = 'scrmux-store-sheet-item';
+
+            const left = document.createElement('div');
+            const title = document.createElement('div');
+            title.className = 'scrmux-store-sheet-item-title';
+            title.textContent = tWithFallback('store_sdk_mismatch_title', 'SDK Version Mismatch');
+
+            const desc = document.createElement('div');
+            desc.className = 'scrmux-store-sheet-item-desc';
+            desc.textContent = tWithFallback(
+                'store_sdk_mismatch_desc',
+                `This plugin was built for SDK v${sdkCheck.pluginVersion}, while your client runs SDK v${sdkCheck.hostVersion}. Some features may behave unexpectedly.`,
+                { pluginSdk: sdkCheck.pluginVersion, hostSdk: sdkCheck.hostVersion }
+            );
+
+            left.append(title, desc);
+            warnRow.append(left, createBadge(`v${sdkCheck.pluginVersion} ≠ v${sdkCheck.hostVersion}`, sdkCheck.level));
+            permsBox.appendChild(warnRow);
+        }
         if (perms.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'scrmux-store-empty';
@@ -616,6 +638,12 @@ class PluginStoreUI {
 
                 const downloads = Number(this.pluginStats[item.id]);
                 const tagsBox = cardFrag.querySelector('[data-field="tags"]');
+                const sdkCheck = checkSdkCompatibility(item.sdkVersion);
+                if (sdkCheck.mismatch) {
+                    const sdkBadge = createBadge(`⚠ SDK v${sdkCheck.pluginVersion}`, sdkCheck.level);
+                    sdkBadge.title = `Plugin SDK: v${sdkCheck.pluginVersion} (Current Host SDK: v${sdkCheck.hostVersion})`;
+                    tagsBox.appendChild(sdkBadge);
+                }
                 if (Number.isFinite(downloads) && downloads > 0) {
                     const formatted = downloads >= 1000 ? `${(downloads / 1000).toFixed(1)}k` : String(downloads);
                     tagsBox.appendChild(createBadge(`↓ ${formatted}`, 'ok'));
@@ -747,6 +775,12 @@ class PluginStoreUI {
                 }
 
                 if (!isBuiltin) {
+                    const sdkCheck = checkSdkCompatibility(m.sdkVersion);
+                    if (sdkCheck.mismatch) {
+                        const sdkBadge = createBadge(`⚠ SDK v${sdkCheck.pluginVersion}`, sdkCheck.level);
+                        sdkBadge.title = `Plugin SDK: v${sdkCheck.pluginVersion} (Host SDK: v${SDK_VERSION})`;
+                        footer.appendChild(sdkBadge);
+                    }
                     const remoteMatch = this.remotePlugins.find((p) => p.id === m.id);
                     if (remoteMatch && compareVersion(remoteMatch.version, m.version || '0.0.0') > 0) {
                         footer.appendChild(

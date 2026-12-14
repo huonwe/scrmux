@@ -1,5 +1,6 @@
 // /static/sdk/plugin-manager.js
 import {
+    SDK_VERSION,
     __createPluginContext,
     InputSlotManager,
     ServiceBus,
@@ -40,6 +41,33 @@ export function compareVersion(remoteVer, localVer) {
     if (!a.pre && b.pre) return 1;
     if (a.pre && !b.pre) return -1;
     return a.pre.localeCompare(b.pre);
+}
+
+/**
+ * 对比插件构建时的 SDK 版本与当前宿主 SDK 版本
+ * @param {string | undefined | null} pluginSdkVer
+ * @param {string} [hostSdkVer]
+ * @returns {{ mismatch: boolean, level: 'ok' | 'warn' | 'err', pluginVersion: string, hostVersion: string }}
+ */
+export function checkSdkCompatibility(pluginSdkVer, hostSdkVer = SDK_VERSION) {
+    const clean = (v) => String(v || '').trim().replace(/^v/i, '');
+    const pVer = clean(pluginSdkVer);
+    const hVer = clean(hostSdkVer);
+
+    if (!pVer || !hVer || pVer === hVer) {
+        return { mismatch: false, level: 'ok', pluginVersion: pVer, hostVersion: hVer };
+    }
+
+    const pMajor = parseInt(pVer.split('.')[0], 10) || 0;
+    const hMajor = parseInt(hVer.split('.')[0], 10) || 0;
+    const isHighRisk = pMajor !== hMajor || compareVersion(pVer, hVer) > 0;
+
+    return {
+        mismatch: true,
+        level: isHighRisk ? 'err' : 'warn',
+        pluginVersion: pVer,
+        hostVersion: hVer,
+    };
 }
 
 export class PluginManager {
@@ -236,6 +264,9 @@ export class PluginManager {
             : null;
 
         const mergedManifest = mergePluginManifest(staticManifest, exported, { isBuiltin: false });
+        if (!mergedManifest.sdkVersion && staticManifest?.sdkVersion) {
+            mergedManifest.sdkVersion = staticManifest.sdkVersion;
+        }
 
         if (!mergedManifest.id || typeof mergedManifest.id !== 'string') {
             throw new Error('Plugin manifest must contain a valid string "id".');
@@ -312,6 +343,9 @@ export class PluginManager {
             : existing.staticManifest;
 
         const mergedManifest = mergePluginManifest(staticManifest, exported, { isBuiltin: false });
+        if (!mergedManifest.sdkVersion && staticManifest?.sdkVersion) {
+            mergedManifest.sdkVersion = staticManifest.sdkVersion;
+        }
 
         this.#unmountEntry(existing);
         toolbarManager.registerManifest(mergedManifest);
@@ -705,7 +739,11 @@ export class PluginManager {
             this.#notifySubscribers();
         } catch (err) {
             console.error(`[PluginManager] Failed to mount "${entry.id}":`, err);
-            entry.error = err?.message || String(err);
+            const sdkCheck = checkSdkCompatibility(entry.manifest?.sdkVersion);
+            const sdkHint = sdkCheck.mismatch
+                ? ` [SDK mismatch: plugin v${sdkCheck.pluginVersion}, host v${sdkCheck.hostVersion}]`
+                : '';
+            entry.error = `${err?.message || String(err)}${sdkHint}`;
             entry.mounted = false;
             this.#cleanupEntryResources(entry);
             this.#notifySubscribers();
