@@ -19,6 +19,7 @@ import {
     CurrentVideoResolution,
     GetSessionConfigValue,
     GetCurrentDeviceUUID,
+    GetControlWebSocket,
     StreamWorker,
 } from '../connection.js';
 import { NormalizeCoords } from './coordinate.js';
