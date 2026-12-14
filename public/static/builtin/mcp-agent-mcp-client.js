@@ -4,16 +4,48 @@
  * @typedef {{ name: string, description: string, parameters: Record<string, any> }} UnifiedTool
  */
 
-const BUILTIN_CAPTURE_TOOL = {
-    name: 'scrmux_capture_screen',
-    description:
-        'Capture the latest screenshot of the remote screen. Call this after performing MCP actions to inspect the updated UI state.',
-    parameters: {
-        type: 'object',
-        properties: {},
+/** @type {UnifiedTool[]} */
+const BUILTIN_CAPTURE_TOOLS = [
+    {
+        name: 'scrmux_capture_screen',
+        description:
+            'Overlay an in-image normalized 0-1000 coordinate grid and edge rulers directly inside the screenshot (default false).',
+        parameters: {
+            type: 'object',
+            properties: {
+                grid: {
+                    type: 'boolean',
+                    description:
+                        'Overlay a normalized 0-1000 coordinate grid and outer rulers on the screenshot (default false).',
+                },
+            },
+        },
     },
-};
 
+    // {
+    //     name: 'scrmux_find_similar',
+    //     description:
+    //         'Find all on-screen occurrences visually matching a reference sample box [x1, y1, x2, y2] in normalized coordinates (0-1000). Useful for locating repeated icons, game items, checkboxes, or list buttons in one pass. Returns center coordinates (x, y), bounding boxes, similarity scores, and an annotated preview.',
+    //     parameters: {
+    //         type: 'object',
+    //         properties: {
+    //             x1: { type: 'number', description: 'Template left X (0-1000)' },
+    //             y1: { type: 'number', description: 'Template top Y (0-1000)' },
+    //             x2: { type: 'number', description: 'Template right X (0-1000)' },
+    //             y2: { type: 'number', description: 'Template bottom Y (0-1000)' },
+    //             threshold: {
+    //                 type: 'number',
+    //                 description: 'Similarity threshold between 0.5 and 0.99 (default 0.85; lower to ~0.78 if slight background variation exists)',
+    //             },
+    //             max_matches: {
+    //                 type: 'number',
+    //                 description: 'Maximum matches to return (default 20, max 50)',
+    //             },
+    //         },
+    //         required: ['x1', 'y1', 'x2', 'y2'],
+    //     },
+    // }
+];
 /**
  * 创建 MCP Streamable HTTP 客户端
  * @param {{ endpoint?: string, getToken: () => string }} options
@@ -145,7 +177,7 @@ export function createMcpClient(options) {
             description: tool.description || `MCP tool: ${tool.name}`,
             parameters: tool.inputSchema || { type: 'object', properties: {} },
         }));
-        return [BUILTIN_CAPTURE_TOOL, ...mcpDefs];
+        return [...BUILTIN_CAPTURE_TOOLS, ...mcpDefs];
     }
 
     /**

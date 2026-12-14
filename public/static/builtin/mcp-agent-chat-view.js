@@ -2,33 +2,6 @@
 
 const EDGE_MARGIN = 12;
 
-/**
- * 将远程画布缩放并编码为 JPEG Data URL
- * @param {HTMLCanvasElement | null} canvas
- * @param {number} [maxDim]
- * @returns {string | null}
- */
-export function captureCanvasSnapshot(canvas, maxDim = 1280) {
-    if (!canvas || !canvas.width || !canvas.height) return null;
-
-    const scale = Math.min(1, maxDim / Math.max(canvas.width, canvas.height));
-    const targetW = Math.max(1, Math.round(canvas.width * scale));
-    const targetH = Math.max(1, Math.round(canvas.height * scale));
-
-    const offscreen = document.createElement('canvas');
-    offscreen.width = targetW;
-    offscreen.height = targetH;
-    const g = offscreen.getContext('2d');
-    if (!g) return null;
-
-    g.drawImage(canvas, 0, 0, targetW, targetH);
-    try {
-        return offscreen.toDataURL('image/jpeg', 0.82);
-    } catch (err) {
-        console.warn('[Scrmux Agent] Canvas capture failed:', err);
-        return null;
-    }
-}
 
 /**
  * 初始化悬浮对话窗 DOM 与交互绑定

@@ -15,11 +15,13 @@ const (
 	dragHoldTimeout          = 15 * time.Second
 	mouseHoverSettleDuration = 70 * time.Millisecond // 覆盖 60fps 约 4 帧、30fps 约 2 帧
 	mouseClickHoldDuration   = 50 * time.Millisecond // 防止 DOWN/UP 落在同一渲染帧内被吞
+	mouseMoveDurationMs      = 200                   // 默认鼠标移动插值时长，单位毫秒
 )
 
 type activePointerState struct {
 	active    bool
 	isAndroid bool
+	hasPos    bool
 	lastX     uint32
 	lastY     uint32
 	gen       uint64
@@ -295,14 +297,58 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 	return click()
 }
 
-// AbsMove moves the pointer to a normalized screen coordinate (0-65535) without clicking.
+// AbsMove smoothly moves the pointer to a normalized screen coordinate (0-65535)
+// at a fixed polling rate without clicking.
 func (s *ViewSession) AbsMove(posX, posY uint32) error {
 	if err := validateCoordinates(posX, posY); err != nil {
 		return err
 	}
+
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	return s.sendControl(&sdriver.AbsMouseEvent{Action: sdriver.INPUT_ACTION_MOVE, PosX: posX, PosY: posY})
+
+	if s.PointerState.active {
+		_ = s.releasePointerLocked()
+	}
+
+	// 首次移动尚无历史坐标时，直接定位并记录当前位置
+	if !s.PointerState.hasPos {
+		s.PointerState.lastX = posX
+		s.PointerState.lastY = posY
+		s.PointerState.hasPos = true
+		return s.sendControl(&sdriver.AbsMouseEvent{
+			Action: sdriver.INPUT_ACTION_MOVE,
+			PosX:   posX,
+			PosY:   posY,
+		})
+	}
+
+	startX, startY := s.PointerState.lastX, s.PointerState.lastY
+	if startX == posX && startY == posY {
+		return nil
+	}
+
+	prevX, prevY := startX, startY
+	fStartX, fStartY := float64(startX), float64(startY)
+	deltaX, deltaY := float64(posX)-fStartX, float64(posY)-fStartY
+
+	err := interpolateSteps(mouseMoveDurationMs, 1, func(progress float64) error {
+		curX := uint32(math.Round(fStartX + deltaX*progress))
+		curY := uint32(math.Round(fStartY + deltaY*progress))
+		if curX == prevX && curY == prevY {
+			return nil
+		}
+		prevX, prevY = curX, curY
+		return s.sendControl(&sdriver.AbsMouseEvent{
+			Action: sdriver.INPUT_ACTION_MOVE,
+			PosX:   curX,
+			PosY:   curY,
+		})
+	})
+
+	s.PointerState.lastX = prevX
+	s.PointerState.lastY = prevY
+	return err
 }
 
 // RelativeMouseDrag holds a button while moving the pointer by a total signed delta at a fixed polling rate.

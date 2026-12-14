@@ -20,16 +20,16 @@ const (
 )
 
 const (
-	sessionIDDesc     = `Target session IDs from 'list_sessions'. Omit or pass an empty array to broadcast to all active sessions.`
+	sessionIDDesc     = `Target session IDs from 'scrmux_list_sessions'. Omit or pass an empty array to broadcast to all active sessions.`
 	singleSessionDesc = `Requires a single target session: omit 'session_ids' when only one session is active, or pass a single-element array ["<session_id>"] when multiple sessions exist.`
 )
 
 type Sessions struct {
-	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'list_sessions'. Omit or pass an empty array to apply the action to all active sessions or when only one session exists."`
+	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'scrmux_list_sessions'. Omit or pass an empty array to apply the action to all active sessions or when only one session exists."`
 }
 
 type Wait struct {
-	WaitMs uint32 `json:"wait_ms" jsonschema:"Idle or wait duration in milliseconds (1-10000). Use this when waiting for countdowns, ads, or long loading screens before taking a screenshot. For longer waits, call 'wait' multiple times."`
+	WaitMs uint32 `json:"wait_ms" jsonschema:"Idle or wait duration in milliseconds (1-10000). Use this when waiting for countdowns, ads, or long loading screens before taking a screenshot. For longer waits, call 'scrmux_wait' multiple times."`
 }
 
 type Duration struct {
@@ -87,7 +87,7 @@ type RelativeMouseDragArgs struct {
 	HoldMs uint32 `json:"hold_ms,omitempty" jsonschema:"Hold duration in milliseconds before movement starts (max 10000)"`
 	Duration
 	SettleMs uint32 `json:"settle_ms,omitempty" jsonschema:"Settle duration in milliseconds after movement ends before releasing (max 10000)"`
-	Release  bool   `json:"release" jsonschema:"Whether to release the button at the end of the drag. If false, call 'mouse_release' to finish."`
+	Release  bool   `json:"release" jsonschema:"Whether to release the button at the end of the drag. If false, call 'scrmux_mouse_release' to finish."`
 	Sessions
 }
 
@@ -96,7 +96,7 @@ type DragArgs struct {
 	HoldMs uint32 `json:"hold_ms,omitempty" jsonschema:"Hold duration in milliseconds at start position before moving (max 10000)"`
 	Duration
 	SettleMs uint32 `json:"settle_ms,omitempty" jsonschema:"Settle duration in milliseconds at end position before releasing (max 10000)"`
-	Release  bool   `json:"release" jsonschema:"Whether to release at the end. Set false to keep holding while inspecting a screenshot, then call 'drag' again to micro-adjust from the current held position or 'drag_release' to drop."`
+	Release  bool   `json:"release" jsonschema:"Whether to release at the end. Set false to keep holding while inspecting a screenshot, then call 'scrmux_drag' again to micro-adjust from the current held position or 'scrmux_drag_release' to drop."`
 	Sessions
 }
 
@@ -165,12 +165,12 @@ type SetClipboardArgs struct {
 }
 
 type StartSessionArgs struct {
-	RemoteUUID     string `json:"remote_uuid" jsonschema:"Device remote_uuid from 'list_devices'"`
-	NeedScreenshot bool   `json:"need_screenshot" jsonschema:"Whether need 'screenshot' method. If anything is not mentioned, you should pass true. Only pass false when somewhere explicitly tell you to do so."`
+	RemoteUUID     string `json:"remote_uuid" jsonschema:"Device remote_uuid from 'scrmux_list_devices'"`
+	NeedScreenshot bool   `json:"need_screenshot" jsonschema:"Whether need 'scrmux_screenshot' method. If anything is not mentioned, you should pass true. Only pass false when somewhere explicitly tell you to do so."`
 }
 
 type RemoteArgs struct {
-	RemoteUUID string `json:"remote_uuid" jsonschema:"Device remote_uuid from 'list_devices'"`
+	RemoteUUID string `json:"remote_uuid" jsonschema:"Device remote_uuid from 'scrmux_list_devices'"`
 }
 
 type DevicesOutput struct {
@@ -281,30 +281,31 @@ func addAction[A any](m *MCPManager, name, description string, run func(context.
 
 func (m *MCPManager) InitTools() {
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "list_devices",
-		Description: "List known devices (Android, Linux, Rockchip HDMI-RX, GameStream) with availability, pairing, and streaming state. Use a device's remote_uuid with 'start_session'. Call this first when no session is active (may take a few seconds to probe hosts).",
+		Name:        "scrmux_list_devices",
+		Description: "List known devices (Android, Linux, Rockchip HDMI-RX, GameStream) with availability, pairing, and streaming state. Use a device's remote_uuid with 'scrmux_start_session'. Call this first when no session is active (may take a few seconds to probe hosts).",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args struct{}) (*mcp.CallToolResult, DevicesOutput, error) {
 		return nil, DevicesOutput{Devices: m.manager.ListDevices()}, nil
 	})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "list_sessions",
+		Name:        "scrmux_list_sessions",
 		Description: "List active control sessions with their remote_uuid and session_id. Pass these IDs via 'session_ids' in input and screenshot tools to target specific sessions.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args struct{}) (*mcp.CallToolResult, SessionsOutput, error) {
 		return nil, SessionsOutput{Sessions: m.manager.ListOwnedSessions()}, nil
 	})
 
-	addAction(m, "start_session",
-		"Start a control session for a device by its remote_uuid (from 'list_devices'). Replaces any existing session for the same device. Required before taking screenshots or sending input; fails if the device is offline or unpaired. You should always set 'need_screenshot' to true unless you explicitly do not need to use the screenshot method.",
+	addAction(m, "scrmux_start_session",
+		"Start a control session for a device by its remote_uuid (from 'scrmux_list_devices'). Replaces any existing session for the same device. Required before taking screenshots or sending input; fails if the device is offline or unpaired. You should always set 'need_screenshot' to true unless you explicitly do not need to use the screenshot method.",
 		func(ctx context.Context, a StartSessionArgs) (string, error) {
 			log.Printf("Starting session for remote UUID: %s, need screenshot: %v", a.RemoteUUID, a.NeedScreenshot)
-			if err := m.manager.StartSession(a.RemoteUUID, a.NeedScreenshot); err != nil {
+			sessionID, err := m.manager.StartSession(a.RemoteUUID, a.NeedScreenshot)
+			if err != nil {
 				return "", err
 			}
-			return "Session started for " + a.RemoteUUID + ". Call 'list_sessions' for its session_id and 'screenshot' to view the screen (the first frame may take a few seconds).", nil
+			return "Session started for " + a.RemoteUUID + " with session ID " + sessionID + ".", nil
 		})
 
-	addAction(m, "stop_session",
+	addAction(m, "scrmux_stop_session",
 		"Stop the control session for a device by its remote_uuid and release the connection.",
 		func(ctx context.Context, a RemoteArgs) (string, error) {
 			if err := m.manager.StopSessionByRemoteUUID(a.RemoteUUID); err != nil {
@@ -313,7 +314,7 @@ func (m *MCPManager) InitTools() {
 			return "Session stopped for " + a.RemoteUUID + ".", nil
 		})
 
-	addAction(m, "stop_all_sessions",
+	addAction(m, "scrmux_stop_all_sessions",
 		"Stop every active control session. Call this when the task is finished.",
 		func(ctx context.Context, a struct{}) (string, error) {
 			if err := m.manager.StopAllSessions(); err != nil {
@@ -322,11 +323,11 @@ func (m *MCPManager) InitTools() {
 			return "All sessions stopped.", nil
 		})
 
-	addAction(m, "wait",
-		"Wait/sleep for a specified duration (max 10000ms) without performing any input. Useful for letting animations settle, waiting out countdowns, or pausing during long app loads before calling 'screenshot'.",
+	addAction(m, "scrmux_wait",
+		"Wait/sleep for a specified duration (max 10000ms) without performing any input. Useful for letting animations settle, waiting out countdowns, or pausing during long app loads before calling 'scrmux_screenshot'.",
 		func(ctx context.Context, a Wait) (string, error) {
 			if a.WaitMs == 0 || a.WaitMs > maxIdleMs {
-				return "", fmt.Errorf("wait_ms %d must be between 1 and %d; call 'wait' multiple times for longer waits", a.WaitMs, maxIdleMs)
+				return "", fmt.Errorf("wait_ms %d must be between 1 and %d; call 'scrmux_wait' multiple times for longer waits", a.WaitMs, maxIdleMs)
 			}
 			if err := sleepCtx(ctx, a.WaitMs); err != nil {
 				return "", err
@@ -335,8 +336,8 @@ func (m *MCPManager) InitTools() {
 		})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "screenshot",
-		Description: "Capture the live screen of a session and return a JPEG image (normalized 0-1000 grid). Unavailable when 'need_screenshot' is set to false during 'start_session'. Call this before acting to inspect the UI, and after actions to verify results. May return 'no keyframe received yet' immediately after 'start_session'—use 'idr_request' and retry after a brief pause. " + singleSessionDesc,
+		Name:        "scrmux_screenshot",
+		Description: "Capture the live screen of a session and return a JPEG image (normalized 0-1000 grid). Unavailable when 'need_screenshot' is set to false during 'scrmux_start_session'. Call this before acting to inspect the UI, and after actions to verify results. May return 'no keyframe received yet' immediately after 'scrmux_start_session'—use 'scrmux_idr_request' and retry after a brief pause. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args Sessions) (*mcp.CallToolResult, any, error) {
 		jpegBytes, err := m.manager.Capture(args.SessionIDs...)
 		if err != nil {
@@ -351,7 +352,7 @@ func (m *MCPManager) InitTools() {
 	})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "idr_request",
+		Name:        "scrmux_idr_request",
 		Description: "Request an IDR (Instantaneous Decoder Refresh) frame from the session. Useful for ensuring a keyframe is available for capture or streaming. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args Sessions) (*mcp.CallToolResult, any, error) {
 		if err := m.manager.IDRRequest(args.SessionIDs...); err != nil {
@@ -365,8 +366,8 @@ func (m *MCPManager) InitTools() {
 	})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "tap",
-		Description: "Tap (or long-press when duration_ms > 0) a point on touch screens using normalized coordinates (0-1000), optionally wait wait_ms milliseconds, and capture the screen when capture=true. For desktop hosts (GameStream/Wolf/Linux), prefer 'click'. " + singleSessionDesc,
+		Name:        "scrmux_tap",
+		Description: "Tap (or long-press when duration_ms > 0) a point on touch screens using normalized coordinates (0-1000), optionally wait wait_ms milliseconds, and capture the screen when capture=true. For desktop hosts (GameStream/Wolf/Linux), prefer 'scrmux_click'. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a TouchWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
 			return nil, nil, err
@@ -394,13 +395,13 @@ func (m *MCPManager) InitTools() {
 		}
 		msg := fmt.Sprintf("Tapped at (%d, %d) and waited %dms.", a.X, a.Y, a.WaitMs)
 		if capped {
-			msg = fmt.Sprintf("Tapped at (%d, %d) and waited %dms (capped at max %dms; use 'wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
+			msg = fmt.Sprintf("Tapped at (%d, %d) and waited %dms (capped at max %dms; use 'scrmux_wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
 		}
 		res, err := m.captureResult(a.SessionIDs, msg, a.Capture)
 		return res, nil, err
 	})
 
-	addAction(m, "slide",
+	addAction(m, "scrmux_slide",
 		"Swipe or scroll smoothly from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) at a fixed 100Hz polling rate. To scroll DOWN a page (reveal lower content), swipe UP (e.g. y1=800 to y2=200); to move to the next page on the right, swipe LEFT (x1=800 to x2=200). "+sessionIDDesc,
 		func(ctx context.Context, a SlideArgs) (string, error) {
 			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
@@ -414,13 +415,13 @@ func (m *MCPManager) InitTools() {
 			}
 			err := m.manager.Slide(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), dur, a.SessionIDs...)
 			if capped {
-				return fmt.Sprintf("Swiped from (%d, %d) to (%d, %d) in %dms (capped at max %dms; combine 'finger_on', 'finger_move', and 'finger_off' for longer swipes).", a.X1, a.Y1, a.X2, a.Y2, dur, maxDurationMs), err
+				return fmt.Sprintf("Swiped from (%d, %d) to (%d, %d) in %dms (capped at max %dms; combine 'scrmux_finger_on', 'scrmux_finger_move', and 'scrmux_finger_off' for longer swipes).", a.X1, a.Y1, a.X2, a.Y2, dur, maxDurationMs), err
 			}
 			return fmt.Sprintf("Swiped from (%d, %d) to (%d, %d) in %dms.", a.X1, a.Y1, a.X2, a.Y2, dur), err
 		})
 
-	addAction(m, "finger_on",
-		"Touch down at normalized coordinates (0-1000) without releasing. Only use for multi-segment gestures combined with 'finger_move' and 'finger_off'; prefer 'slide' or 'drag' for standard drags. "+sessionIDDesc,
+	addAction(m, "scrmux_finger_on",
+		"Touch down at normalized coordinates (0-1000) without releasing. Only use for multi-segment gestures combined with 'scrmux_finger_move' and 'scrmux_finger_off'; prefer 'scrmux_slide' or 'scrmux_drag' for standard drags. "+sessionIDDesc,
 		func(ctx context.Context, a PointArgs) (string, error) {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
@@ -429,8 +430,8 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Finger placed at (%d, %d).", a.X, a.Y), err
 		})
 
-	addAction(m, "finger_move",
-		"Move an active touch smoothly to (x2, y2) in normalized coordinates (0-1000) without releasing. If 'finger_on' is active, continues from the current held finger position; otherwise interpolates from (x1, y1). Follow with 'finger_off' to finish. "+sessionIDDesc,
+	addAction(m, "scrmux_finger_move",
+		"Move an active touch smoothly to (x2, y2) in normalized coordinates (0-1000) without releasing. If 'scrmux_finger_on' is active, continues from the current held finger position; otherwise interpolates from (x1, y1). Follow with 'scrmux_finger_off' to finish. "+sessionIDDesc,
 		func(ctx context.Context, a FingerMoveArgs) (string, error) {
 			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
 				return "", err
@@ -448,15 +449,15 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Finger moved to (%d, %d) in %dms.", a.X2, a.Y2, dur), err
 		})
 
-	addAction(m, "finger_off",
-		"Lift the finger at its current tracked position to finish a multi-step gesture started with 'finger_on'. "+sessionIDDesc,
+	addAction(m, "scrmux_finger_off",
+		"Lift the finger at its current tracked position to finish a multi-step gesture started with 'scrmux_finger_on'. "+sessionIDDesc,
 		func(ctx context.Context, a Sessions) (string, error) {
 			err := m.manager.FingerOff(a.SessionIDs...)
 			return "Finger released.", err
 		})
 
-	addAction(m, "drag",
-		"Drag smoothly from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) at a fixed 100Hz polling rate (works on both Android touch and desktop mouse). Set release=false to keep holding so you can inspect a screenshot, call 'drag' again to micro-adjust from the current held position, and finish with 'drag_release' (auto-releases after 15s if left held). "+sessionIDDesc,
+	addAction(m, "scrmux_drag",
+		"Drag smoothly from (x1, y1) to (x2, y2) in normalized coordinates (0-1000) at a fixed 100Hz polling rate (works on both Android touch and desktop mouse). Set release=false to keep holding so you can inspect a screenshot, call 'scrmux_drag' again to micro-adjust from the current held position, and finish with 'scrmux_drag_release' (auto-releases after 15s if left held). "+sessionIDDesc,
 		func(ctx context.Context, a DragArgs) (string, error) {
 			if err := validateCoords(a.X1, a.Y1, a.X2, a.Y2); err != nil {
 				return "", err
@@ -477,15 +478,15 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Dragged from (%d, %d) to (%d, %d) in %dms (release: %v).", a.X1, a.Y1, a.X2, a.Y2, dur, a.Release), err
 		})
 
-	addAction(m, "drag_release",
-		"Release an active drag gesture at its current held position. Use after calling 'drag' with release=false. "+sessionIDDesc,
+	addAction(m, "scrmux_drag_release",
+		"Release an active drag gesture at its current held position. Use after calling 'scrmux_drag' with release=false. "+sessionIDDesc,
 		func(ctx context.Context, a Sessions) (string, error) {
 			err := m.manager.DragRelease(a.SessionIDs...)
 			return "Drag released.", err
 		})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "click",
+		Name:        "scrmux_click",
 		Description: "Move the pointer to normalized coordinates (0-1000), click a mouse button (left by default, or right/middle), optionally wait wait_ms milliseconds, and capture the screen when capture=true. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a MouseClickWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
@@ -508,14 +509,14 @@ func (m *MCPManager) InitTools() {
 		}
 		msg := fmt.Sprintf("Clicked at (%d, %d) and waited %dms.", a.X, a.Y, a.WaitMs)
 		if capped {
-			msg = fmt.Sprintf("Clicked at (%d, %d) and waited %dms (capped at max %dms; use 'wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
+			msg = fmt.Sprintf("Clicked at (%d, %d) and waited %dms (capped at max %dms; use 'scrmux_wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
 		}
 		res, err := m.captureResult(a.SessionIDs, msg, a.Capture)
 		return res, nil, err
 	})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "doubleclick",
+		Name:        "scrmux_doubleclick",
 		Description: "Move the pointer to normalized coordinates (0-1000), double-click the left mouse button, optionally wait wait_ms milliseconds, and capture the screen when capture=true. " + singleSessionDesc,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, a MouseDoubleClickWaitThenCaptureArgs) (*mcp.CallToolResult, any, error) {
 		if err := validateCoords(a.X, a.Y); err != nil {
@@ -534,13 +535,13 @@ func (m *MCPManager) InitTools() {
 		}
 		msg := fmt.Sprintf("Double-clicked at (%d, %d) and waited %dms.", a.X, a.Y, a.WaitMs)
 		if capped {
-			msg = fmt.Sprintf("Double-clicked at (%d, %d) and waited %dms (capped at max %dms; use 'wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
+			msg = fmt.Sprintf("Double-clicked at (%d, %d) and waited %dms (capped at max %dms; use 'scrmux_wait' for longer waits).", a.X, a.Y, a.WaitMs, maxWaitCaptureMs)
 		}
 		res, err := m.captureResult(a.SessionIDs, msg, a.Capture)
 		return res, nil, err
 	})
 
-	addAction(m, "mouse_move",
+	addAction(m, "scrmux_mouse_move",
 		"Move the mouse pointer to normalized coordinates (0-1000) without clicking, useful for hover menus and tooltips on desktop devices (no effect on Android). "+sessionIDDesc,
 		func(ctx context.Context, a PointArgs) (string, error) {
 			if err := validateCoords(a.X, a.Y); err != nil {
@@ -550,15 +551,15 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Pointer moved to (%d, %d).", a.X, a.Y), err
 		})
 
-	addAction(m, "mouse_release",
+	addAction(m, "scrmux_mouse_release",
 		"Release the mouse left button on desktop devices (GameStream/Wolf, Linux). "+sessionIDDesc,
 		func(ctx context.Context, a Sessions) (string, error) {
 			err := m.manager.MouseRelease(a.SessionIDs...)
 			return "Mouse button released.", err
 		})
 
-	addAction(m, "scroll",
-		"Scroll the mouse wheel on desktop devices (GameStream/Wolf, Linux). Optionally pass x and y to point at the area to scroll first. On Android use 'slide' instead. "+sessionIDDesc,
+	addAction(m, "scrmux_scroll",
+		"Scroll the mouse wheel on desktop devices (GameStream/Wolf, Linux). Optionally pass x and y to point at the area to scroll first. On Android use 'scrmux_slide' instead. "+sessionIDDesc,
 		func(ctx context.Context, a ScrollArgs) (string, error) {
 			amount := a.Amount
 			if amount == 0 {
@@ -599,7 +600,7 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Scrolled %s (axis: dx=%d, dy=%d).", a.Direction, dx, dy), nil
 		})
 
-	addAction(m, "relative_mouse",
+	addAction(m, "scrmux_relative_mouse",
 		"Relative mouse control for desktop environments where the pointer is captured (games, remote-desktop apps, 3D viewports) and absolute coordinates fail: action=move shifts by dx,dy pixels; action=click clicks at the current position. "+sessionIDDesc,
 		func(ctx context.Context, a RelativeMouseArgs) (string, error) {
 			if err := validateDelta(a.DX, a.DY); err != nil {
@@ -621,7 +622,7 @@ func (m *MCPManager) InitTools() {
 			return "Relative mouse " + strings.ToLower(a.Action) + " done.", err
 		})
 
-	addAction(m, "relative_mouse_drag",
+	addAction(m, "scrmux_relative_mouse_drag",
 		"Relative mouse drag for desktop environments where the pointer is captured (games, 3D camera rotation, remote-desktop apps). Smoothly shifts by dx,dy pixels over duration_ms at a fixed 100Hz polling rate. Android does not support relative mouse drag. "+sessionIDDesc,
 		func(ctx context.Context, a RelativeMouseDragArgs) (string, error) {
 			if err := validateDelta32(a.DX, a.DY); err != nil {
@@ -643,43 +644,43 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Relative mouse dragged by (%d, %d) in %dms (release: %v).", a.DX, a.DY, dur, a.Release), err
 		})
 
-	addAction(m, "key",
-		"Press a keyboard key with optional modifiers and release flag (set release=false to hold, then call 'key_release'). "+sessionIDDesc,
+	addAction(m, "scrmux_key",
+		"Press a keyboard key with optional modifiers and release flag (set release=false to hold, then call 'scrmux_key_release'). "+sessionIDDesc,
 		func(ctx context.Context, a KeyArgs) (string, error) {
 			err := m.manager.Key(a.Key, a.Modifiers, a.Release, a.SessionIDs...)
 			return fmt.Sprintf("Key %s pressed (release: %v).", a.Key, a.Release), err
 		})
 
-	addAction(m, "key_release",
+	addAction(m, "scrmux_key_release",
 		"Release a previously held keyboard key. "+sessionIDDesc,
 		func(ctx context.Context, a KeyReleaseArgs) (string, error) {
 			err := m.manager.KeyRelease(a.Key, a.Modifiers, a.SessionIDs...)
 			return fmt.Sprintf("Key %s released.", a.Key), err
 		})
 
-	addAction(m, "key_android_key_code",
-		"Press a key by Android key code with optional modifiers and release flag (e.g., 3 for Home, 4 for Back). Also works on non-Android devices mapped via scrcpy/driver keycodes. "+sessionIDDesc,
+	addAction(m, "scrmux_key_android_key_code",
+		"Press a key by Android key code with optional modifiers and release flag (set release=false to hold, then call 'scrmux_key_android_key_code_release') (e.g., 3 for Home, 4 for Back). Also works on non-Android devices mapped via scrcpy/driver keycodes. "+sessionIDDesc,
 		func(ctx context.Context, a KeyAndroidKeyCodeArgs) (string, error) {
 			err := m.manager.KeyAndroidKeyCode(a.AndroidKeyCode, a.Modifiers, a.Release, a.SessionIDs...)
 			return fmt.Sprintf("Android key code %d pressed (release: %v).", a.AndroidKeyCode, a.Release), err
 		})
 
-	addAction(m, "key_android_key_code_release",
+	addAction(m, "scrmux_key_android_key_code_release",
 		"Release a previously held key by Android key code. "+sessionIDDesc,
 		func(ctx context.Context, a KeyAndroidKeyCodeReleaseArgs) (string, error) {
 			err := m.manager.KeyAndroidKeyCodeRelease(a.AndroidKeyCode, a.Modifiers, a.SessionIDs...)
 			return fmt.Sprintf("Android key code %d released.", a.AndroidKeyCode), err
 		})
 
-	addAction(m, "input_text",
+	addAction(m, "scrmux_input_text",
 		"Type text into the currently focused input field (tap or click the field first). Android text injection may not support all Unicode characters—verify with a screenshot. On GameStream hosts, text is typed as US-layout keystrokes (printable ASCII, newline, and tab only; ensure an English IME is active). "+sessionIDDesc,
 		func(ctx context.Context, a InputTextArgs) (string, error) {
 			err := m.manager.Text(a.Text, a.SessionIDs...)
 			return "Text input sent; verify the result on screen.", err
 		})
 
-	addAction(m, "set_clipboard",
-		"Set the clipboard content with optional paste flag. Useful for inputting non-ASCII/Unicode text (like Chinese) on Android where 'input_text' may fail. Only works on Android. "+sessionIDDesc,
+	addAction(m, "scrmux_set_clipboard",
+		"Set the clipboard content with optional paste flag. Useful for inputting non-ASCII/Unicode text (like Chinese) on Android where 'scrmux_input_text' may fail. Only works on Android. "+sessionIDDesc,
 		func(ctx context.Context, a SetClipboardArgs) (string, error) {
 			err := m.manager.SetClipboard(a.Text, a.Paste, a.SessionIDs...)
 			return fmt.Sprintf("Clipboard set (paste: %v).", a.Paste), err

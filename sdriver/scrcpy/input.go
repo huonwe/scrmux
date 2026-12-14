@@ -15,7 +15,7 @@ func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) error {
 	if da.controlConn == nil {
 		return errors.New("scrcpy control connection is not available")
 	}
-	// log.Printf("sending touch event: %v\n", e)
+	// log.Printf("sending touch event ACTION: %v POS: (%v, %v) BUTTONS: %v POINTERID: %v", e.Action, e.PosX, e.PosY, e.Buttons, e.PointerID)
 	// log.Printf("current video width height: %vx%v", da.VideoMeta.Width, da.VideoMeta.Height)
 	// 1. 预分配一个固定大小的字节切片 (Scrcpy 协议触摸包固定 28 字节)
 	// 这里的 buf 可以在对象池(sync.Pool)里复用，进一步减少 GC

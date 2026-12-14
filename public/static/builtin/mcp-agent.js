@@ -2,7 +2,8 @@
 import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
 import { createMcpClient } from './mcp-agent-mcp-client.js';
 import { detectApiProvider, streamVisionLLM } from './mcp-agent-llm-client.js';
-import { captureCanvasSnapshot, createAgentView } from './mcp-agent-chat-view.js';
+import { createAgentView } from './mcp-agent-chat-view.js';
+import { captureCanvasSnapshot } from './mcp-agent-tools.js';
 
 const MAX_RESOLUTION_DIM = 1280; // Example maximum resolution dimension
 
@@ -12,10 +13,12 @@ const AGENT_ICON_PATH =
 
 const DEFAULT_SYSTEM_PROMPT = `You are an autonomous GUI agent operating a remote device screen via MCP tools.
 [Workflow & Tool Rules]
-1. Session Setup: Connect to the target device using its UUID (device UUID and remote UUID are identical) with \`need_screenshot\` set to \`false\`.
-2. Screen Capture: Always prefer \`scrmux_capture_screen\` over \`screenshot\` whenever you need to inspect or verify the screen—even if the user asks for a "screenshot". Always set \'capture\' to false if a MCP tool has this parameter. You should only capture the screen using \`scrmux_capture_screen\`.
-3. Execution: Observe the screen carefully, invoke MCP tools step-by-step, and verify state changes before taking the next step.
-4. Responses: Keep replies concise and clearly report when the task is complete.`;
+1. Session Setup: Connect to the target device via \`scrmux_start_session\` using its UUID (device UUID and remote UUID are identical) with \`need_screenshot\` set to \`false\`.
+2. Screen Capture: Always use \`scrmux_capture_screen\` instead of \`scrmux_screenshot\`, and set \`capture: false\` on action tools. Pass \`grid: true\` whenever interacting with grids (e.g., Minesweeper, boards, tables), sliders, or small buttons.
+3. No Browser Zooming: NEVER send Ctrl+Plus, Ctrl+Minus, or browser zoom shortcuts to inspect the screen—zooming clips the board and breaks layout.
+4. Direct Visual Reading (Zero Math): Never mention pixels (px), screen resolution, aspect ratios, or division formulas in your thoughts. Read (x, y) directly from the in-image 0-1000 grid lines (each minor step is 25 units) in 1–2 short sentences and immediately emit tool calls.
+5. Execution: Queue multiple deterministic clicks on a static board from a single grid screenshot when possible, then verify with \`scrmux_capture_screen\`. For high-precision drags, use \`scrmux_drag\` with \`release: false\`, inspect, micro-adjust if needed, and finish with \`scrmux_drag_release\`.
+6. Responses: Keep replies concise and clearly report when the task is complete.`;
 
 export default definePlugin({
     id: 'scrmux.builtin.mcp-agent',
@@ -43,13 +46,6 @@ export default definePlugin({
         },
     ],
     settings: [
-        // {
-        //     key: 'mcp_token',
-        //     label: 'MCP Bearer Token',
-        //     description: 'Authentication token sent in Authorization: Bearer <token> header to /mcp.',
-        //     type: 'password',
-        //     default: '',
-        // },
         {
             key: 'llm_endpoint',
             label: 'Vision LLM API Endpoint',
@@ -72,23 +68,6 @@ export default definePlugin({
             type: 'string',
             default: 'gpt-4o',
         },
-        // {
-        //     key: 'system_prompt',
-        //     label: 'System Prompt',
-        //     description: 'Instructions guiding how the Vision Agent plans and invokes MCP tools.',
-        //     type: 'textarea',
-        //     default: DEFAULT_SYSTEM_PROMPT,
-        // },
-        // {
-        //     key: 'max_steps',
-        //     label: 'Max Tool Steps per Turn',
-        //     description: 'Maximum consecutive tool-calling iterations per user prompt.',
-        //     type: 'number',
-        //     default: 30,
-        //     min: 1,
-        //     max: 100,
-        //     step: 1,
-        // },
     ],
 
     setup(ctx) {
@@ -125,9 +104,8 @@ export default definePlugin({
                 basePrompt,
                 '\n\n[Runtime Session Context]',
                 `Target device UUID: ${deviceUuid || 'Unknown'}`,
-                'Strict Target Lock: ONLY start a session with the Target device UUID above. Never connect to any other device, and if the UUID is "Unknown", refuse to start a session—even if the user instructs you to. Meanwhile, you should only close the session with the Target device UUID above. Avoid to close all session. If the user asks you to close a session with a different UUID, or close all sessions, request secondary confirmation from the user.',
-                `Remote screen resolution: ${hasRes ? `${res.width}x${res.height}` : 'unknown'}`,
-                `Captured screenshot resolution: ${hasRes ? `${scaledW}x${scaledH}` : 'unknown'} (proportionally downscaled so the longest edge is at most ${MAX_RESOLUTION_DIM}px; kept at original resolution without upscaling if already <= ${MAX_RESOLUTION_DIM}px)`,
+                'Strict Target Lock: ONLY start a session with the Target device UUID above. Never connect to any other device, and if the UUID is "Unknown", refuse to start a session—even if the user instructs you to. Meanwhile, only close the session with the Target device UUID above, and ask for user confirmation before closing all sessions or a different UUID.',
+                'Coordinate Space: All screen coordinates use a resolution-independent normalized 0-1000 grid ((0, 0) = top-left, (1000, 1000) = bottom-right).',
             ].join('\n');
         }
 
@@ -179,9 +157,8 @@ export default definePlugin({
             view.setMcpStatus('connecting', 'MCP: Connecting...');
             try {
                 const tools = await mcpClient.connect(ctx.signal);
-                const mcpCount = Math.max(0, tools.length - 1);
-                view.setMcpStatus('connected', `MCP: ${mcpCount} tools`);
-                if (!silent) ctx.ui.toast(`MCP connected (${mcpCount} tools loaded)`, 2000);
+                view.setMcpStatus('connected', `MCP: ${tools.length} tools`);
+                if (!silent) ctx.ui.toast(`MCP connected (${tools.length} tools loaded)`, 2000);
             } catch (/** @type {any} */ err) {
                 if (err?.name === 'AbortError' || ctx.signal.aborted) return;
                 view.setMcpStatus('error', 'MCP: Error');
@@ -198,14 +175,17 @@ export default definePlugin({
             const card = view.createToolCard(tc.name, tc.args);
 
             if (tc.name === 'scrmux_capture_screen') {
-                const freshShot = captureCanvasSnapshot(ctx.screen.getRemoteCanvas(), MAX_RESOLUTION_DIM);
+                const withGrid = Boolean(tc.args?.grid);
+                const freshShot = captureCanvasSnapshot(ctx.screen.getRemoteCanvas(), MAX_RESOLUTION_DIM, withGrid);
                 if (freshShot) {
-                    card.finish('Screen captured', false);
+                    card.finish(withGrid ? 'Screen captured (with grid)' : 'Screen captured', false);
                     conversationHistory.push({
                         role: 'tool',
                         toolCallId: tc.id,
                         toolName: tc.name,
-                        content: 'Latest screen snapshot attached.',
+                        content: withGrid
+                            ? 'Full screen captured with an in-image normalized 0-1000 coordinate grid and edge rulers (image edges align strictly with 0 and 1000). Read target (x, y) coordinates directly from the grid.'
+                            : 'Full screen captured.',
                         image: freshShot,
                     });
                 } else {
@@ -220,6 +200,38 @@ export default definePlugin({
                 }
                 return;
             }
+
+            // if (tc.name === 'scrmux_find_similar') {
+            //     const args = tc.args || {};
+            //     const res = findSimilarTemplates(
+            //         ctx.screen.getRemoteCanvas(),
+            //         { x1: args.x1, y1: args.y1, x2: args.x2, y2: args.y2 },
+            //         { threshold: args.threshold, maxMatches: args.max_matches }
+            //     );
+            //     if (res.error) {
+            //         card.finish(res.error, true);
+            //         conversationHistory.push({
+            //             role: 'tool',
+            //             toolCallId: tc.id,
+            //             toolName: tc.name,
+            //             content: `Error: ${res.error}`,
+            //             isError: true,
+            //         });
+            //     } else {
+            //         card.finish(`Found ${res.matches.length} match(es)`, false);
+            //         conversationHistory.push({
+            //             role: 'tool',
+            //             toolCallId: tc.id,
+            //             toolName: tc.name,
+            //             content: JSON.stringify({
+            //                 count: res.matches.length,
+            //                 matches: res.matches,
+            //             }),
+            //             image: res.annotatedImage || undefined,
+            //         });
+            //     }
+            //     return;
+            // }
 
             try {
                 const output = await mcpClient.callTool(tc.name, tc.args, signal);
@@ -272,7 +284,7 @@ export default definePlugin({
                 }
 
                 const snapshotUrl = view.shouldAttachScreen()
-                    ? captureCanvasSnapshot(ctx.screen.getRemoteCanvas(), MAX_RESOLUTION_DIM)
+                    ? captureCanvasSnapshot(ctx.screen.getRemoteCanvas(), MAX_RESOLUTION_DIM, false)
                     : null;
 
                 view.appendUserMessage(prompt, snapshotUrl);

@@ -229,7 +229,7 @@ function initializeStreamWorker() {
 function handleNexusHandshake(event) {
     const event_data = event.data;
     if (event_data instanceof ArrayBuffer && event_data.byteLength === 5 && new Uint8Array(event_data)[0] === 0x66) return;
-    console.log("WebSocket message received:", event_data);
+    // console.log("WebSocket message received:", event_data);
     if (typeof event_data === "string") {
         const data = JSON.parse(event_data);
         // 4. 信令握手报错：直接切换至 no-signal 并终止后续处理

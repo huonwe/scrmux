@@ -19,15 +19,14 @@ func NewMCPServer(n *nexus.Nexus) *MCPManager {
 	}, &mcp.ServerOptions{
 		Instructions: `You control remote screens (Android phones or desktops) through scrmux.
 Workflow:
-1. Call 'list_devices' to find devices, then 'start_session' with a device's remote_uuid. Use 'list_sessions' to see active sessions and their session_id values. Call 'stop_session' or 'stop_all_sessions' when finished.
-2. Input tools accept an optional 'session_ids'. Omit it when exactly one session is active or broadcast to all active sessions. 'screenshot' needs a single session.
-3. ALWAYS call 'screenshot' first to inspect the current screen if the last action has no screenshot returned or you are unsure of the current state.
-4. All coordinates use a normalized 0-1000 integer grid: (0, 0) is the top-left corner, (1000, 1000) is the bottom-right corner, and (500, 500) is the screen center. Aim at the visual center of the target.
-5. After each action, call 'screenshot' again to verify the result before the next step if this action did not return a screenshot. If you can't get screenshot, do not proceed blindly; ask user for guidance.
-6. To enter text, tap the input field first, then use 'input_text'. Text injection depends on the device and may not support all characters.
-7. 'input_text' works there for printable ASCII only. You can use 'set_clipboard' to input text even non-ASCII characters if it's Android devices.
-8. Some hosts (for example the Wolf main container / its launcher UI) ignore touch input and can only be navigated with the keyboard. If 'tap' has no visible effect, try 'mouse_click' first; if that also fails, do not keep retrying it: navigate with 'press_key' using arrow/DPAD keys.
-9. Desktop devices (GameStream, Linux) are driven with the mouse: 'click', 'doubleclick', 'mouse_move' (hover), 'mouse_release', 'drag', 'scroll'. Use 'relative_mouse' or 'relative_mouse_drag' only when the pointer is captured by a game or remote-desktop window. On Android these map to touch where possible; use 'slide' to scroll.`,
+1. Call 'scrmux_list_devices' to find devices, then 'scrmux_start_session' with a device's remote_uuid (returns its session_id). Use 'scrmux_list_sessions' to inspect active sessions, and call 'scrmux_stop_session' or 'scrmux_stop_all_sessions' when finished.
+2. Most input tools accept an optional 'session_ids' (omit when one session is active, or broadcast to all). Single-session tools ('scrmux_screenshot', 'scrmux_idr_request', 'scrmux_tap', 'scrmux_click', 'scrmux_doubleclick') require a single active session or a 1-element 'session_ids'.
+3. Always inspect the screen via 'scrmux_screenshot' before acting if you are unsure of the current UI state, and verify results after each action unless the action already returned a screenshot ('capture=true' on 'scrmux_tap', 'scrmux_click', or 'scrmux_doubleclick'). If screenshots cannot be captured, do not proceed blindly—ask the user for guidance.
+4. All screen coordinates use a normalized 0-1000 integer grid: (0, 0) is top-left, (1000, 1000) is bottom-right, and (500, 500) is center. Aim at the visual center of the target.
+5. To enter text, focus the input field first, then call 'scrmux_input_text' (printable ASCII only). On Android, use 'scrmux_set_clipboard' (with paste=true) for non-ASCII/Unicode text such as Chinese.
+6. Some hosts (such as the Wolf main container or launcher UI) ignore touch input and require mouse or keyboard navigation. If 'scrmux_tap' has no visible effect, try 'scrmux_click' first; if that also fails, navigate with 'scrmux_key' (arrow/Enter keys) or 'scrmux_key_android_key_code'.
+7. Touch & drag controls: use 'scrmux_tap' for taps (set duration_ms > 0 for long-press) and 'scrmux_slide' for swipes/scrolling on Android. 'scrmux_drag' works on both Android touch and desktop mouse: set release=false to keep holding while inspecting a screenshot, call 'scrmux_drag' again to micro-adjust from the current held position, and finish with 'scrmux_drag_release' (auto-releases after 15s). For multi-segment touch paths, use 'scrmux_finger_on', 'scrmux_finger_move', and 'scrmux_finger_off'.
+8. Desktop controls (GameStream, Linux): use 'scrmux_click', 'scrmux_doubleclick', 'scrmux_mouse_move' (hover), 'scrmux_mouse_release', 'scrmux_drag', and 'scrmux_scroll'. Use 'scrmux_relative_mouse' or 'scrmux_relative_mouse_drag' only when the pointer is captured by a game or 3D viewport.`,
 	})
 
 	m := &MCPManager{

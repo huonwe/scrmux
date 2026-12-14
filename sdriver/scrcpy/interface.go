@@ -85,7 +85,7 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 		sd.SendUHIDInputEvent(e)
 	case *sdriver.UHIDDestroyEvent:
 		sd.SendUHIDDestroyEvent(e)
-	case *sdriver.IDRReqEvent:
+	case *sdriver.IDRReqEvent, sdriver.IDRReqEvent:
 		// sd.sendCachedKeyFrame()
 		sd.RequestIDR(false)
 	// case *sdriver.AndroidFilePushEvent:

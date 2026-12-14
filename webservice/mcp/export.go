@@ -65,7 +65,7 @@ func (m *Manager) ListOwnedSessions() []sessionInfo {
 	return sessions
 }
 
-func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
+func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) (string, error) {
 	m.Lock()
 	defer m.Unlock()
 
@@ -75,7 +75,7 @@ func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
 
 	session, err := m.nexus.NewViewSession("mcp", 0b111, "h264", false)
 	if err != nil {
-		return err
+		return "", err
 	}
 	streaming, remoteConfig := m.nexus.GetStreamingConfigByRemoteUUID(remoteUUID)
 	session.SetMCP(needScreenshot)
@@ -104,17 +104,17 @@ func (m *Manager) StartSession(remoteUUID string, needScreenshot bool) error {
 
 	if _, err := m.nexus.ConnectToRemote(remoteUUID, MCPRemoteConfig); err != nil {
 		m.nexus.CloseViewSession(session.SessionID)
-		return err
+		return "", err
 	}
 	if err := m.nexus.BindViewSessionToRemote(session.SessionID, remoteUUID); err != nil {
 		m.nexus.CloseViewSession(session.SessionID)
-		return err
+		return "", err
 	}
 
 	go session.PushingAVMMCP(needScreenshot)
 	m.ownedSessions[session.SessionID] = session
 	m.remoteUUID2sessionID[remoteUUID] = session.SessionID
-	return nil
+	return session.SessionID, nil
 }
 
 func (m *Manager) StopSessionByRemoteUUID(remoteUUID string) error {
