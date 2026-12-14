@@ -434,7 +434,7 @@ func inspectAnnexBPacket(data []byte, codec string) (info annexBPacketInfo) {
 	return info
 }
 
-func wrapMCPInputEvent(event sdriver.Event, remoteUUID string) sdriver.MCPInputEvent {
+func wrapMCPInputEvent(event sdriver.Event, remoteUUID string) (sdriver.MCPInputEvent, bool) {
 	eventWithUUID := sdriver.MCPInputEvent{
 		RemoteUUID: remoteUUID,
 	}
@@ -477,8 +477,11 @@ func wrapMCPInputEvent(event sdriver.Event, remoteUUID string) sdriver.MCPInputE
 			eventWithUUID.PosY = se.PosY
 			eventWithUUID.Buttons = se.Buttons
 		}
+	default:
+		// ONLY HANDLE EVENTS ABOVE.
+		return eventWithUUID, false
 	}
-	return eventWithUUID
+	return eventWithUUID, true
 }
 
 func (n *Nexus) broadcastMCPInputEvent() {

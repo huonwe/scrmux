@@ -74,17 +74,18 @@ const (
 )
 
 type MCPInputEvent struct {
-	RemoteUUID string
-	InputType  EventType
-	Action     uint8
-	PointerID  uint64
-	PosX       uint32
-	PosY       uint32
-	DX         int32
-	DY         int32
-	Pressure   uint16
-	Buttons    uint32
-	Key        uint32
+	RemoteUUID string    // 16B (offset 0)
+	PointerID  uint64    // 8B  (offset 16)
+	PosX       uint32    // 4B  (offset 24)
+	PosY       uint32    // 4B  (offset 28)
+	DX         int32     // 4B  (offset 32)
+	DY         int32     // 4B  (offset 36)
+	Buttons    uint32    // 4B  (offset 40)
+	Key        uint32    // 4B  (offset 44)
+	Pressure   uint16    // 2B  (offset 48)
+	InputType  EventType // 1B  (offset 50)
+	Action     uint8     // 1B  (offset 51)
+	// 4B tail padding -> 56B
 }
 
 func (e MCPInputEvent) Type() EventType {
