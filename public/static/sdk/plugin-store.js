@@ -5,6 +5,7 @@ import { i18n } from '../i18n.js';
 
 const STORAGE_REGISTRY_URL_KEY = 'scrmux:plugin-store:registry-url';
 const DEFAULT_REGISTRY_URL = 'https://huonwe.github.io/scrmux-plugins/registry.json';
+const STATS_API_URL = 'https://plugin-stats.scrmux.dev'
 const STORE_TEMPLATE_URL = '/static/plugin-store.html';
 
 const SUPPORTED_PLATFORMS = Object.freeze(['android', 'linux', 'windows', 'macos']);
@@ -132,6 +133,9 @@ class PluginStoreUI {
             options.registryUrl ||
             localStorage.getItem(STORAGE_REGISTRY_URL_KEY) ||
             DEFAULT_REGISTRY_URL;
+
+        this.statsApiUrl = options.statsApiUrl ?? STATS_API_URL;
+        this.pluginStats = {};
 
         this.activeTab = 'discover';
         this.searchQuery = '';
@@ -298,11 +302,30 @@ class PluginStoreUI {
             const url = new URL(this.registryUrl, window.location.href);
             if (forceBust) url.searchParams.set('_t', String(Date.now()));
 
-            const res = await fetch(url.toString(), { cache: 'no-cache' });
+            const statsEndpoint = this.statsApiUrl
+                ? `${this.statsApiUrl.replace(/\/+$/, '')}/stats${forceBust ? `?_t=${Date.now()}` : ''}`
+                : '';
+
+            const [regResult, statsResult] = await Promise.allSettled([
+                fetch(url.toString(), { cache: 'no-cache' }),
+                statsEndpoint ? fetch(statsEndpoint) : Promise.resolve(null),
+            ]);
+
+            if (regResult.status !== 'fulfilled') {
+                throw regResult.reason;
+            }
+            const res = regResult.value;
             if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
             const data = await res.json();
             if (!data || !Array.isArray(data.plugins)) throw new Error(t('store_invalid_registry'));
             this.remotePlugins = data.plugins;
+
+            if (statsResult.status === 'fulfilled' && statsResult.value?.ok) {
+                const statsData = await statsResult.value.json().catch(() => null);
+                if (statsData && typeof statsData === 'object' && !Array.isArray(statsData)) {
+                    this.pluginStats = statsData;
+                }
+            }
         } catch (err) {
             this.fetchError = err?.message || String(err);
         } finally {
@@ -440,6 +463,9 @@ class PluginStoreUI {
                     btn.textContent = t('store_btn_installing');
                     try {
                         await pluginManager.installExternal(item.entryUrl, item);
+                        if (!item.isDev) {
+                            this.reportInstall(item.id);
+                        }
                         this.closeDetailSheet();
                         this.renderBody();
                     } catch (err) {
@@ -458,6 +484,27 @@ class PluginStoreUI {
         this.pendingDetailItem = null;
         const sheet = this.backdrop?.querySelector('[data-detail-sheet]');
         if (sheet) sheet.hidden = true;
+    }
+
+    reportInstall(pluginId) {
+        if (!this.statsApiUrl || !pluginId) return;
+        const endpoint = `${this.statsApiUrl.replace(/\/+$/, '')}/install`;
+        fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: pluginId }),
+            keepalive: true,
+        })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (data?.counted) {
+                    this.pluginStats[pluginId] = (Number(this.pluginStats[pluginId]) || 0) + 1;
+                    if (this.backdrop && !this.backdrop.hidden && this.activeTab === 'discover') {
+                        this.renderBody();
+                    }
+                }
+            })
+            .catch(() => { });
     }
 
     renderBody() {
@@ -567,7 +614,12 @@ class PluginStoreUI {
                 })}`;
                 cardFrag.querySelector('[data-field="desc"]').textContent = item.description || '';
 
+                const downloads = Number(this.pluginStats[item.id]);
                 const tagsBox = cardFrag.querySelector('[data-field="tags"]');
+                if (Number.isFinite(downloads) && downloads > 0) {
+                    const formatted = downloads >= 1000 ? `${(downloads / 1000).toFixed(1)}k` : String(downloads);
+                    tagsBox.appendChild(createBadge(`↓ ${formatted}`, 'ok'));
+                }
                 tagsBox.appendChild(createBadge(t('store_perm_count', { count: (item.permissions || []).length })));
                 (item.tags || []).forEach((tag) => tagsBox.appendChild(createBadge(`#${tag}`)));
 
