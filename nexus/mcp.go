@@ -484,11 +484,11 @@ func (n *Nexus) broadcastMCPInputEvent() {
 			remoteUUID := mcpEvent.RemoteUUID
 			// log.Printf("Broadcasting MCP input event to remote UUID: %s", remoteUUID)
 			// log.Println("Has bindings:", n.bindings)
-			if _, ok := n.bindings[remoteUUID]; !ok {
+			binding, ok := n.bindings[remoteUUID]
+			if !ok {
 				log.Printf("No binding found for remote UUID: %s", remoteUUID)
 				continue
 			}
-			binding := n.bindings[remoteUUID]
 			views := binding.viewersSnap.Load()
 			if views != nil {
 				for _, v := range *views {
