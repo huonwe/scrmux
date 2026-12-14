@@ -15,6 +15,33 @@ const STORAGE_DISABLED_KEY = 'scrmux:plugins:disabled';
 const STORAGE_DATA_PREFIX = 'scrmux:plugin-data:';
 const LEGACY_STORAGE_PREFIX = 'scrmux:plugin:';
 
+/**
+ * 语义化版本对比：remote > local 返回 1，相等返回 0，小于返回 -1
+ * @param {string} remoteVer
+ * @param {string} localVer
+ * @returns {number}
+ */
+export function compareVersion(remoteVer, localVer) {
+    const parse = (v) => {
+        const clean = String(v || '0.0.0').trim().replace(/^v/i, '');
+        const [main, pre = ''] = clean.split('-');
+        const nums = main.split('.').map((n) => parseInt(n, 10) || 0);
+        return { nums, pre };
+    };
+    const a = parse(remoteVer);
+    const b = parse(localVer);
+    const len = Math.max(a.nums.length, b.nums.length);
+    for (let i = 0; i < len; i++) {
+        const na = a.nums[i] || 0;
+        const nb = b.nums[i] || 0;
+        if (na > nb) return 1;
+        if (na < nb) return -1;
+    }
+    if (!a.pre && b.pre) return 1;
+    if (a.pre && !b.pre) return -1;
+    return a.pre.localeCompare(b.pre);
+}
+
 export class PluginManager {
     constructor() {
         /** @type {Map<string, any>} */
@@ -153,6 +180,7 @@ export class PluginManager {
                             manifest,
                             url: item.url,
                             builtin: false,
+                            isDev: Boolean(item.isDev),
                             enabled: !this.disabledIds.has(item.id),
                             mounted: false,
                             mountGen: 0,
@@ -169,9 +197,12 @@ export class PluginManager {
             console.warn('[PluginManager] Failed to restore external plugins:', err);
         }
 
-        this.booted = true;
-        this.#notifySubscribers();
-        this.mountGlobalPlugins();
+        this.readyPromise = (async () => {
+            await this.#checkExternalUpdates(2000);
+            this.booted = true;
+            this.#notifySubscribers();
+            await this.mountGlobalPlugins();
+        })();
     }
 
     async mountGlobalPlugins() {
@@ -236,6 +267,7 @@ export class PluginManager {
             ownedNodes: [],
             error: null,
             cachedDefinition: exported,
+            isDev: Boolean(manifestOverride?.isDev),
         };
 
         this.entries.set(entry.id, entry);
@@ -245,6 +277,66 @@ export class PluginManager {
 
         if (this.#isSessionEligible(entry.manifest)) {
             await this.#mountEntry(entry);
+        }
+
+        return entry;
+    }
+
+    async updateExternal(id, entryUrl, manifestOverride = null) {
+        const existing = this.entries.get(id);
+        if (!existing || existing.builtin) {
+            return this.installExternal(entryUrl, manifestOverride);
+        }
+
+        const wasEnabled = existing.enabled;
+        const isDev = Boolean(existing.isDev || manifestOverride?.isDev);
+
+        const bustUrl = new URL(entryUrl, window.location.href);
+        if (!bustUrl.searchParams.has('_reload') && !bustUrl.searchParams.has('_dev')) {
+            bustUrl.searchParams.set('_v', String(manifestOverride?.version || Date.now()));
+        }
+
+        const mod = await import(/* @vite-ignore */ bustUrl.toString());
+        const exported = mod?.default || mod?.plugin;
+        if (!exported || typeof exported.setup !== 'function') {
+            throw new Error('Target module does not export a valid definePlugin() object.');
+        }
+
+        const staticManifest = manifestOverride
+            ? {
+                ...manifestOverride,
+                permissions: Array.isArray(manifestOverride.permissions)
+                    ? [...manifestOverride.permissions]
+                    : [],
+            }
+            : existing.staticManifest;
+
+        const mergedManifest = mergePluginManifest(staticManifest, exported, { isBuiltin: false });
+
+        this.#unmountEntry(existing);
+        toolbarManager.registerManifest(mergedManifest);
+
+        const entry = {
+            ...existing,
+            staticManifest,
+            manifest: mergedManifest,
+            url: bustUrl.toString(),
+            isDev,
+            enabled: wasEnabled,
+            mounted: false,
+            error: null,
+            cachedDefinition: exported,
+        };
+
+        this.entries.set(id, entry);
+        this.#persistExternalPlugins();
+        this.#notifySubscribers();
+
+        if (wasEnabled) {
+            await this.#enforceExclusiveSlot(entry);
+            if (this.#isSessionEligible(entry.manifest)) {
+                await this.#mountEntry(entry);
+            }
         }
 
         return entry;
@@ -395,6 +487,9 @@ export class PluginManager {
     }
 
     async syncWithCapabilities(caps, permission) {
+        if (this.readyPromise) {
+            await this.readyPromise;
+        }
         this.currentCaps = caps instanceof Capability ? caps : new Capability(caps || { platform: 0, abilities: 0, protocol: 0 });
         this.currentPermission = typeof permission === 'number' ? permission : 0;
 
@@ -667,6 +762,59 @@ export class PluginManager {
         }
     }
 
+    async #checkExternalUpdates(timeoutMs = 2000) {
+        const externals = Array.from(this.entries.values()).filter((e) => !e.builtin && !e.isDev);
+        if (externals.length === 0) return;
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+        try {
+            const registryUrl = localStorage.getItem(STORAGE_REGISTRY_URL_KEY) || DEFAULT_REGISTRY_URL;
+            const url = new URL(registryUrl, window.location.href);
+            url.searchParams.set('_t', String(Date.now()));
+
+            const res = await fetch(url.toString(), { cache: 'no-cache', signal: controller.signal });
+            if (!res.ok) return;
+
+            const data = await res.json();
+            if (!Array.isArray(data?.plugins)) return;
+
+            const remoteMap = new Map(data.plugins.map((p) => [p.id, p]));
+            let updated = false;
+
+            for (const entry of externals) {
+                const remote = remoteMap.get(entry.id);
+                if (!remote?.entryUrl || !remote?.version) continue;
+
+                const localVer = entry.manifest?.version || '0.0.0';
+                if (compareVersion(remote.version, localVer) > 0) {
+                    const nextUrl = new URL(remote.entryUrl, window.location.href);
+                    nextUrl.searchParams.set('_v', String(remote.version));
+
+                    const staticManifest = {
+                        ...remote,
+                        permissions: Array.isArray(remote.permissions) ? [...remote.permissions] : [],
+                    };
+                    entry.url = nextUrl.toString();
+                    entry.staticManifest = staticManifest;
+                    entry.manifest = staticManifest;
+                    entry.cachedDefinition = null;
+                    toolbarManager.registerManifest(staticManifest);
+                    updated = true;
+                }
+            }
+
+            if (updated) {
+                this.#persistExternalPlugins();
+            }
+        } catch {
+            // 离线或超时时静默回退到本地缓存版本
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     // =========================================================================
     // 4. 内部持久化与订阅广播
     // =========================================================================
@@ -680,6 +828,7 @@ export class PluginManager {
                         id: entry.id,
                         url: entry.url,
                         manifest: entry.manifest,
+                        isDev: Boolean(entry.isDev),
                     });
                 }
             }

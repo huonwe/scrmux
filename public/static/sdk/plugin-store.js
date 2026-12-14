@@ -1,5 +1,5 @@
 // /static/sdk/plugin-store.js
-import { pluginManager } from './plugin-manager.js';
+import { pluginManager, compareVersion } from './plugin-manager.js';
 import { toolbarManager } from './toolbar-manager.js';
 import { i18n } from '../i18n.js';
 
@@ -324,10 +324,14 @@ class PluginStoreUI {
         const protocols = Array.isArray(match.protocols) ? match.protocols : [];
         const perms = Array.isArray(item.permissions) ? item.permissions : [];
 
+        const installedVer = installedEntry?.manifest?.version || '0.0.0';
+        const hasUpdate = Boolean(installedEntry && compareVersion(item.version, installedVer) > 0);
+
+
         sheet.querySelector('[data-field="subtitle"]').textContent = t('store_detail_subtitle', {
             name: item.name,
             id: item.id,
-            version: item.version,
+            version: hasUpdate ? `${installedVer} → ${item.version}` : item.version,
         });
         const descEl = sheet.querySelector('[data-field="desc"]');
         if (item.description) {
@@ -395,6 +399,27 @@ class PluginStoreUI {
 
         const footer = sheet.querySelector('[data-field="footer"]');
         if (installedEntry) {
+            if (hasUpdate) {
+                footer.appendChild(
+                    createButton(tWithFallback('store_btn_update', 'Update'), 'primary', async (e) => {
+                        const btn = e.currentTarget;
+                        btn.disabled = true;
+                        btn.textContent = tWithFallback('store_btn_updating', 'Updating...');
+                        try {
+                            await pluginManager.updateExternal(item.id, item.entryUrl, item);
+                            this.closeDetailSheet();
+                            this.renderBody();
+                        } catch (err) {
+                            alert(t('store_install_failed', { error: err?.message || String(err) }));
+                            btn.disabled = false;
+                            btn.textContent = tWithFallback('store_btn_update', 'Update');
+                        }
+                    })
+                );
+            }
+            if (hasPluginSettings(installedEntry) || hasPluginSettings(item)) {
+                footer.appendChild(this.createGearButton(item.id));
+            }
             if (hasPluginSettings(installedEntry) || hasPluginSettings(item)) {
                 footer.appendChild(this.createGearButton(item.id));
             }
@@ -522,11 +547,15 @@ class PluginStoreUI {
 
             filtered.forEach((item) => {
                 const installed = installedMap.get(item.id) || null;
+                const installedVer = installed?.manifest?.version || '0.0.0';
+                const hasUpdate = Boolean(installed && compareVersion(item.version, installedVer) > 0);
                 const cardFrag = this.cloneTemplate('tpl-scrmux-store-discover-card');
 
                 cardFrag.querySelector('[data-field="icon"]').appendChild(createIconNode(item));
                 cardFrag.querySelector('[data-field="name"]').textContent = item.name;
-                cardFrag.querySelector('[data-field="version"]').textContent = `v${item.version}`;
+                cardFrag.querySelector('[data-field="version"]').textContent = hasUpdate
+                    ? `v${installedVer} → v${item.version}`
+                    : `v${item.version}`;
 
                 const titleRow = cardFrag.querySelector('[data-field="titleRow"]');
                 (Array.isArray(item.match?.platforms) ? item.match.platforms : []).forEach((pl) => {
@@ -548,7 +577,25 @@ class PluginStoreUI {
 
                 const actionsBox = cardFrag.querySelector('[data-field="actions"]');
                 if (installed) {
-                    actionsBox.appendChild(createBadge(t('store_badge_installed'), 'ok'));
+                    if (hasUpdate) {
+                        actionsBox.appendChild(
+                            createButton(tWithFallback('store_btn_update', 'Update'), 'primary', async (e) => {
+                                const btn = e.currentTarget;
+                                btn.disabled = true;
+                                btn.textContent = tWithFallback('store_btn_updating', 'Updating...');
+                                try {
+                                    await pluginManager.updateExternal(item.id, item.entryUrl, item);
+                                    this.renderBody();
+                                } catch (err) {
+                                    alert(t('store_install_failed', { error: err?.message || String(err) }));
+                                    btn.disabled = false;
+                                    btn.textContent = tWithFallback('store_btn_update', 'Update');
+                                }
+                            })
+                        );
+                    } else {
+                        actionsBox.appendChild(createBadge(t('store_badge_installed'), 'ok'));
+                    }
                     if (hasPluginSettings(installed) || hasPluginSettings(item)) {
                         actionsBox.appendChild(this.createGearButton(item.id));
                     }
@@ -648,13 +695,36 @@ class PluginStoreUI {
                 }
 
                 if (!isBuiltin) {
+                    const remoteMatch = this.remotePlugins.find((p) => p.id === m.id);
+                    if (remoteMatch && compareVersion(remoteMatch.version, m.version || '0.0.0') > 0) {
+                        footer.appendChild(
+                            createButton(
+                                `${tWithFallback('store_btn_update', 'Update')} (v${remoteMatch.version})`,
+                                'primary',
+                                async (e) => {
+                                    const btn = e.currentTarget;
+                                    const prevText = btn.textContent;
+                                    btn.disabled = true;
+                                    btn.textContent = tWithFallback('store_btn_updating', 'Updating...');
+                                    try {
+                                        const resolvedUrl = new URL(remoteMatch.entryUrl, this.registryUrl).toString();
+                                        await pluginManager.updateExternal(m.id, resolvedUrl, remoteMatch);
+                                        this.renderBody();
+                                    } catch (err) {
+                                        alert(t('store_install_failed', { error: err?.message || String(err) }));
+                                        btn.disabled = false;
+                                        btn.textContent = prevText;
+                                    }
+                                }
+                            )
+                        );
+                    }
                     footer.appendChild(
                         createButton(t('store_btn_reload'), '', async () => {
                             if (!entry.url) return;
                             const bustUrl = new URL(entry.url, window.location.href);
                             bustUrl.searchParams.set('_reload', String(Date.now()));
-                            await pluginManager.uninstallExternal(m.id);
-                            await pluginManager.installExternal(bustUrl.toString(), entry.manifest);
+                            await pluginManager.updateExternal(m.id, bustUrl.toString(), entry.manifest);
                             this.renderBody();
                         })
                     );
@@ -698,7 +768,7 @@ class PluginStoreUI {
                 const mod = await import(/* @vite-ignore */ bustUrl.toString());
                 const def = mod?.default;
                 if (!def || !def.id) throw new Error(t('store_dev_invalid_module'));
-                this.openDetailSheet({ ...def, entryUrl: bustUrl.toString() }, null);
+                this.openDetailSheet({ ...def, entryUrl: bustUrl.toString(), isDev: true }, null);
             } catch (err) {
                 alert(t('store_dev_load_failed', { error: err?.message || String(err) }));
             } finally {
