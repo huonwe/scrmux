@@ -20,7 +20,7 @@ type CustomClaims = auth.Claims
 
 func (wm *WebMaster) GenerateTokenForPIN() (string, error) {
 	// 设置 Token 有效期
-	expirationTime := time.Now().Add(8 * time.Hour)
+	expirationTime := time.Now().Add(72 * time.Hour)
 
 	claims := &CustomClaims{
 		Role:        "admin",
