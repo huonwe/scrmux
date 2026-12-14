@@ -814,7 +814,7 @@ export class ToolbarManager {
 
                         const foldEndSep = document.createElement('div');
                         foldEndSep.className = shouldAnimate
-                            ? 'scrmux-tb-sepscrmux-tb-fold-end is-animating'
+                            ? 'scrmux-tb-sep scrmux-tb-fold-end is-animating'
                             : 'scrmux-tb-sep scrmux-tb-fold-end';
                         foldEndSep.dataset.foldEnd = token;
                         foldEndSep.setAttribute('aria-hidden', 'true');

@@ -11,6 +11,7 @@
 
 html,
 body {
+    width: 100%;
     height: 100%;
     height: 100dvh;
     margin: 0;
@@ -45,8 +46,8 @@ body::before {
 #main-container,
 #screen-container {
     position: relative;
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    height: 100%;
     overflow: hidden;
 }
 
@@ -222,6 +223,7 @@ body::before {
     background: var(--scrmux-tb-fold-accent, var(--scrmux-tb-sep-color));
     opacity: 0.7;
 }
+
 
 @keyframes scrmux-tb-fold-reveal {
     from {
