@@ -46,6 +46,8 @@ func main() {
 	var DOMAIN string
 	var LISTEN string
 	var resetUsername string
+
+	var demo bool
 	// var PORT int
 	flag.StringVar(&DATA_DIR, "D", getEnvString("DATA_DIR", "./data"), "directory to store data")
 	envTLS, envTLSSet := getEnvBool("TLS")
@@ -54,7 +56,18 @@ func main() {
 	flag.StringVar(&LISTEN, "listen", getEnvString("LISTEN", ""), "IP address to bind the server to")
 	flag.StringVar(&resetUsername, "reset-password", "", "reset a user's password and exit")
 	// flag.IntVar(&PORT, "port", getEnvInt("PORT", 0), "server port")
+	envDemo, envDemoSet := getEnvBool("DEMO")
+	flag.BoolVar(&demo, "demo", envDemo, "enable demo mode")
 	flag.Parse()
+
+	if envDemoSet {
+		demo = envDemo
+	}
+
+	if demo {
+		consts.DEMO_MODE = true
+		log.Println("Running in demo mode")
+	}
 
 	resetRequested := false
 	flag.Visit(func(f *flag.Flag) {

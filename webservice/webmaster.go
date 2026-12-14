@@ -11,6 +11,7 @@ import (
 
 	"scrmux/auth"
 	appauth "scrmux/auth"
+	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/nexus"
 	scrmcp "scrmux/webservice/mcp"
@@ -85,7 +86,7 @@ func (wm *WebMaster) setRouter() {
 		ctx.FileFromFS("unlock.html", http.FS(wm.staticFS))
 	})
 	r.POST("/api/unlock", wm.handleUnlock)
-	if !wm.config.DisableMCP {
+	if !wm.config.DisableMCP && !consts.DEMO_MODE {
 		log.Println("MCP available at /mcp")
 		r.Any("/mcp", wm.mcpAuthMiddleware(), gin.WrapH(wm.MCPManager.HttpHandler))
 	} else {
@@ -129,9 +130,19 @@ func (wm *WebMaster) setRouter() {
 	// r.GET("/plugin-store", func(ctx *gin.Context) {
 	// 	ctx.FileFromFS("plugin-store.html", http.FS(wm.staticFS))
 	// })
-
+	r.GET("/is-demo", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"isDemo": consts.DEMO_MODE})
+	})
 	api := r.Group("/api")
 	{
+		api.GET("/device/list", wm.handleListDevices)
+		api.GET("/device/configDescription", wm.handleDeviceConfigDescription)
+		api.GET("/device/streaming/status", wm.handleDeviceStreamingStatus)
+		api.Any("/mcp", MasterAdvancedMiddleware(wm.Nexus), gin.WrapH(wm.MCPManager.HttpHandler))
+		if consts.DEMO_MODE {
+			wm.router = r
+			return
+		}
 		api.GET("/auth/status", wm.handleAuthStatus)
 		// PIN 登录只是局域网快捷解锁，不允许修改管理员账户
 		account := api.Group("/account", wm.denyPINLogin())
@@ -143,11 +154,8 @@ func (wm *WebMaster) setRouter() {
 		account.POST("/passkey/delete", wm.handlePasskeyDelete)
 		// PIN User storage is handled separately.
 		api.Any("/account/storage", wm.handleAccountStorage)
-		api.GET("/device/list", wm.handleListDevices)
 		api.POST("/device/remove", wm.handleRemoveDevice)
-		api.GET("/device/streaming/status", wm.handleDeviceStreamingStatus)
 		api.POST("/device/updateDisplayName", wm.handleUpdateDeviceDisplayName)
-		api.GET("/device/configDescription", wm.handleDeviceConfigDescription)
 		api.POST("/vnc/create", wm.handleCreateVncDevice)
 		api.GET("/gamestream/discover", wm.handleGameStreamDiscover)
 		api.POST("/gamestream/pair", wm.handleGameStreamPair)
@@ -161,7 +169,7 @@ func (wm *WebMaster) setRouter() {
 		api.GET("/android/listfiles", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidListFiles)
 		api.GET("/android/downloadfile", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidDownloadFile)
 		// Builtin MCP, with JWT Auth, rather than MCP secret
-		api.Any("/mcp", MasterAdvancedMiddleware(wm.Nexus), gin.WrapH(wm.MCPManager.HttpHandler))
+
 	}
 
 	wm.router = r

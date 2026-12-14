@@ -10,6 +10,7 @@ import (
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/nexus"
+	"scrmux/sdriver"
 	"scrmux/sdriver/gamestream"
 	linuxDriver "scrmux/sdriver/linux"
 	rockchipDriver "scrmux/sdriver/rockchip-hdmirx"
@@ -33,10 +34,29 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	wm.devicesDiscoveredMu.Lock()
 	defer wm.devicesDiscoveredMu.Unlock()
 
+	if consts.DEMO_MODE {
+		demoDevice := sdriver.GetDemoDevice()
+		exist, _ := db.DeviceExistsByUUID(consts.DB, demoDevice.GetDeviceUUID())
+		if exist {
+			// Device already exists, no need to insert
+		} else {
+			_ = db.InsertDevice(consts.DB, db.DeviceInfo{DeviceUUID: demoDevice.GetDeviceUUID(), DeviceType: demoDevice.GetType(), DeviceID: demoDevice.DeviceID})
+		}
+		view := deviceView{
+			DeviceInfo:         db.DeviceInfo{DeviceType: demoDevice.GetType(), DeviceUUID: demoDevice.GetDeviceUUID(), DeviceID: demoDevice.DeviceID},
+			DeviceAvailability: consts.DEVICE_AVAILABILITY_ONLINE,
+			DevicePairing:      "paired",
+			DeviceStreaming:    true,
+		}
+		c.JSON(200, gin.H{"devices": []deviceView{view}})
+		return
+	}
+
 	androidDevices, androidErr := scrcpy.GetDevices()
 	linuxDevices, linuxErr := linuxDriver.GetDevices()
 	rockchipDevices, rockchipErr := rockchipDriver.GetDevices()
 	gamestreamDevices, gamestreamErr := gamestream.GetDevices()
+
 	vncDevices, vncErr := vnc.GetDevices()
 	for name, err := range map[string]error{"Android": androidErr, "Linux": linuxErr, "Rockchip": rockchipErr, "GameStream": gamestreamErr, "VNC": vncErr} {
 		if err != nil {
@@ -162,6 +182,8 @@ func (wm *WebMaster) handleDeviceConfigDescription(c *gin.Context) {
 	case consts.DEVICE_TYPE_VNC:
 		desc := vnc.ConfigDescription()
 		c.JSON(200, desc)
+	case consts.DEVICE_TYPE_DEMO:
+		c.JSON(200, gin.H{})
 	case "universal":
 		desc := nexus.ConfigDescription()
 		c.JSON(200, desc)

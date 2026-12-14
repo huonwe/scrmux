@@ -49,6 +49,15 @@ func (wm *WebMaster) HybridAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
+		if consts.DEMO_MODE {
+			c.Set("userid", "demo")
+			c.Set("username", "demo")
+			c.Set("role", "admin")
+			c.Set("login_method", "demo")
+			c.Next()
+			return
+		}
+
 		var tokenString string
 
 		// 1. 优先尝试从 Cookie 取

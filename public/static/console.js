@@ -35,6 +35,26 @@ import {
 
 const STREAMING_POLL_INTERVAL_MS = 3000;
 
+let isDemo = false;
+
+async function fetchIsDemo() {
+    try {
+        const res = await fetch('/is-demo');
+        if (!res.ok) return;
+        const data = await res.json();
+        isDemo = Boolean(data.isDemo);
+        if (isDemo) {
+            console.log('Demo mode is active');
+            showToast(`You are in demo mode. Try Scrmux Demo with H264.`);
+            const accountBtn = document.getElementById('accountSettingsBtn');
+            accountBtn?.classList.add('hidden');
+        }
+    } catch (err) {
+        console.warn('Failed to fetch demo status:', err);
+    }
+}
+fetchIsDemo();
+
 /**
  * Runtime state (kept in memory; persistent configs live in global_settings._device_config)
  */

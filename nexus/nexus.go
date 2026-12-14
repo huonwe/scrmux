@@ -493,6 +493,8 @@ func setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error
 		if err != nil {
 			return nil, fmt.Errorf("failed to create vnc driver for remoteUUID %s: %v", remoteUUID, err)
 		}
+	case consts.DEVICE_TYPE_DEMO:
+		driver = sdriver.NewDemoDriver()
 	default:
 		return nil, fmt.Errorf("unsupported device type: %s", deviceInfo.DeviceType)
 	}

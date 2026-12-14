@@ -10,6 +10,8 @@ var ICE_SERVERS []string
 
 var DB *sql.DB
 
+var DEMO_MODE bool
+
 // func GetDataDir() string {
 // 	return DATA_DIR
 // }

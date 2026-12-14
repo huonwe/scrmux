@@ -52,6 +52,12 @@ func DeviceExists(db *sql.DB, device DeviceInfo) (bool, error) {
 	return exists, err
 }
 
+func DeviceExistsByUUID(db *sql.DB, deviceUUID string) (bool, error) {
+	var exists bool
+	err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM devices WHERE device_uuid = ?)", deviceUUID).Scan(&exists)
+	return exists, err
+}
+
 func InsertDevice(db *sql.DB, device DeviceInfo) error {
 	_, err := db.Exec("INSERT INTO devices (device_uuid, device_type, device_id, device_display_name, device_ip, device_ipv6, device_preferred_ip, device_port) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 		device.DeviceUUID, device.DeviceType, device.DeviceID, device.DeviceDisplayName, device.DeviceIP, device.DeviceIPv6, device.DevicePreferredIP, device.DevicePort)

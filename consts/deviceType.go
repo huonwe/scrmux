@@ -6,6 +6,7 @@ const (
 	DEVICE_TYPE_ROCKCHIP_HDMIRX = "rockchip-hdmirx"
 	DEVICE_TYPE_GAMESTREAM      = "gamestream"
 	DEVICE_TYPE_VNC             = "vnc"
+	DEVICE_TYPE_DEMO            = "demo"
 )
 
 const (
