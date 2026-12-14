@@ -252,3 +252,168 @@
         opacity: 1;
     }
 }
+
+/* =========================================================================
+   Default Theme Fullscreen Status Overlay (NOW LOADING / NO SIGNAL)
+   ========================================================================= */
+
+.scrmux-theme-default-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 48%, #181b23 0%, #101114 70%, #0b0c0f 100%);
+    color: rgba(255, 255, 255, 0.92);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    user-select: none;
+    overflow: hidden;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.scrmux-theme-default-overlay.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.scrmux-theme-default-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 32px 40px;
+    max-width: min(460px, 86vw);
+    border-radius: 16px;
+    background: rgba(24, 26, 32, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    text-align: center;
+}
+
+/* 4 根信号指示条 */
+.scrmux-theme-default-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    height: 22px;
+}
+
+.scrmux-theme-default-bars span {
+    width: 4px;
+    border-radius: 2px;
+    background: #3b82f6;
+    box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+    animation: scrmux-default-bar-pulse 1.2s ease-in-out infinite;
+}
+
+.scrmux-theme-default-bars span:nth-child(1) { height: 8px; animation-delay: 0s; }
+.scrmux-theme-default-bars span:nth-child(2) { height: 13px; animation-delay: 0.15s; }
+.scrmux-theme-default-bars span:nth-child(3) { height: 18px; animation-delay: 0.3s; }
+.scrmux-theme-default-bars span:nth-child(4) { height: 22px; animation-delay: 0.45s; }
+
+.scrmux-theme-default-overlay[data-state="no-signal"] .scrmux-theme-default-bars span {
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.55);
+    animation: none;
+    opacity: 0.45;
+}
+
+.scrmux-theme-default-overlay[data-state="no-signal"] .scrmux-theme-default-bars span:nth-child(1) {
+    opacity: 1;
+}
+
+/* 主标题与终端光标 */
+.scrmux-theme-default-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #f8fafc;
+}
+
+.scrmux-theme-default-cursor {
+    display: inline-block;
+    width: 8px;
+    height: 18px;
+    background: #3b82f6;
+    animation: scrmux-default-cursor-blink 1s steps(1) infinite;
+}
+
+.scrmux-theme-default-overlay[data-state="no-signal"] .scrmux-theme-default-cursor {
+    background: #ef4444;
+}
+
+/* 副状态说明 */
+.scrmux-theme-default-sub {
+    font-size: 12px;
+    line-height: 1.5;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.58);
+    word-break: break-word;
+}
+
+.scrmux-theme-default-sub:empty {
+    display: none;
+}
+
+/* 断连重连操作区 */
+.scrmux-theme-default-actions {
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.scrmux-theme-default-actions[hidden] {
+    display: none;
+}
+
+.scrmux-theme-default-btn {
+    appearance: none;
+    padding: 8px 20px;
+    border-radius: 8px;
+    border: 1px solid rgba(59, 130, 246, 0.5);
+    background: rgba(59, 130, 246, 0.18);
+    color: #93c5fd;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.scrmux-theme-default-btn:hover {
+    background: #3b82f6;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+.scrmux-theme-default-btn:active {
+    transform: scale(0.97);
+}
+
+@keyframes scrmux-default-bar-pulse {
+    0%, 100% {
+        opacity: 0.35;
+        transform: scaleY(0.75);
+    }
+    50% {
+        opacity: 1;
+        transform: scaleY(1);
+    }
+}
+
+@keyframes scrmux-default-cursor-blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+}
