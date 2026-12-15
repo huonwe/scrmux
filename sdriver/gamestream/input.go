@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"scrmux/sdriver"
+	"time"
 )
 
 const (
@@ -63,8 +64,31 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 	case *sdriver.IDRReqEvent, sdriver.IDRReqEvent:
 		d.RequestIDR(true)
 		return nil
+	case sdriver.RequestRemoteRTTEvent, *sdriver.RequestRemoteRTTEvent:
+		d.QueryRemoteRTT()
+		return nil
 	default:
 		return nil
+	}
+}
+
+func (d *Driver) QueryRemoteRTT() {
+	if d.ctrl == nil || d.ctrl.enet == nil {
+		return
+	}
+	duration := d.ctrl.enet.RTT()
+	if duration < 0 {
+		duration = 0
+	}
+	// log.Printf("[gamestream] Remote RTT: %v", duration)
+	ms := uint32(duration.Round(time.Millisecond).Milliseconds())
+	if duration > 0 && ms == 0 {
+		ms = 1
+	}
+
+	select {
+	case d.msgChan <- sdriver.RespRemoteRTTEvent{RTT: ms}:
+	default:
 	}
 }
 

@@ -1,4 +1,4 @@
-// websrWorker.js
+// websr/worker.js
 import WebSR from 'https://esm.sh/@websr/websr';
 
 let websr = null;

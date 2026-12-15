@@ -117,6 +117,10 @@ export class PluginManager {
             detail: null,
             updatedAt: Date.now(),
         };
+        // @type {{ remoteRTT: number | null }}
+        this.remoteStats = {
+            remoteRTT: null,
+        }
         /** @type {Set<Function>} */
         this.sessionStateListeners = new Set();
         this.booted = false;
@@ -507,6 +511,14 @@ export class PluginManager {
         return { ...this.sessionState };
     }
 
+    setRemoteStatsRemoteRTT(RTT) {
+        this.remoteStats.remoteRTT = RTT;
+    }
+
+    getRemoteStats() {
+        return this.remoteStats || { remoteRTT: null };
+    }
+
     onSessionStateChange(listener, { immediate = false } = {}) {
         if (typeof listener !== 'function') return () => { };
         this.sessionStateListeners.add(listener);
@@ -704,6 +716,7 @@ export class PluginManager {
                 serviceBus: this.serviceBus,
                 toolbarManager, // 注入浮动工具栏管理器实例
                 getSessionState: () => this.getSessionState(),
+                getRemoteStats: () => this.getRemoteStats(),
                 onSessionStateChange: (cb, opts) => this.onSessionStateChange(cb, opts),
 
                 storageBackend: {

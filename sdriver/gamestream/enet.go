@@ -37,10 +37,11 @@ const (
 )
 
 type enetPendingReliable struct {
-	channelID uint8
-	seq       uint16
-	packet    []byte
-	sentAt    time.Time
+	channelID     uint8
+	seq           uint16
+	packet        []byte
+	sentAt        time.Time
+	retransmitted bool // 标记是否重传过，避免重传包污染 RTT（Karn 算法）
 }
 
 type enetClient struct {
@@ -57,6 +58,11 @@ type enetClient struct {
 	pendingReliable  map[uint32]*enetPendingReliable
 	connected        bool
 	closed           bool
+
+	outgoingPingSeq uint16
+	connectSentAt   time.Time
+	lastActiveAt    time.Time
+	rtt             time.Duration
 
 	connectAckCh chan error
 	done         chan struct{}
@@ -80,6 +86,10 @@ func dialENet(remoteAddr *net.UDPAddr, channelCount uint32, connectData uint32, 
 		pendingReliable: make(map[uint32]*enetPendingReliable),
 		connectAckCh:    make(chan error, 1),
 		done:            make(chan struct{}),
+
+		outgoingPingSeq: 1,
+		connectSentAt:   time.Now(),
+		lastActiveAt:    time.Now(),
 	}
 
 	go c.recvLoop()
@@ -277,8 +287,15 @@ func (c *enetClient) handlePacket(pkt []byte) {
 				return
 			}
 			ackSeq := binary.BigEndian.Uint16(pkt[offset+4 : offset+6])
+			key := (uint32(channelID) << 16) | uint32(ackSeq)
 			c.mu.Lock()
-			delete(c.pendingReliable, (uint32(channelID)<<16)|uint32(ackSeq))
+			if p, ok := c.pendingReliable[key]; ok {
+				if !p.retransmitted {
+					c.updateRTTLocked(time.Since(p.sentAt))
+				}
+				c.lastActiveAt = time.Now()
+				delete(c.pendingReliable, key)
+			}
 			c.mu.Unlock()
 			offset += 8
 
@@ -296,6 +313,8 @@ func (c *enetClient) handlePacket(pkt []byte) {
 			c.outgoingSession = srvIncomingSess
 			c.incomingSession = srvOutgoingSess
 			c.connected = true
+			c.lastActiveAt = time.Now()
+			c.updateRTTLocked(time.Since(c.connectSentAt))
 			c.mu.Unlock()
 
 			if needAck {
@@ -354,6 +373,56 @@ func (c *enetClient) handlePacket(pkt []byte) {
 	}
 }
 
+func (c *enetClient) sendPing() error {
+	c.mu.Lock()
+	if c.closed || !c.connected {
+		c.mu.Unlock()
+		return errors.New("enet: not connected")
+	}
+	c.outgoingPingSeq++
+	seq := c.outgoingPingSeq
+	hdr := c.buildHeader(true)
+
+	pkt := make([]byte, len(hdr)+4)
+	copy(pkt, hdr)
+	cmd := pkt[len(hdr):]
+	cmd[0] = enetCmdPing | enetCmdFlagAck
+	cmd[1] = 0xFF
+	binary.BigEndian.PutUint16(cmd[2:4], seq)
+
+	key := (uint32(0xFF) << 16) | uint32(seq)
+	now := time.Now()
+	c.pendingReliable[key] = &enetPendingReliable{
+		channelID: 0xFF,
+		seq:       seq,
+		packet:    pkt,
+		sentAt:    now,
+	}
+	c.lastActiveAt = now
+	_, err := c.conn.Write(pkt)
+	c.mu.Unlock()
+	return err
+}
+
+// RTT 返回当前平滑后的往返延迟（未完成首次测算时返回 0）
+func (c *enetClient) RTT() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.rtt
+}
+
+func (c *enetClient) updateRTTLocked(sample time.Duration) {
+	if sample <= 0 {
+		return
+	}
+	if c.rtt == 0 {
+		c.rtt = sample
+		return
+	}
+	// 对齐 libenet 标准平滑公式: rtt = (7*rtt + sample) / 8
+	c.rtt = (c.rtt*7 + sample) / 8
+}
+
 func (c *enetClient) retransmitLoop() {
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
@@ -368,16 +437,25 @@ func (c *enetClient) retransmitLoop() {
 				return
 			}
 			now := time.Now()
+			rto := 300 * time.Millisecond
+			if c.rtt > 0 && c.rtt*2 > rto {
+				rto = c.rtt * 2
+			}
 			var resend [][]byte
 			for _, p := range c.pendingReliable {
-				if now.Sub(p.sentAt) > 300*time.Millisecond {
+				if now.Sub(p.sentAt) > rto {
 					p.sentAt = now
+					p.retransmitted = true
 					resend = append(resend, p.packet)
 				}
 			}
+			needPing := c.connected && !c.closed && len(c.pendingReliable) == 0 && now.Sub(c.lastActiveAt) >= 500*time.Millisecond
 			c.mu.Unlock()
 			for _, pkt := range resend {
 				_, _ = c.conn.Write(pkt)
+			}
+			if needPing {
+				_ = c.sendPing()
 			}
 		}
 	}

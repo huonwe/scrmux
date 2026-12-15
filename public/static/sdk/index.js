@@ -377,6 +377,7 @@ export function __createPluginContext(plugin, runtime) {
         inputSlotManager,
         serviceBus,
         getSessionState,
+        getRemoteStats,
         onSessionStateChange,
         storageBackend,
         registerConfigurator,
@@ -638,8 +639,12 @@ export function __createPluginContext(plugin, runtime) {
                 }
             });
         },
+        /** 请求当前远端 RTT（ms） */
+        requestRemoteRTT() {
+            SendPacket(new Uint8Array([0x67]).buffer);
+        },
         /** 获取当前 WebRTC 连接的统计报告（非 WebRTC 协议返回 null） */
-        async getStats() {
+        async getWebRTCStats() {
             if (GetCurrentProtocol() !== 'webrtc') return null;
             const pc = GetPeerConnection();
             return pc ? pc.getStats() : null;
@@ -681,8 +686,8 @@ export function __createPluginContext(plugin, runtime) {
         );
 
         return Object.freeze({
-            getState() {
-                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.getState()');
+            getToolbarState() {
+                requirePerm(PERMISSIONS.UI_TOOLBAR, 'ui.toolbar.getToolbarState()');
                 return toolbarManager.getFloatingState();
             },
             setVars(varMap) {
@@ -922,6 +927,9 @@ export function __createPluginContext(plugin, runtime) {
             return getSessionState
                 ? getSessionState()
                 : { state: 'idle', detail: null, updatedAt: 0 };
+        },
+        getRemoteStats() {
+            return getRemoteStats ? getRemoteStats() : { remoteRTT: null };
         },
         onStateChange(callback, options = { immediate: true }) {
             if (!onSessionStateChange) return () => { };

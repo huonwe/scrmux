@@ -1,3 +1,4 @@
+// connection-worker.js
 // ================= 0. 协议常量（请与 Go 端 kind 枚举保持一致） =================
 const MEDIA_KIND_VIDEO = 0; // 如果 Go 端定义视频为 1 或 'v'.charCodeAt(0)，改这里即可
 const MEDIA_KIND_AUDIO = 1;
@@ -27,10 +28,24 @@ let ws = null;
 let webrtcReader = null;
 let waitingForKeyFrame = true;
 let statistics = null;
+const decodeStartTimes = new Map();
 
 // 统一视频帧出口：WebRTC 和 WebSocket 解出来的 VideoFrame 全部汇合于此
 function emitFrame(frame) {
-  if (statistics) statistics.frames++;
+  if (statistics) {
+    statistics.frames++
+    const start = decodeStartTimes.get(frame.timestamp);
+    if (start !== undefined) {
+      decodeStartTimes.delete(frame.timestamp);
+      const sample = performance.now() - start;
+      if (sample >= 0) {
+        statistics.decodeLatencyMs =
+          statistics.decodeLatencyMs === null
+            ? sample
+            : (statistics.decodeLatencyMs * 7 + sample) / 8;
+      }
+    }
+  };
   // 1. 分辨率变化通知主线程（保持不变）
   if (frame.displayWidth !== currentWidth || frame.displayHeight !== currentHeight) {
     currentWidth = frame.displayWidth;
@@ -126,6 +141,7 @@ async function cleanup() {
     audioDecoder = null;
   }
   waitingForKeyFrame = true;
+  decodeStartTimes.clear();
 }
 
 // ================= 4. WebSocket + WebCodecs 模式 =================
@@ -138,17 +154,17 @@ async function startWebSocketMode(url, videoCodec, audioCodec = 'opus', shareTok
 
   // 1. 初始化视频解码器
   try {
-  videoDecoder = new VideoDecoder({
-    output: (frame) => emitFrame(frame),
-    error: (err) => {
-      console.error('VideoDecoder error:', err);
-      self.postMessage({ type: 'error', source: 'video-decoder', message: err.message });
-    }
-  });
-  videoDecoder.configure({
-    codec: resolveVideoCodec(videoCodec),
-    optimizeForLatency: true
-  });
+    videoDecoder = new VideoDecoder({
+      output: (frame) => emitFrame(frame),
+      error: (err) => {
+        console.error('VideoDecoder error:', err);
+        self.postMessage({ type: 'error', source: 'video-decoder', message: err.message });
+      }
+    });
+    videoDecoder.configure({
+      codec: resolveVideoCodec(videoCodec),
+      optimizeForLatency: true
+    });
   } catch (err) {
     console.error('Failed to initialize VideoDecoder:', err, "Usually It's because you didn't turn on TLS.");
     self.postMessage({ type: 'error', source: 'video-decoder', message: err.message + " Usually It's because you didn't turn on TLS." });
@@ -234,6 +250,13 @@ async function startWebSocketMode(url, videoCodec, audioCodec = 'opus', shareTok
       if (videoDecoder.decodeQueueSize > 5 && !packet.isKey) {
         if (statistics) statistics.queueDrops++;
         return;
+      }
+
+      if (statistics) {
+        if (decodeStartTimes.size > 60) {
+          decodeStartTimes.delete(decodeStartTimes.keys().next().value);
+        }
+        decodeStartTimes.set(packet.pts, performance.now());
       }
 
       videoDecoder.decode(new EncodedVideoChunk({
@@ -341,8 +364,9 @@ self.onmessage = async (e) => {
       break;
 
     case 'toggle-statistics':
+      decodeStartTimes.clear();
       statistics = msg.enabled
-        ? { frames: 0, videoBytes: 0, waitingDrops: 0, queueDrops: 0 }
+        ? { frames: 0, videoBytes: 0, waitingDrops: 0, queueDrops: 0, decodeLatencyMs: null }
         : null;
       break;
 

@@ -38,6 +38,8 @@ func parseEvent(raw []byte) (sdriver.Event, error) {
 		return parseSetClipboardEvent(raw)
 	case sdriver.EVENT_TYPE_REQ_IDR:
 		return parseIDRReqEvent()
+	case sdriver.EVENT_TYPE_REQUEST_REMOTE_RTT:
+		return parseRequestRemoteRTTEvent()
 	case sdriver.EVENT_TYPE_GAMEPAD:
 		return parseGamepadEvent(raw)
 	default:
@@ -120,6 +122,10 @@ func parseRotateEvent() (*sdriver.RotateEvent, error) {
 
 func parseIDRReqEvent() (*sdriver.IDRReqEvent, error) {
 	return &sdriver.IDRReqEvent{}, nil
+}
+
+func parseRequestRemoteRTTEvent() (*sdriver.RequestRemoteRTTEvent, error) {
+	return &sdriver.RequestRemoteRTTEvent{}, nil
 }
 
 func parseGamepadEvent(raw []byte) (*sdriver.GamepadEvent, error) {

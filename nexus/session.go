@@ -69,7 +69,7 @@ type ViewSession struct {
 }
 
 // WebSocket control ping/pong is 0x66 followed by a four-byte client sequence.
-const WebsocketPingType sdriver.EventType = 0x66
+const WebsocketPingType sdriver.EventType = sdriver.EVENT_TYPE_PING_NEXUS
 
 // const AndroidPushFileType sdriver.EventType = 0x67
 
@@ -294,6 +294,9 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 
 	case WebsocketPingType:
 		msg = event.(websocketPongEvent)
+	case sdriver.EVENT_TYPE_RESP_REMOTE_RTT:
+		msg = make([]byte, 1)
+		msg[0] = byte(sdriver.EVENT_TYPE_RESP_REMOTE_RTT)
 
 	case sdriver.EVENT_TYPE_RECEIVE_CLIPBOARD:
 		event := event.(sdriver.SampleEvent)

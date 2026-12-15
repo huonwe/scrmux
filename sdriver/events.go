@@ -46,7 +46,9 @@ const (
 	// When resolution changes
 	EVENT_TYPE_UPDATE_VIDEO_META EventType = 0x65
 	// This event will be handled by the nexus. Wouldn't be forwarded to the sdriver.
-	EVENT_TYPE_WEBSOCKET_PING EventType = 0x66
+	EVENT_TYPE_PING_NEXUS         EventType = 0x66 // FRONTEND -> NEXUS -> FRONTEND
+	EVENT_TYPE_REQUEST_REMOTE_RTT EventType = 0x67 // FRONTEND -> NEXUS -> REMOTE
+	EVENT_TYPE_RESP_REMOTE_RTT    EventType = 0x68 // REMOTE -> NEXUS -> FRONTEND
 
 	// EVENT_TYPE_ANDROID_FILE_PUSH EventType = 0x67
 )
@@ -72,6 +74,20 @@ const (
 	COPY_KEY_COPY uint8 = 1
 	COPY_KEY_CUT  uint8 = 2
 )
+
+type RequestRemoteRTTEvent struct{}
+
+func (e RequestRemoteRTTEvent) Type() EventType {
+	return EVENT_TYPE_REQUEST_REMOTE_RTT
+}
+
+type RespRemoteRTTEvent struct {
+	RTT uint32 // 4B (offset 0)
+}
+
+func (e RespRemoteRTTEvent) Type() EventType {
+	return EVENT_TYPE_RESP_REMOTE_RTT
+}
 
 type MCPInputEvent struct {
 	RemoteUUID string    // 16B (offset 0)

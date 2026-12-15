@@ -99,6 +99,10 @@ export default definePlugin({
             previous = current;
 
             const srStats = ctx.screen.getSrStats();
+            const remoteStats = ctx.session.getRemoteStats?.();
+            const nexusRtt = Number.isFinite(controlRtt) ? controlRtt : null;
+            const remoteRtt = Number.isFinite(remoteStats?.remoteRTT) ? remoteStats.remoteRTT : null;
+            const totalRtt = nexusRtt !== null && remoteRtt !== null ? nexusRtt + remoteRtt : null;
             const codec =
                 ctx.session.getConfigValue('video_codec') ||
                 ctx.session.getSetting?.('video_codec') ||
@@ -111,10 +115,14 @@ export default definePlugin({
                 `Configured codec: ${codec}`,
                 `Video payload: ${format(bitrate, ' Mbps')}`,
                 `Decoded FPS: ${format(fps, '')}`,
-                `SR FPS: ${format(srStats.fps, '')}`,
-                `Control RTT: ${format(controlRtt, ' ms')}`,
+                `Decode latency: ${format(stats.decodeLatencyMs, ' ms')}`,
                 `Decode queue: ${format(stats.decodeQueueSize, '', 0)}`,
                 `Skipped (queue / keyframe wait): ${stats.queueDrops} / ${stats.waitingDrops}`,
+                `SR FPS: ${format(srStats.fps, '')}`,
+                `Total RTT: ${format(totalRtt, ' ms')}`,
+                `  ├─ Browser ↔ Scrmux: ${format(nexusRtt, ' ms')}`,
+                `  └─ Scrmux ↔ Remote: ${format(remoteRtt, ' ms', 0)}`,
+
             ].join('\n');
         }
 
@@ -130,17 +138,28 @@ export default definePlugin({
             const pair = transport
                 ? report.get(transport.selectedCandidatePairId)
                 : nominatedPairs.length === 1
-                  ? nominatedPairs[0]
-                  : null;
+                    ? nominatedPairs[0]
+                    : null;
             const codec = video?.codecId ? report.get(video.codecId) : null;
             const { bitrate, fps } = video ? rates(video, previous, 'bytesReceived', 'framesDecoded') : {};
             const lost = video ? delta(video, previous, 'packetsLost') : null;
             const received = video ? delta(video, previous, 'packetsReceived') : null;
             const loss =
                 lost !== null && received !== null && lost + received > 0 ? (100 * lost) / (lost + received) : null;
+            const decodeTimeDelta = video ? delta(video, previous, 'totalDecodeTime') : null;
+            const framesDelta = video ? delta(video, previous, 'framesDecoded') : null;
+            const decodeLatencyMs =
+                decodeTimeDelta !== null && framesDelta !== null && framesDelta > 0
+                    ? (decodeTimeDelta / framesDelta) * 1000
+                    : null;
             previous = video || null;
 
             const srStats = ctx.screen.getSrStats();
+            const remoteStats = ctx.session.getRemoteStats?.();
+
+            const nexusRtt = Number.isFinite(pair?.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null;
+            const remoteRtt = Number.isFinite(remoteStats?.remoteRTT) ? remoteStats.remoteRTT : null;
+            const totalRtt = nexusRtt !== null && remoteRtt !== null ? nexusRtt + remoteRtt : null;
 
             panel.textContent = [
                 'WebRTC',
@@ -149,17 +168,21 @@ export default definePlugin({
                 `Codec: ${codec?.mimeType || '—'}`,
                 `Video payload: ${format(bitrate, ' Mbps')}`,
                 `Decoded FPS: ${format(fps, '')}`,
-                `SR FPS: ${format(srStats.fps, '')}`,
-                `RTT: ${format(Number.isFinite(pair?.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null, ' ms')}`,
+                `Decode latency: ${format(decodeLatencyMs, ' ms')}`,
                 `RTP loss: ${format(loss, '%')}`,
                 `RTP jitter: ${format(Number.isFinite(video?.jitter) ? video.jitter * 1000 : null, ' ms')}`,
+                `SR FPS: ${format(srStats.fps, '')}`,
+                `Total RTT: ${format(totalRtt, ' ms')}`,
+                `  ├─ Browser ↔ Scrmux: ${format(nexusRtt, ' ms')}`,
+                `  └─ Scrmux ↔ Remote: ${format(remoteRtt, ' ms', 0)}`,
             ].join('\n');
         }
 
         async function sampleWebRTC(sampleGeneration) {
             ctx.screen.requestSrStats();
+            ctx.net.requestRemoteRTT?.();
             try {
-                const report = await ctx.net.getStats();
+                const report = await ctx.net.getWebRTCStats();
                 if (!report) throw new Error('WebRTC connection is not available');
                 if (enabled && generation === sampleGeneration) {
                     renderWebRTC(report);
@@ -219,6 +242,7 @@ export default definePlugin({
                         const request = () => {
                             probeControlRtt(sampleGen);
                             ctx.screen.requestSrStats();
+                            ctx.net.requestRemoteRTT?.();
                             worker.postMessage({ type: 'get-statistics', generation: sampleGen });
                         };
                         request();

@@ -11,6 +11,61 @@ import (
 	"unicode/utf8"
 )
 
+func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
+	switch e := event.(type) {
+	case *sdriver.TouchEvent:
+		return sd.SendTouchEvent(e)
+	case *sdriver.AbsMouseEvent:
+		// A click on a touch device is a tap; hovering (a move with no button held) has no touch equivalent.
+		if e.Action == sdriver.INPUT_ACTION_MOVE && e.Buttons == 0 {
+			return nil
+		}
+		return sd.SendTouchEvent(&sdriver.TouchEvent{Action: e.Action, PosX: e.PosX, PosY: e.PosY, Pressure: 65535})
+	case *sdriver.MouseEvent:
+		return sd.SendMouseEvent(e)
+	case *sdriver.KeyEvent:
+		return sd.SendKeyEvent(e)
+	case *sdriver.TextEvent:
+		return sd.SendTextEvent(e)
+	case sdriver.TextEvent:
+		return sd.SendTextEvent(&e)
+	case *sdriver.ScrollEvent:
+		sd.SendScrollEvent(e)
+	case *sdriver.RotateEvent:
+		sd.RotateDevice()
+	case *sdriver.GetClipboardEvent:
+		sd.SendGetClipboardEvent(e)
+	case *sdriver.SetClipboardEvent:
+		sd.SendSetClipboardEvent(e)
+	case *sdriver.UHIDCreateEvent:
+		sd.SendUHIDCreateEvent(e)
+	case *sdriver.UHIDInputEvent:
+		sd.SendUHIDInputEvent(e)
+	case *sdriver.UHIDDestroyEvent:
+		sd.SendUHIDDestroyEvent(e)
+	case *sdriver.IDRReqEvent, sdriver.IDRReqEvent:
+		// sd.sendCachedKeyFrame()
+		sd.RequestIDR(false)
+	// case *sdriver.AndroidFilePushEvent:
+	// 	sd.SendAndroidFilePushEvent(e)
+	case sdriver.RequestRemoteRTTEvent, *sdriver.RequestRemoteRTTEvent:
+		// In ADB Reverse mode, we can't directly measure the RTT to the remote device.
+		// rtt, err := tcpConnRTT(sd.videoConn) // 建议优先读视频流 socket，数据包持续发送，RTT 更新最及时
+		// if err == nil {
+		// 	ms := uint32(rtt.Round(time.Millisecond).Milliseconds())
+		// 	if rtt > 0 && ms == 0 {
+		// 		ms = 1
+		// 	}
+		// 	sd.MsgChan <- sdriver.RespRemoteRTTEvent{RTT: ms}
+		// }
+
+	default:
+		log.Printf("ScrcpyDriver: Unhandled event type: %T", event)
+	}
+
+	return nil
+}
+
 func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) error {
 	if da.controlConn == nil {
 		return errors.New("scrcpy control connection is not available")

@@ -1,3 +1,4 @@
+// connection.js
 import { ShowToast, getRemoteCanvas } from '/static/screen.js';
 import { i18n } from '/static/i18n.js';
 import { getSetting } from '/static/global-settings.js';
@@ -21,6 +22,8 @@ let streamWorker;
 let currentProtocol = sessionConfig.protocol_transport;
 let currentDeviceUUID = sessionConfig.device_uuid;
 let wsConnection;
+
+let remoteRTT;
 
 let currentVideoResolution;
 let remoteCapabilities;

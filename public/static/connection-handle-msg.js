@@ -30,6 +30,12 @@ export function HandleBinaryData(data) {
             // window.videoResolution = { width, height };
             return;
         }
+        case 0x68: {
+            let rtt = (view[1] << 24) | (view[2] << 16) | (view[3] << 8) | view[4];
+            console.log("Remote RTT:", rtt);
+            pluginManager.setRemoteStatsRemoteRTT(rtt);
+            return;
+        }
         default: {
             if (view[0] >= 0x80 && view[0] <= 0xfe) {
                 // console.log("Incoming MCP message with type:", view[0]);
