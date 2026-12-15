@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"scrmux/sdriver"
+	"time"
 	"unicode/utf8"
 )
 
@@ -50,14 +51,14 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 	// 	sd.SendAndroidFilePushEvent(e)
 	case sdriver.RequestRemoteRTTEvent, *sdriver.RequestRemoteRTTEvent:
 		// In ADB Reverse mode, we can't directly measure the RTT to the remote device.
-		// rtt, err := tcpConnRTT(sd.videoConn) // 建议优先读视频流 socket，数据包持续发送，RTT 更新最及时
-		// if err == nil {
-		// 	ms := uint32(rtt.Round(time.Millisecond).Milliseconds())
-		// 	if rtt > 0 && ms == 0 {
-		// 		ms = 1
-		// 	}
-		// 	sd.MsgChan <- sdriver.RespRemoteRTTEvent{RTT: ms}
-		// }
+		rtt, err := tcpConnRTT(sd.videoConn) // 建议优先读视频流 socket，数据包持续发送，RTT 更新最及时
+		if err == nil {
+			ms := uint32(rtt.Round(time.Millisecond).Milliseconds())
+			if rtt > 0 && ms == 0 {
+				ms = 1
+			}
+			sd.MsgChan <- sdriver.RespRemoteRTTEvent{RTT: ms}
+		}
 
 	default:
 		log.Printf("ScrcpyDriver: Unhandled event type: %T", event)
