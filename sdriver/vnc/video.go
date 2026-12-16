@@ -468,9 +468,9 @@ func (d *Driver) buildEncoderArgs(cand encoderCandidate, w, h int) []string {
 		)
 	case encIntelVAAPI, encAMDVAAPI:
 		args = append(args,
-			"-vf", "format=nv12,hwupload",
+			"-vf", "hwupload,scale_vaapi=format=nv12",
 			"-c:v", cand.encoder,
-			"-rc_mode", "CBR",
+			"-bf", "0",
 		)
 	case encNvidia:
 		args = append(args,
