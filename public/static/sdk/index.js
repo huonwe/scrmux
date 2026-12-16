@@ -32,7 +32,7 @@ import { toolbarManager } from './toolbar-manager.js';
 // 1. 公开协议常量与辅助函数
 // =========================================================================
 
-export const SDK_VERSION = '1.0.0';
+export const SDK_VERSION = '1.0.1';
 
 export const PACKET_TYPE = Object.freeze({
     KEYBOARD: 0x00, // 与 keyboard.js 中的 TYPE_KEY = 0x00 对齐
