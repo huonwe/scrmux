@@ -9,6 +9,7 @@ import (
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/sdriver"
+	"scrmux/sdriver/demo"
 	"scrmux/sdriver/gamestream"
 	linuxDriver "scrmux/sdriver/linux"
 	rockchiphdmirx "scrmux/sdriver/rockchip-hdmirx"
@@ -494,7 +495,7 @@ func setupRemote(remoteUUID string, config RemoteConfig) (sdriver.SDriver, error
 			return nil, fmt.Errorf("failed to create vnc driver for remoteUUID %s: %v", remoteUUID, err)
 		}
 	case consts.DEVICE_TYPE_DEMO:
-		driver = sdriver.NewDemoDriver()
+		driver = demo.NewDemoDriver()
 	default:
 		return nil, fmt.Errorf("unsupported device type: %s", deviceInfo.DeviceType)
 	}
