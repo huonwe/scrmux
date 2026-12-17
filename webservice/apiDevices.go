@@ -10,7 +10,7 @@ import (
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/nexus"
-	"scrmux/sdriver"
+	"scrmux/sdriver/demo"
 	"scrmux/sdriver/gamestream"
 	linuxDriver "scrmux/sdriver/linux"
 	rockchipDriver "scrmux/sdriver/rockchip-hdmirx"
@@ -35,7 +35,7 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 	defer wm.devicesDiscoveredMu.Unlock()
 
 	if consts.DEMO_MODE {
-		demoDevice := sdriver.GetDemoDevice()
+		demoDevice := demo.GetDemoDevice()
 		exist, _ := db.DeviceExistsByUUID(consts.DB, demoDevice.GetDeviceUUID())
 		if exist {
 			// Device already exists, no need to insert

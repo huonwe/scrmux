@@ -1,4 +1,4 @@
-package sdriver
+package demo
 
 import (
 	"encoding/binary"
@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"os/exec"
+	"scrmux/sdriver"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,8 +44,6 @@ const (
 	demoAudioFrame = 960 // 20ms @ 48kHz
 )
 
-var _ SDriver = (*DemoDriver)(nil)
-
 var demoOCRPresets = []string{
 	"HELLO WORLD OCR TEST",
 	"SYSTEM STATUS: ONLINE",
@@ -67,10 +66,10 @@ type activeTone struct {
 type DemoDriver struct {
 	ffmpegPath string
 
-	videoCh chan AVBox
-	audioCh chan AVBox
-	msgCh   chan Event // Device -> Browser (ReceiveClipboard / TextMsg)
-	ctrlCh  chan Event // Browser -> Device (Input / Clipboard / IDR)
+	videoCh chan sdriver.AVBox
+	audioCh chan sdriver.AVBox
+	msgCh   chan sdriver.Event // Device -> Browser (ReceiveClipboard / TextMsg)
+	ctrlCh  chan sdriver.Event // Browser -> Device (Input / Clipboard / IDR)
 
 	startTime time.Time
 	stopCh    chan struct{}
@@ -103,10 +102,10 @@ type DemoDriver struct {
 
 func NewDemoDriver() *DemoDriver {
 	d := &DemoDriver{
-		videoCh:    make(chan AVBox, 8),
-		audioCh:    make(chan AVBox, 16),
-		msgCh:      make(chan Event, 16),
-		ctrlCh:     make(chan Event, 64),
+		videoCh:    make(chan sdriver.AVBox, 8),
+		audioCh:    make(chan sdriver.AVBox, 16),
+		msgCh:      make(chan sdriver.Event, 16),
+		ctrlCh:     make(chan sdriver.Event, 64),
 		stopCh:     make(chan struct{}),
 		baseCanvas: image.NewRGBA(image.Rect(0, 0, demoWidth, demoHeight)),
 		workCanvas: image.NewRGBA(image.Rect(0, 0, demoWidth, demoHeight)),
@@ -122,16 +121,16 @@ func NewDemoDriver() *DemoDriver {
 	return d
 }
 
-func (d *DemoDriver) GetReceivers() (<-chan AVBox, <-chan AVBox, chan Event, chan Event) {
+func (d *DemoDriver) GetReceivers() (<-chan sdriver.AVBox, <-chan sdriver.AVBox, chan sdriver.Event, chan sdriver.Event) {
 	return d.videoCh, d.audioCh, d.msgCh, d.ctrlCh
 }
 
-func (d *DemoDriver) SendEvent(event Event) error {
+func (d *DemoDriver) SendEvent(event sdriver.Event) error {
 	if event == nil {
 		return nil
 	}
 	switch event.Type() {
-	case EVENT_TYPE_MCP_INPUT, EVENT_TYPE_TEXT_MSG:
+	case sdriver.EVENT_TYPE_MCP_INPUT, sdriver.EVENT_TYPE_TEXT_MSG:
 		return nil
 	}
 
@@ -166,16 +165,16 @@ func (d *DemoDriver) RequestIDR(force bool) {
 	}
 }
 
-func (d *DemoDriver) Capabilities() DriverCaps {
-	return DriverCaps{
-		Abilities: ABILITY_CAN_CLIPBOARD | ABILITY_CAN_INPUT | ABILITY_CAN_AUDIO | ABILITY_CAN_VIDEO,
-		Platform:  PLATFORM_LINUX,
-		Protocol:  PROTOCOL_SCRCPY,
+func (d *DemoDriver) Capabilities() sdriver.DriverCaps {
+	return sdriver.DriverCaps{
+		Abilities: sdriver.ABILITY_CAN_CLIPBOARD | sdriver.ABILITY_CAN_INPUT | sdriver.ABILITY_CAN_AUDIO | sdriver.ABILITY_CAN_VIDEO,
+		Platform:  sdriver.PLATFORM_LINUX,
+		Protocol:  sdriver.PROTOCOL_SCRCPY,
 	}
 }
 
-func (d *DemoDriver) MediaMeta() MediaMeta {
-	return MediaMeta{
+func (d *DemoDriver) MediaMeta() sdriver.MediaMeta {
+	return sdriver.MediaMeta{
 		VideoCodec: "h264",
 		Width:      demoWidth,
 		Height:     demoHeight,
@@ -290,7 +289,7 @@ func (d *DemoDriver) readH264AnnexB(r io.Reader, done chan struct{}) {
 			payload := append([]byte(nil), auBuf...)
 			auBuf = auBuf[:0]
 
-			box := AVBox{
+			box := sdriver.AVBox{
 				Data:       payload,
 				PTS:        d.relativePTS(time.Now()),
 				Type:       0,
@@ -445,7 +444,7 @@ func (d *DemoDriver) readOggOpusPackets(r io.Reader, done chan struct{}) {
 				pktIndex++
 				if pktIndex > 2 && len(pktBuf) > 0 {
 					opusRaw := append([]byte(nil), pktBuf...)
-					box := AVBox{
+					box := sdriver.AVBox{
 						Data:       opusRaw,
 						PTS:        d.relativePTS(time.Now()),
 						Type:       1,
@@ -480,35 +479,35 @@ func (d *DemoDriver) eventLoop() {
 	}
 }
 
-func (d *DemoDriver) handleEvent(ev Event) {
+func (d *DemoDriver) handleEvent(ev sdriver.Event) {
 	if ev == nil {
 		return
 	}
 
 	switch ev.Type() {
-	case EVENT_TYPE_MCP_INPUT, EVENT_TYPE_TEXT_MSG:
+	case sdriver.EVENT_TYPE_MCP_INPUT, sdriver.EVENT_TYPE_TEXT_MSG:
 		return
 
-	case EVENT_TYPE_REQ_IDR:
+	case sdriver.EVENT_TYPE_REQ_IDR:
 		d.RequestIDR(true)
 		return
 
-	case EVENT_TYPE_GET_CLIPBOARD:
+	case sdriver.EVENT_TYPE_GET_CLIPBOARD:
 		d.mu.Lock()
 		copied := append([]byte(nil), d.clipboard...)
 		d.mu.Unlock()
 		select {
-		case d.msgCh <- ReceiveClipboardEvent{Content: copied}:
+		case d.msgCh <- sdriver.ReceiveClipboardEvent{Content: copied}:
 		default:
 		}
 		return
 
-	case EVENT_TYPE_SET_CLIPBOARD:
+	case sdriver.EVENT_TYPE_SET_CLIPBOARD:
 		var content []byte
 		switch e := ev.(type) {
-		case SetClipboardEvent:
+		case sdriver.SetClipboardEvent:
 			content = e.Content
-		case *SetClipboardEvent:
+		case *sdriver.SetClipboardEvent:
 			content = e.Content
 		}
 		// 立即唤醒 30fps 帧率，将剪贴板内容实时显示到 OCR 翻译文字区
@@ -527,44 +526,44 @@ func (d *DemoDriver) handleEvent(ev Event) {
 	defer d.mu.Unlock()
 
 	switch e := ev.(type) {
-	case AbsMouseEvent:
+	case sdriver.AbsMouseEvent:
 		d.onAbsPointer(e.Action, e.PosX, e.PosY, e.Buttons)
-	case *AbsMouseEvent:
+	case *sdriver.AbsMouseEvent:
 		d.onAbsPointer(e.Action, e.PosX, e.PosY, e.Buttons)
 
-	case MouseEvent:
+	case sdriver.MouseEvent:
 		d.onRelMouse(e.Action, e.DX, e.DY, e.Buttons, e.WheelDeltaY)
-	case *MouseEvent:
+	case *sdriver.MouseEvent:
 		d.onRelMouse(e.Action, e.DX, e.DY, e.Buttons, e.WheelDeltaY)
 
-	case TouchEvent:
+	case sdriver.TouchEvent:
 		d.onTouch(e.Action, e.PosX, e.PosY, e.Buttons)
-	case *TouchEvent:
+	case *sdriver.TouchEvent:
 		d.onTouch(e.Action, e.PosX, e.PosY, e.Buttons)
 
-	case ScrollEvent:
+	case sdriver.ScrollEvent:
 		d.onScroll(e.PosX, e.PosY, e.VScroll)
-	case *ScrollEvent:
+	case *sdriver.ScrollEvent:
 		d.onScroll(e.PosX, e.PosY, e.VScroll)
 
-	case KeyEvent:
-		if e.Action == INPUT_ACTION_DOWN {
+	case sdriver.KeyEvent:
+		if e.Action == sdriver.INPUT_ACTION_DOWN {
 			d.lastKeyCode = e.KeyCode
 			d.triggerToneLocked(523.25, 70*time.Millisecond)
 		}
-	case *KeyEvent:
-		if e.Action == INPUT_ACTION_DOWN {
+	case *sdriver.KeyEvent:
+		if e.Action == sdriver.INPUT_ACTION_DOWN {
 			d.lastKeyCode = e.KeyCode
 			d.triggerToneLocked(523.25, 70*time.Millisecond)
 		}
 
-	case TextEvent:
+	case sdriver.TextEvent:
 		if e.Text != "" {
 			d.customOCRText = sanitizeClipboardDisplay(e.Text)
 			d.clipboard = []byte(e.Text)
 			d.triggerToneLocked(523.25, 70*time.Millisecond)
 		}
-	case *TextEvent:
+	case *sdriver.TextEvent:
 		if e.Text != "" {
 			d.customOCRText = sanitizeClipboardDisplay(e.Text)
 			d.clipboard = []byte(e.Text)
@@ -605,7 +604,7 @@ func (d *DemoDriver) onAbsPointer(action uint8, posX, posY, buttons uint32) {
 	d.hasCursor = true
 	d.mouseButtons = buttons
 
-	if action == INPUT_ACTION_DOWN {
+	if action == sdriver.INPUT_ACTION_DOWN {
 		d.triggerClickAtLocked(d.cursorX, d.cursorY)
 	}
 }
@@ -616,7 +615,7 @@ func (d *DemoDriver) onRelMouse(action uint8, dx, dy int32, buttons uint32, whee
 	d.hasCursor = true
 	d.mouseButtons = buttons
 
-	if action == INPUT_ACTION_DOWN {
+	if action == sdriver.INPUT_ACTION_DOWN {
 		d.triggerClickAtLocked(d.cursorX, d.cursorY)
 	}
 	if wheelY != 0 {
@@ -635,7 +634,7 @@ func (d *DemoDriver) onTouch(action uint8, posX, posY, buttons uint32) {
 	d.hasCursor = true
 	d.mouseButtons = buttons
 
-	if action == INPUT_ACTION_DOWN {
+	if action == sdriver.INPUT_ACTION_DOWN {
 		d.triggerClickAtLocked(d.cursorX, d.cursorY)
 	}
 }
