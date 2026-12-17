@@ -5,7 +5,7 @@ import { toolbarManager } from './toolbar-manager.js';
 import { i18n } from '../i18n.js';
 
 const STORAGE_REGISTRY_URL_KEY = 'scrmux:plugin-store:registry-url';
-const DEFAULT_REGISTRY_URL = 'https://huonwe.github.io/scrmux-plugins/registry.json';
+const DEFAULT_REGISTRY_URL = 'https://scrmux.github.io/scrmux-plugins/registry.json';
 const STATS_API_URL = 'https://plugin-stats.scrmux.dev'
 const STORE_TEMPLATE_URL = '/static/plugin-store.html';
 
