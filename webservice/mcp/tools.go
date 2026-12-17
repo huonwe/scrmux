@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"scrmux/nexus"
 	"scrmux/sdriver"
 	"strings"
 	"time"
@@ -127,6 +128,16 @@ type SlideArgs struct {
 	Sessions
 }
 
+type CurveArgs struct {
+	Points     []Point         `json:"points" jsonschema:"Ordered waypoints along the path (min 2 points for a new stroke, or 1+ when continuing after release=false). In catmull_rom mode, 4-12 key points are usually enough; repeat the first point at the end to form a smooth closed shape."`
+	Mode       nexus.CurveMode `json:"mode,omitempty" jsonschema:"Interpolation mode (default: catmull_rom). 'catmull_rom': smooth curve passing strictly through every point (best for curves, circles, signatures). 'linear': straight segments with sharp corners (polygons, pattern locks). 'bezier': off-curve control points for quadratic (3 pts) or piecewise cubic (4, 7, 10... pts) Bezier curves."`
+	HoldMs     uint32          `json:"hold_ms,omitempty" jsonschema:"Milliseconds to hold after pressing down at the start point before moving (default 0, max 10000)"`
+	DurationMs uint32          `json:"duration_ms,omitempty" jsonschema:"Total stroke duration in milliseconds (max 10000). Omit or set 0 to auto-calculate constant speed from path length (recommended)."`
+	SettleMs   uint32          `json:"settle_ms,omitempty" jsonschema:"Milliseconds to pause at the end point before releasing to prevent fling/inertia (default 0, max 10000)"`
+	Release    *bool           `json:"release,omitempty" jsonschema:"Whether to lift the pointer at the end (default true). Set false to keep holding and chain another curve or drag segment."`
+	Sessions
+}
+
 type InputTextArgs struct {
 	Text string `json:"text" jsonschema:"Text string to type into the currently focused input field"`
 	Sessions
@@ -219,8 +230,6 @@ func validateDelta32(vals ...int) error {
 	}
 	return nil
 }
-
-func rawCoord(v uint32) uint32 { return v * 65535 / 1000 }
 
 func defaultDuration(v, def uint32) uint32 {
 	if v == 0 {
@@ -382,11 +391,11 @@ func (m *MCPManager) InitTools() {
 			if dur > maxDurationMs {
 				dur = maxDurationMs
 			}
-			if err := m.manager.FingerPressThenRelease(rawCoord(a.X), rawCoord(a.Y), dur, a.SessionIDs...); err != nil {
+			if err := m.manager.FingerPressThenRelease(norm1000To65535(a.X), norm1000To65535(a.Y), dur, a.SessionIDs...); err != nil {
 				return nil, nil, err
 			}
 		} else {
-			if err := m.manager.TouchOnce(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...); err != nil {
+			if err := m.manager.TouchOnce(norm1000To65535(a.X), norm1000To65535(a.Y), a.SessionIDs...); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -413,7 +422,7 @@ func (m *MCPManager) InitTools() {
 				dur = maxDurationMs
 				capped = true
 			}
-			err := m.manager.Slide(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), dur, a.SessionIDs...)
+			err := m.manager.Slide(norm1000To65535(a.X1), norm1000To65535(a.Y1), norm1000To65535(a.X2), norm1000To65535(a.Y2), dur, a.SessionIDs...)
 			if capped {
 				return fmt.Sprintf("Swiped from (%d, %d) to (%d, %d) in %dms (capped at max %dms; combine 'scrmux_finger_on', 'scrmux_finger_move', and 'scrmux_finger_off' for longer swipes).", a.X1, a.Y1, a.X2, a.Y2, dur, maxDurationMs), err
 			}
@@ -426,7 +435,7 @@ func (m *MCPManager) InitTools() {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
 			}
-			err := m.manager.FingerOn(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
+			err := m.manager.FingerOn(norm1000To65535(a.X), norm1000To65535(a.Y), a.SessionIDs...)
 			return fmt.Sprintf("Finger placed at (%d, %d).", a.X, a.Y), err
 		})
 
@@ -442,7 +451,7 @@ func (m *MCPManager) InitTools() {
 				dur = maxDurationMs
 				capped = true
 			}
-			err := m.manager.FingerMove(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), dur, a.SessionIDs...)
+			err := m.manager.FingerMove(norm1000To65535(a.X1), norm1000To65535(a.Y1), norm1000To65535(a.X2), norm1000To65535(a.Y2), dur, a.SessionIDs...)
 			if capped {
 				return fmt.Sprintf("Finger moved to (%d, %d) in %dms (capped at max %dms).", a.X2, a.Y2, dur, maxDurationMs), err
 			}
@@ -474,7 +483,7 @@ func (m *MCPManager) InitTools() {
 			if settleMs > maxDurationMs {
 				settleMs = maxDurationMs
 			}
-			err := m.manager.Drag(rawCoord(a.X1), rawCoord(a.Y1), rawCoord(a.X2), rawCoord(a.Y2), holdMs, dur, settleMs, a.Release, a.SessionIDs...)
+			err := m.manager.Drag(norm1000To65535(a.X1), norm1000To65535(a.Y1), norm1000To65535(a.X2), norm1000To65535(a.Y2), holdMs, dur, settleMs, a.Release, a.SessionIDs...)
 			return fmt.Sprintf("Dragged from (%d, %d) to (%d, %d) in %dms (release: %v).", a.X1, a.Y1, a.X2, a.Y2, dur, a.Release), err
 		})
 
@@ -483,6 +492,27 @@ func (m *MCPManager) InitTools() {
 		func(ctx context.Context, a Sessions) (string, error) {
 			err := m.manager.DragRelease(a.SessionIDs...)
 			return "Drag released.", err
+		})
+
+	addAction(m, "scrmux_curve",
+		"Draw a continuous stroke along a curved or multi-segment path (e.g. sketching, signatures, pattern unlock, curved gestures). Prefer this over drag/slide whenever the path has turns or curves. Leave duration_ms unset or 0 to auto-scale speed to path length. Supports Android touch and desktop mouse. "+sessionIDDesc, func(ctx context.Context, a CurveArgs) (string, error) {
+			pts := make([]nexus.Point, len(a.Points))
+			for i, p := range a.Points {
+				if p.X > 1000 || p.Y > 1000 {
+					return "", fmt.Errorf("points[%d] (%d,%d) is outside 0-1000", i, p.X, p.Y)
+				}
+				x := norm1000To65535(p.X)
+
+				y := norm1000To65535(p.Y)
+				pts[i] = nexus.Point{X: x, Y: y}
+			}
+			release := true
+			if a.Release != nil {
+				release = *a.Release
+			}
+
+			err := m.manager.Curve(pts, a.Mode, a.HoldMs, a.DurationMs, a.SettleMs, release, a.SessionIDs...)
+			return "Curve executed.", err
 		})
 
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
@@ -501,7 +531,7 @@ func (m *MCPManager) InitTools() {
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := m.manager.AbsClick(rawCoord(a.X), rawCoord(a.Y), buttons, a.SessionIDs...); err != nil {
+		if err := m.manager.AbsClick(norm1000To65535(a.X), norm1000To65535(a.Y), buttons, a.SessionIDs...); err != nil {
 			return nil, nil, err
 		}
 		if err := sleepCtx(ctx, a.WaitMs); err != nil {
@@ -527,7 +557,7 @@ func (m *MCPManager) InitTools() {
 			a.WaitMs = maxWaitCaptureMs
 			capped = true
 		}
-		if err := m.manager.AbsDoubleClick(rawCoord(a.X), rawCoord(a.Y), 0, a.SessionIDs...); err != nil {
+		if err := m.manager.AbsDoubleClick(norm1000To65535(a.X), norm1000To65535(a.Y), 0, a.SessionIDs...); err != nil {
 			return nil, nil, err
 		}
 		if err := sleepCtx(ctx, a.WaitMs); err != nil {
@@ -547,7 +577,7 @@ func (m *MCPManager) InitTools() {
 			if err := validateCoords(a.X, a.Y); err != nil {
 				return "", err
 			}
-			err := m.manager.AbsMove(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...)
+			err := m.manager.AbsMove(norm1000To65535(a.X), norm1000To65535(a.Y), a.SessionIDs...)
 			return fmt.Sprintf("Pointer moved to (%d, %d).", a.X, a.Y), err
 		})
 
@@ -586,7 +616,7 @@ func (m *MCPManager) InitTools() {
 				if err := validateCoords(a.X, a.Y); err != nil {
 					return "", err
 				}
-				if err := m.manager.AbsMove(rawCoord(a.X), rawCoord(a.Y), a.SessionIDs...); err != nil {
+				if err := m.manager.AbsMove(norm1000To65535(a.X), norm1000To65535(a.Y), a.SessionIDs...); err != nil {
 					return "", err
 				}
 				if err := sleepCtx(ctx, 50); err != nil {

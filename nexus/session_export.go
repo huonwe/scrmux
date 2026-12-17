@@ -611,6 +611,7 @@ func (s *ViewSession) Drag(posX1, posY1, posX2, posY2, holdMs, durationMs, settl
 		if err := s.pointerDownLocked(isAndroid, startX, startY); err != nil {
 			return err
 		}
+		s.PointerState.active = true
 		if holdMs > 0 {
 			time.Sleep(time.Duration(holdMs) * time.Millisecond)
 		}

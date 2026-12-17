@@ -324,6 +324,12 @@ func (m *Manager) DragRelease(sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.DragRelease() })
 }
 
+func (m *Manager) Curve(points []nexus.Point, mode nexus.CurveMode, holdMs, duration, settleMs uint32, release bool, sessionIDs ...string) error {
+	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error {
+		return s.Curve(points, mode, holdMs, duration, settleMs, release)
+	})
+}
+
 func (m *Manager) Key(W3CKeyboardEventCode string, modifiers []string, release bool, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.Key(W3CKeyboardEventCode, modifiers, release) })
 }
@@ -375,4 +381,12 @@ func (m *Manager) MouseRelease(sessionIDs ...string) error {
 
 func (m *Manager) SetClipboard(text string, paste bool, sessionIDs ...string) error {
 	return m.forTargets(sessionIDs, func(s *nexus.ViewSession) error { return s.SetClipboard(text, paste) })
+}
+
+func norm1000To65535(v uint32) uint32 {
+	if v > 1000 {
+		return 65535
+	}
+	// 四舍五入：(v*65535 + 500) / 1000，无浮点误差，0->0, 500->32768, 1000->65535
+	return (v*65535 + 500) / 1000
 }
