@@ -25,6 +25,12 @@ const (
 	singleSessionDesc = `Requires a single target session: omit 'session_ids' when only one session is active, or pass a single-element array ["<session_id>"] when multiple sessions exist.`
 )
 
+var emptyInputSchema = map[string]any{
+	"type":                 "object",
+	"properties":           map[string]any{},
+	"additionalProperties": false,
+}
+
 type Sessions struct {
 	SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session IDs from 'scrmux_list_sessions'. Omit or pass an empty array to apply the action to all active sessions or when only one session exists."`
 }
@@ -278,7 +284,12 @@ func textResult(format string, a ...any) *mcp.CallToolResult {
 
 // addAction registers a tool whose handler only returns a status message.
 func addAction[A any](m *MCPManager, name, description string, run func(context.Context, A) (string, error)) {
-	mcp.AddTool(m.mcpServer, &mcp.Tool{Name: name, Description: description},
+	tool := &mcp.Tool{Name: name, Description: description}
+	var zero A
+	if _, ok := any(zero).(struct{}); ok {
+		tool.InputSchema = emptyInputSchema
+	}
+	mcp.AddTool(m.mcpServer, tool,
 		func(ctx context.Context, req *mcp.CallToolRequest, args A) (*mcp.CallToolResult, any, error) {
 			msg, err := run(ctx, args)
 			if err != nil {
@@ -287,11 +298,11 @@ func addAction[A any](m *MCPManager, name, description string, run func(context.
 			return textResult("%s", msg), nil, nil
 		})
 }
-
 func (m *MCPManager) InitTools() {
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
 		Name:        "scrmux_list_devices",
 		Description: "List known devices (Android, Linux, Rockchip HDMI-RX, GameStream) with availability, pairing, and streaming state. Use a device's remote_uuid with 'scrmux_start_session'. Call this first when no session is active (may take a few seconds to probe hosts).",
+		InputSchema: emptyInputSchema,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args struct{}) (*mcp.CallToolResult, DevicesOutput, error) {
 		return nil, DevicesOutput{Devices: m.manager.ListDevices()}, nil
 	})
@@ -299,6 +310,7 @@ func (m *MCPManager) InitTools() {
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
 		Name:        "scrmux_list_sessions",
 		Description: "List active control sessions with their remote_uuid and session_id. Pass these IDs via 'session_ids' in input and screenshot tools to target specific sessions.",
+		InputSchema: emptyInputSchema,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args struct{}) (*mcp.CallToolResult, SessionsOutput, error) {
 		return nil, SessionsOutput{Sessions: m.manager.ListOwnedSessions()}, nil
 	})
