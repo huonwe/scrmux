@@ -21,6 +21,8 @@ const (
 	// Clipboard Events Agent -> Driver
 	EVENT_TYPE_GET_CLIPBOARD EventType = 0x08
 	EVENT_TYPE_SET_CLIPBOARD EventType = 0x09
+
+	EVENT_TYPE_ANDROID_START_APP EventType = 0x10
 	// Clipboard Events Driver -> Agent -> Web
 	EVENT_TYPE_RECEIVE_CLIPBOARD EventType = 0x17
 
@@ -34,9 +36,9 @@ const (
 	EVENT_TYPE_UHID_DESTROY EventType = 0x0E
 
 	EVENT_TYPE_OPEN_HARD_KEYBOARD_SETTINGS EventType = 0x0F
-	EVENT_TYPE_RESET_VIDEO                 EventType = 0x10
-	EVENT_TYPE_GAMEPAD                     EventType = 0x11
-	EVENT_TYPE_TEXT                        EventType = 0x12
+	EVENT_TYPE_RESET_VIDEO                 EventType = 0x11
+	EVENT_TYPE_GS_GAMEPAD                  EventType = 0x20
+	EVENT_TYPE_TEXT                        EventType = 0x21
 
 	EVENT_TYPE_REQ_IDR EventType = EVENT_TYPE_RESET_VIDEO
 	// -> Web Toast Message
@@ -185,6 +187,14 @@ func (e ScrollEvent) Type() EventType {
 type RotateEvent struct {
 }
 
+type AndroidStartAppEvent struct {
+	PackageName string
+}
+
+func (e AndroidStartAppEvent) Type() EventType {
+	return EVENT_TYPE_ANDROID_START_APP
+}
+
 func (e RotateEvent) Type() EventType {
 	return EVENT_TYPE_ROTATE
 }
@@ -244,7 +254,7 @@ type GamepadEvent struct {
 }
 
 func (e GamepadEvent) Type() EventType {
-	return EVENT_TYPE_GAMEPAD
+	return EVENT_TYPE_GS_GAMEPAD
 }
 
 type GetClipboardEvent struct {

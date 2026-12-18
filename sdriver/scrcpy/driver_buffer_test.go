@@ -258,7 +258,7 @@ func TestAV1RequestIDRUsesFreshFrame(t *testing.T) {
 		go func() { d.RequestIDR(first); close(done) }()
 		_ = reader.SetReadDeadline(time.Now().Add(3 * time.Second))
 		var message [1]byte
-		if _, err := reader.Read(message[:]); err != nil || message[0] != TYPE_REQUEST_IDR {
+		if _, err := reader.Read(message[:]); err != nil || message[0] != TYPE_RESET_VIDEO {
 			t.Fatalf("keyframe request = %x, error %v", message, err)
 		}
 		<-done

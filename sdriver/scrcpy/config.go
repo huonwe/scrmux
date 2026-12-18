@@ -18,23 +18,6 @@ var scrcpyServerData embed.FS
 
 // Receive an optional params
 func ConfigDescription() []sdriver.ConfigParamDescription {
-	// deviceID := opt
-	// var encoderList []string
-	// var appList []string
-	// if utils.IsLocalRootMode() {
-	// 	// On the device itself the encoders are read from the local codec
-	// 	// configuration files instead of `adb shell grep`.
-	// 	// encoderList = LocalVideoEncoderList()
-	// } else
-	// if deviceID != "" {
-	// 	adbClient := NewADBClient(deviceID, "", context.Background())
-	// 	// encoderList = adbClient.SupportedVideoEncoderList()
-	// 	// appList = adbClient.AppList("3")
-	// 	adbClient.Stop()
-	// } else {
-	// 	// encoderList = []string{}
-	// 	// appList = []string{}
-	// }
 
 	return []sdriver.ConfigParamDescription{
 		{
@@ -128,18 +111,18 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Description: "new display resolution",
 		},
 		// {
-		// 	Name:        "start_app",
-		// 	Type:        "string",
-		// 	Required:    false,
-		// 	Options:     appList,
+		// 	Name:     "start_app",
+		// 	Type:     "string",
+		// 	Required: false,
+		// 	// Options:     []string{},
 		// 	Description: "package name of the app to start",
 		// },
-		// {
-		// 	Name:        "no_video_codec_options",
-		// 	Type:        "boolean",
-		// 	Required:    false,
-		// 	Default:     false,
-		// 	Description: "If you face issues with video streaming, you can try to enable this to remove video_codec_options options",
-		// },
+		{
+			Name:        "no_video_codec_options",
+			Type:        "boolean",
+			Required:    false,
+			Default:     false,
+			Description: "If you face issues with video streaming, you can try to enable this to remove video_codec_options options",
+		},
 	}
 }

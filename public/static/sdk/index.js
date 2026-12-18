@@ -42,7 +42,7 @@ export const PACKET_TYPE = Object.freeze({
     GET_CLIPBOARD: 0x08,
     SET_CLIPBOARD: 0x09,
     ROTATE: 0x0b,
-    GAMEPAD: 0x11,
+    GAMEPAD: 0x20,
     CUSTOM_MIN: 0x80,
     CUSTOM_MAX: 0xfe,
 });

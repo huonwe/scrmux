@@ -137,6 +137,30 @@ func unzipADB(src string) error {
 	return nil
 }
 
+func ListAndroidApps(deviceID string) ([]string, error) {
+	adb, err := GetADBPath()
+	if err != nil {
+		return nil, err
+	}
+	script := `pm list packages -3`
+	cmd := exec.Command(adb, "-s", deviceID, "shell", script)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("adb 执行失败: %w, 输出: %s", err, stderr.String())
+	}
+	lines := strings.Split(string(out), "\n")
+	var packages []string
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "package:") {
+			packages = append(packages, strings.TrimPrefix(line, "package:"))
+		}
+	}
+	return packages, nil
+}
+
 // 直接接收 io.Reader 和已知字节大小，内存占用恒定在几十 KB
 func InstallAPKStream(reader io.Reader, size int64, deviceID string) error {
 	adbPath, err := GetADBPath()

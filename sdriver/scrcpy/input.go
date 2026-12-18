@@ -34,6 +34,8 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 		sd.SendScrollEvent(e)
 	case *sdriver.RotateEvent:
 		sd.RotateDevice()
+	case sdriver.AndroidStartAppEvent:
+		sd.SendAndroidStartAppEvent(e)
 	case *sdriver.GetClipboardEvent:
 		sd.SendGetClipboardEvent(e)
 	case *sdriver.SetClipboardEvent:
@@ -219,6 +221,22 @@ func (da *ScrcpyDriver) SendScrollEvent(e *sdriver.ScrollEvent) {
 	}
 }
 
+func (da *ScrcpyDriver) SendAndroidStartAppEvent(e sdriver.AndroidStartAppEvent) {
+	if da.controlConn == nil {
+		return
+	}
+	packageName := e.PackageName
+	log.Printf("Sending Start App command for package: %q", packageName)
+	msg := make([]byte, 1+1+len(packageName))
+	msg[0] = TYPE_START_APP
+	msg[1] = byte(len(packageName))
+	copy(msg[2:], []byte(packageName))
+	_, err := da.controlConn.Write(msg)
+	if err != nil {
+		log.Printf("Error sending start app event: %v\n", err)
+	}
+}
+
 func (da *ScrcpyDriver) SendSetClipboardEvent(e *sdriver.SetClipboardEvent) {
 	if da.controlConn == nil {
 		return
@@ -375,7 +393,7 @@ func (da *ScrcpyDriver) sendKeyFrameRequest() error {
 	if da.controlConn == nil {
 		return nil
 	}
-	msg := []byte{TYPE_REQUEST_IDR}
+	msg := []byte{TYPE_RESET_VIDEO}
 	//<-da.VideoChan
 	_, err := da.controlConn.Write(msg)
 	if err != nil {

@@ -166,6 +166,7 @@ func (wm *WebMaster) setRouter() {
 		api.POST("/android/connect", wm.handleAndroidConnect)
 		api.POST("/android/pushfile", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidPushFile)
 		api.GET("/android/shell", MasterAdvancedMiddleware(wm.Nexus), wm.ServeAndroidShellWS)
+		api.GET("/android/listapps", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidListApps)
 		api.GET("/android/listfiles", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidListFiles)
 		api.GET("/android/downloadfile", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidDownloadFile)
 		// Builtin MCP, with JWT Auth, rather than MCP secret

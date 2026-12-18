@@ -26,6 +26,8 @@ func parseEvent(raw []byte) (sdriver.Event, error) {
 		return parseScrollEvent(raw)
 	case sdriver.EVENT_TYPE_ROTATE:
 		return parseRotateEvent()
+	case sdriver.EVENT_TYPE_ANDROID_START_APP:
+		return parseAndroidStartAppEvent(raw)
 	case sdriver.EVENT_TYPE_UHID_CREATE:
 		return parseUHIDCreateEvent(raw)
 	case sdriver.EVENT_TYPE_UHID_INPUT:
@@ -40,7 +42,7 @@ func parseEvent(raw []byte) (sdriver.Event, error) {
 		return parseIDRReqEvent()
 	case sdriver.EVENT_TYPE_REQUEST_REMOTE_RTT:
 		return parseRequestRemoteRTTEvent()
-	case sdriver.EVENT_TYPE_GAMEPAD:
+	case sdriver.EVENT_TYPE_GS_GAMEPAD:
 		return parseGamepadEvent(raw)
 	default:
 		return nil, fmt.Errorf("unknown event type: %d", eventType)
@@ -118,6 +120,11 @@ func parseScrollEvent(raw []byte) (*sdriver.ScrollEvent, error) {
 
 func parseRotateEvent() (*sdriver.RotateEvent, error) {
 	return &sdriver.RotateEvent{}, nil
+}
+
+func parseAndroidStartAppEvent(raw []byte) (sdriver.AndroidStartAppEvent, error) {
+	packageName := string(raw[1:])
+	return sdriver.AndroidStartAppEvent{PackageName: packageName}, nil
 }
 
 func parseIDRReqEvent() (*sdriver.IDRReqEvent, error) {
