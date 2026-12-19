@@ -34,7 +34,7 @@ Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf
 > - **It's recommended that you let MCP agents start a device master session first; then you join the streaming**. Remember to ask agents to close sessions after they finish their work.
 > - The first session of a device is called `master session`. When the master session is closed, all other sessions will also be closed. The remote streaming config depends on the master session's config.
 
-[简体中文](./README.zh.md) • [日本語](./README.jp.md)
+[简体中文](./README.zh.md)
 
 [Live Demo](https://demo.scrmux.dev)
 
