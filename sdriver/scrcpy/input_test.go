@@ -34,7 +34,7 @@ func TestSendTextEventChunksUTF8(t *testing.T) {
 	conn := &testControlConn{}
 	d := &ScrcpyDriver{controlConn: conn}
 	text := strings.Repeat("a", 299) + "中文" + strings.Repeat("b", 310)
-	if err := d.SendEvent(&sdriver.TextEvent{Text: text}); err != nil {
+	if err := d.SendEvent(sdriver.TextEvent{Text: text}); err != nil {
 		t.Fatal(err)
 	}
 	var decoded strings.Builder
@@ -61,9 +61,9 @@ func TestControlErrors(t *testing.T) {
 	want := errors.New("write failed")
 	d := &ScrcpyDriver{controlConn: &testControlConn{err: want}}
 	for _, event := range []sdriver.Event{
-		&sdriver.TextEvent{Text: "hello"},
-		&sdriver.TouchEvent{},
-		&sdriver.KeyEvent{},
+		sdriver.TextEvent{Text: "hello"},
+		sdriver.TouchEvent{},
+		sdriver.KeyEvent{},
 	} {
 		if err := d.SendEvent(event); !errors.Is(err, want) {
 			t.Errorf("%T: got %v", event, err)

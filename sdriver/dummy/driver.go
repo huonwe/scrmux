@@ -96,7 +96,7 @@ func (d *DummyDriver) Pause() {
 // SendEvent rejects control input for the dummy driver.
 func (d *DummyDriver) SendEvent(event sdriver.Event) error {
 	switch event.(type) {
-	case *sdriver.TextEvent, sdriver.TextEvent, *sdriver.KeyEvent, sdriver.KeyEvent, *sdriver.TouchEvent, sdriver.TouchEvent:
+	case sdriver.TextEvent, sdriver.KeyEvent, sdriver.TouchEvent:
 		return errors.New("control input is not supported by the dummy driver")
 	}
 	return nil

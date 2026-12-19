@@ -440,14 +440,14 @@ func wrapMCPInputEvent(event sdriver.Event, remoteUUID string) (sdriver.MCPInput
 	}
 	switch event.Type() {
 	case sdriver.EVENT_TYPE_MOUSE:
-		if me, ok := event.(*sdriver.MouseEvent); ok {
+		if me, ok := event.(sdriver.MouseEvent); ok {
 			eventWithUUID.InputType = sdriver.EVENT_TYPE_MOUSE
 			eventWithUUID.Action = me.Action
 			eventWithUUID.DX = me.DX
 			eventWithUUID.DY = me.DY
 			eventWithUUID.Buttons = me.Buttons
 		}
-		if me, ok := event.(*sdriver.AbsMouseEvent); ok {
+		if me, ok := event.(sdriver.AbsMouseEvent); ok {
 			eventWithUUID.InputType = sdriver.EVENT_TYPE_MOUSE
 			eventWithUUID.Action = me.Action
 			eventWithUUID.PosX = me.PosX
@@ -455,7 +455,7 @@ func wrapMCPInputEvent(event sdriver.Event, remoteUUID string) (sdriver.MCPInput
 			eventWithUUID.Buttons = me.Buttons
 		}
 	case sdriver.EVENT_TYPE_TOUCH:
-		if te, ok := event.(*sdriver.TouchEvent); ok {
+		if te, ok := event.(sdriver.TouchEvent); ok {
 			eventWithUUID.InputType = sdriver.EVENT_TYPE_TOUCH
 			eventWithUUID.Action = te.Action
 			eventWithUUID.PointerID = te.PointerID
@@ -465,13 +465,13 @@ func wrapMCPInputEvent(event sdriver.Event, remoteUUID string) (sdriver.MCPInput
 			eventWithUUID.Buttons = te.Buttons
 		}
 	case sdriver.EVENT_TYPE_KEY:
-		if ke, ok := event.(*sdriver.KeyEvent); ok {
+		if ke, ok := event.(sdriver.KeyEvent); ok {
 			eventWithUUID.InputType = sdriver.EVENT_TYPE_KEY
 			eventWithUUID.Action = ke.Action
 			eventWithUUID.Key = ke.KeyCode
 		}
 	case sdriver.EVENT_TYPE_SCROLL:
-		if se, ok := event.(*sdriver.ScrollEvent); ok {
+		if se, ok := event.(sdriver.ScrollEvent); ok {
 			eventWithUUID.InputType = sdriver.EVENT_TYPE_SCROLL
 			eventWithUUID.PosX = se.PosX
 			eventWithUUID.PosY = se.PosY

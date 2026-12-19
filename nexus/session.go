@@ -332,11 +332,6 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 		switch ev := event.(type) {
 		case sdriver.MCPInputEvent:
 			mcpEvt = ev
-		case *sdriver.MCPInputEvent:
-			if ev == nil {
-				return fmt.Errorf("nil *sdriver.MCPInputEvent")
-			}
-			mcpEvt = *ev
 		default:
 			return fmt.Errorf("unexpected type for EVENT_TYPE_MCP_INPUT: %T", event)
 		}

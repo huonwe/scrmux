@@ -382,22 +382,22 @@ func (d *Driver) sendGamepadEvent(e sdriver.GamepadEvent) error {
 	return d.ctrl.send(ctrlTypeInputData, pkt, ch, true)
 }
 
-func mapMouseButton(buttons uint32) byte {
-	switch {
-	case buttons&sdriver.BUTTON_PRIMARY != 0:
-		return 1
-	case buttons&sdriver.BUTTON_TERTIARY != 0:
-		return 2
-	case buttons&sdriver.BUTTON_SECONDARY != 0:
-		return 3
-	case buttons&sdriver.BUTTON_X1 != 0:
-		return 4
-	case buttons&sdriver.BUTTON_X2 != 0:
-		return 5
-	default:
-		return 0
-	}
-}
+// func mapMouseButton(buttons uint32) byte {
+// 	switch {
+// 	case buttons&sdriver.BUTTON_PRIMARY != 0:
+// 		return 1
+// 	case buttons&sdriver.BUTTON_TERTIARY != 0:
+// 		return 2
+// 	case buttons&sdriver.BUTTON_SECONDARY != 0:
+// 		return 3
+// 	case buttons&sdriver.BUTTON_X1 != 0:
+// 		return 4
+// 	case buttons&sdriver.BUTTON_X2 != 0:
+// 		return 5
+// 	default:
+// 		return 0
+// 	}
+// }
 
 // 0 -> 0 (DOWN), 1 -> 1 (UP), 2 -> 2 (MOVE), 3 -> 3 (CANCEL)
 // SunshineDriver：在发送给 Sunshine / limelight 前做一次枚举映射

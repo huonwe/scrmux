@@ -134,39 +134,39 @@ func (s *ViewSession) releasePointerLocked() error {
 	s.PointerState.active = false
 
 	if wasAndroid {
-		return s.sendControl(&sdriver.TouchEvent{
+		return s.sendControl(sdriver.TouchEvent{
 			Action: sdriver.INPUT_ACTION_UP, PosX: x, PosY: y, Pressure: 0,
 		})
 	}
-	return s.sendControl(&sdriver.AbsMouseEvent{
+	return s.sendControl(sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_UP, PosX: x, PosY: y, Buttons: sdriver.BUTTON_PRIMARY,
 	})
 }
 
 func (s *ViewSession) pointerDownLocked(isAndroid bool, x, y uint32) error {
 	if isAndroid {
-		return s.sendControl(&sdriver.TouchEvent{
+		return s.sendControl(sdriver.TouchEvent{
 			Action: sdriver.INPUT_ACTION_DOWN, PosX: x, PosY: y, Pressure: 65535,
 		})
 	}
-	if err := s.sendControl(&sdriver.AbsMouseEvent{
+	if err := s.sendControl(sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_MOVE, PosX: x, PosY: y,
 	}); err != nil {
 		return err
 	}
 	time.Sleep(100 * time.Millisecond)
-	return s.sendControl(&sdriver.AbsMouseEvent{
+	return s.sendControl(sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, PosX: x, PosY: y, Buttons: sdriver.BUTTON_PRIMARY,
 	})
 }
 
 func (s *ViewSession) pointerMoveLocked(isAndroid bool, x, y uint32) error {
 	if isAndroid {
-		return s.sendControl(&sdriver.TouchEvent{
+		return s.sendControl(sdriver.TouchEvent{
 			Action: sdriver.INPUT_ACTION_MOVE, PosX: x, PosY: y, Pressure: 65535,
 		})
 	}
-	return s.sendControl(&sdriver.AbsMouseEvent{
+	return s.sendControl(sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_MOVE, PosX: x, PosY: y, Buttons: sdriver.BUTTON_PRIMARY,
 	})
 }
@@ -186,13 +186,13 @@ func (s *ViewSession) TouchOnce(posX, posY uint32) error {
 	if s.PointerState.active {
 		_ = s.releasePointerLocked()
 	}
-	if err := s.sendControl(&sdriver.TouchEvent{
+	if err := s.sendControl(sdriver.TouchEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Pressure: 65535,
 	}); err != nil {
 		return err
 	}
 	time.Sleep(30 * time.Millisecond)
-	return s.sendControl(&sdriver.TouchEvent{
+	return s.sendControl(sdriver.TouchEvent{
 		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY,
 	})
 }
@@ -212,19 +212,19 @@ func (s *ViewSession) AbsClick(posX, posY, buttons uint32) error {
 	if s.PointerState.active {
 		_ = s.releasePointerLocked()
 	}
-	if err := s.sendControl(&sdriver.AbsMouseEvent{
+	if err := s.sendControl(sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_MOVE, PosX: posX, PosY: posY,
 	}); err != nil {
 		return err
 	}
 	time.Sleep(mouseHoverSettleDuration)
-	if err := s.sendControl(&sdriver.AbsMouseEvent{
+	if err := s.sendControl(sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX, PosY: posY, Buttons: buttons,
 	}); err != nil {
 		return err
 	}
 	time.Sleep(mouseClickHoldDuration)
-	return s.sendControl(&sdriver.AbsMouseEvent{
+	return s.sendControl(sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_UP, PosX: posX, PosY: posY, Buttons: buttons,
 	})
 }
@@ -247,7 +247,7 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 	isPressed := false
 	defer func() {
 		if isPressed {
-			_ = s.sendControl(&sdriver.AbsMouseEvent{
+			_ = s.sendControl(sdriver.AbsMouseEvent{
 				Action:  sdriver.INPUT_ACTION_UP,
 				PosX:    posX,
 				PosY:    posY,
@@ -256,7 +256,7 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 		}
 	}()
 
-	if err := s.sendControl(&sdriver.AbsMouseEvent{
+	if err := s.sendControl(sdriver.AbsMouseEvent{
 		Action: sdriver.INPUT_ACTION_MOVE,
 		PosX:   posX,
 		PosY:   posY,
@@ -266,7 +266,7 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 	time.Sleep(mouseHoverSettleDuration)
 
 	click := func() error {
-		if err := s.sendControl(&sdriver.AbsMouseEvent{
+		if err := s.sendControl(sdriver.AbsMouseEvent{
 			Action:  sdriver.INPUT_ACTION_DOWN,
 			PosX:    posX,
 			PosY:    posY,
@@ -278,7 +278,7 @@ func (s *ViewSession) AbsDoubleClickOnce(posX, posY, buttons uint32) error {
 
 		time.Sleep(mouseClickHoldDuration)
 
-		if err := s.sendControl(&sdriver.AbsMouseEvent{
+		if err := s.sendControl(sdriver.AbsMouseEvent{
 			Action:  sdriver.INPUT_ACTION_UP,
 			PosX:    posX,
 			PosY:    posY,
@@ -316,7 +316,7 @@ func (s *ViewSession) AbsMove(posX, posY uint32) error {
 		s.PointerState.lastX = posX
 		s.PointerState.lastY = posY
 		s.PointerState.hasPos = true
-		return s.sendControl(&sdriver.AbsMouseEvent{
+		return s.sendControl(sdriver.AbsMouseEvent{
 			Action: sdriver.INPUT_ACTION_MOVE,
 			PosX:   posX,
 			PosY:   posY,
@@ -339,7 +339,7 @@ func (s *ViewSession) AbsMove(posX, posY uint32) error {
 			return nil
 		}
 		prevX, prevY = curX, curY
-		return s.sendControl(&sdriver.AbsMouseEvent{
+		return s.sendControl(sdriver.AbsMouseEvent{
 			Action: sdriver.INPUT_ACTION_MOVE,
 			PosX:   curX,
 			PosY:   curY,
@@ -363,7 +363,7 @@ func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int32, holdMs, durationMs
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 
-	if err := s.sendControl(&sdriver.MouseEvent{
+	if err := s.sendControl(sdriver.MouseEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, Buttons: sdriver.BUTTON_PRIMARY,
 	}); err != nil {
 		return err
@@ -381,12 +381,12 @@ func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int32, holdMs, durationMs
 		if stepX == 0 && stepY == 0 {
 			return nil
 		}
-		return s.sendControl(&sdriver.MouseEvent{
+		return s.sendControl(sdriver.MouseEvent{
 			Action: sdriver.INPUT_ACTION_MOVE, DX: stepX, DY: stepY,
 		})
 	})
 	if err != nil {
-		releaseErr := s.sendControl(&sdriver.MouseEvent{
+		releaseErr := s.sendControl(sdriver.MouseEvent{
 			Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY,
 		})
 		return errors.Join(err, releaseErr)
@@ -398,7 +398,7 @@ func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int32, holdMs, durationMs
 	if !release {
 		return nil
 	}
-	return s.sendControl(&sdriver.MouseEvent{
+	return s.sendControl(sdriver.MouseEvent{
 		Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY,
 	})
 }
@@ -406,7 +406,7 @@ func (s *ViewSession) RelativeMouseDrag(deltaX, deltaY int32, holdMs, durationMs
 func (s *ViewSession) MouseRelease() error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	return s.sendControl(&sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY})
+	return s.sendControl(sdriver.MouseEvent{Action: sdriver.INPUT_ACTION_UP, Buttons: sdriver.BUTTON_PRIMARY})
 }
 
 func (s *ViewSession) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY int16) error {
@@ -415,7 +415,7 @@ func (s *ViewSession) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY 
 	}
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	return s.sendControl(&sdriver.ScrollEvent{
+	return s.sendControl(sdriver.ScrollEvent{
 		PosX: posX, PosY: posY, HScroll: wheelDeltaX, VScroll: wheelDeltaY,
 	})
 }
@@ -424,7 +424,7 @@ func (s *ViewSession) AndroidScroll(posX, posY uint32, wheelDeltaX, wheelDeltaY 
 func (s *ViewSession) RelativeMouseWheel(wheelDeltaX, wheelDeltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	return s.sendControl(&sdriver.MouseEvent{
+	return s.sendControl(sdriver.MouseEvent{
 		Action: sdriver.INPUT_ACTION_MOVE, WheelDeltaX: wheelDeltaX, WheelDeltaY: wheelDeltaY,
 	})
 }
@@ -435,13 +435,13 @@ func (s *ViewSession) RelativeMouseClick(buttons uint32) error {
 	}
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	if err := s.sendControl(&sdriver.MouseEvent{
+	if err := s.sendControl(sdriver.MouseEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, Buttons: buttons,
 	}); err != nil {
 		return err
 	}
 	time.Sleep(50 * time.Millisecond)
-	return s.sendControl(&sdriver.MouseEvent{
+	return s.sendControl(sdriver.MouseEvent{
 		Action: sdriver.INPUT_ACTION_UP, Buttons: buttons,
 	})
 }
@@ -450,7 +450,7 @@ func (s *ViewSession) RelativeMouseClick(buttons uint32) error {
 func (s *ViewSession) RelativeMouseMove(deltaX, deltaY int16) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	return s.sendControl(&sdriver.MouseEvent{
+	return s.sendControl(sdriver.MouseEvent{
 		Action: sdriver.INPUT_ACTION_MOVE, DX: int32(deltaX), DY: int32(deltaY),
 	})
 }
@@ -469,7 +469,7 @@ func (s *ViewSession) Slide(posX1, posY1, posX2, posY2 uint32, durationMs uint32
 		_ = s.releasePointerLocked()
 	}
 
-	if err := s.sendControl(&sdriver.TouchEvent{
+	if err := s.sendControl(sdriver.TouchEvent{
 		Action: sdriver.INPUT_ACTION_DOWN, PosX: posX1, PosY: posY1, Pressure: 65535,
 	}); err != nil {
 		return err
@@ -486,12 +486,12 @@ func (s *ViewSession) Slide(posX1, posY1, posX2, posY2 uint32, durationMs uint32
 			return nil
 		}
 		prevX, prevY = curX, curY
-		return s.sendControl(&sdriver.TouchEvent{
+		return s.sendControl(sdriver.TouchEvent{
 			Action: sdriver.INPUT_ACTION_MOVE, PosX: curX, PosY: curY, Pressure: 65535,
 		})
 	})
 
-	upErr := s.sendControl(&sdriver.TouchEvent{
+	upErr := s.sendControl(sdriver.TouchEvent{
 		Action: sdriver.INPUT_ACTION_UP, PosX: posX2, PosY: posY2,
 	})
 	return errors.Join(err, upErr)
@@ -517,7 +517,7 @@ func (s *ViewSession) FingerOn(posX, posY uint32) error {
 		_ = s.releasePointerLocked()
 	}
 
-	if err := s.sendControl(&sdriver.TouchEvent{
+	if err := s.sendControl(sdriver.TouchEvent{
 		Action:   sdriver.INPUT_ACTION_DOWN,
 		PosX:     posX,
 		PosY:     posY,
@@ -556,7 +556,7 @@ func (s *ViewSession) FingerMove(posX1, posY1, posX2, posY2, durationMs uint32) 
 			return nil
 		}
 		prevX, prevY = curX, curY
-		return s.sendControl(&sdriver.TouchEvent{
+		return s.sendControl(sdriver.TouchEvent{
 			Action:   sdriver.INPUT_ACTION_MOVE,
 			PosX:     curX,
 			PosY:     curY,
@@ -698,7 +698,7 @@ func (s *ViewSession) KeyAndroidKeyCode(AndroidKeyCode uint32, modifiers []strin
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 
-	if err := s.sendControl(&sdriver.KeyEvent{
+	if err := s.sendControl(sdriver.KeyEvent{
 		Action:    sdriver.INPUT_ACTION_DOWN,
 		KeyCode:   AndroidKeyCode,
 		Modifiers: parseModifiers(modifiers),
@@ -707,7 +707,7 @@ func (s *ViewSession) KeyAndroidKeyCode(AndroidKeyCode uint32, modifiers []strin
 	}
 	if release {
 		time.Sleep(30 * time.Millisecond)
-		return s.sendControl(&sdriver.KeyEvent{
+		return s.sendControl(sdriver.KeyEvent{
 			Action:    sdriver.INPUT_ACTION_UP,
 			KeyCode:   AndroidKeyCode,
 			Modifiers: 0,
@@ -728,7 +728,7 @@ func (s *ViewSession) KeyAndroidKeyCodeRelease(AndroidKeyCode uint32, modifiers 
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 
-	return s.sendControl(&sdriver.KeyEvent{
+	return s.sendControl(sdriver.KeyEvent{
 		Action:    sdriver.INPUT_ACTION_UP,
 		KeyCode:   AndroidKeyCode,
 		Modifiers: parseModifiers(modifiers),
@@ -738,12 +738,12 @@ func (s *ViewSession) KeyAndroidKeyCodeRelease(AndroidKeyCode uint32, modifiers 
 func (s *ViewSession) Text(text string) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
-	return s.sendControl(&sdriver.TextEvent{Text: text})
+	return s.sendControl(sdriver.TextEvent{Text: text})
 }
 
 func (s *ViewSession) SetClipboard(text string, paste bool) error {
 	s.inputActionMutex.Lock()
 	defer s.inputActionMutex.Unlock()
 	content := []byte(text)
-	return s.sendControl(&sdriver.SetClipboardEvent{Sequence: 0, Paste: paste, Content: content})
+	return s.sendControl(sdriver.SetClipboardEvent{Sequence: 0, Paste: paste, Content: content})
 }

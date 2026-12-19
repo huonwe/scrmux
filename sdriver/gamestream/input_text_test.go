@@ -8,7 +8,7 @@ import (
 
 func TestTextEventRejectsUntypeableCharacters(t *testing.T) {
 	d := &Driver{}
-	if err := d.SendEvent(&sdriver.TextEvent{Text: "hello"}); err == nil || !strings.Contains(err.Error(), "control connection") {
+	if err := d.SendEvent(sdriver.TextEvent{Text: "hello"}); err == nil || !strings.Contains(err.Error(), "control connection") {
 		t.Fatalf("got %v", err)
 	}
 	if err := d.sendTextEvent("héllo"); err == nil || !strings.Contains(err.Error(), "cannot be typed") {

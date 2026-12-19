@@ -504,12 +504,7 @@ func (d *DemoDriver) handleEvent(ev sdriver.Event) {
 
 	case sdriver.EVENT_TYPE_SET_CLIPBOARD:
 		var content []byte
-		switch e := ev.(type) {
-		case sdriver.SetClipboardEvent:
-			content = e.Content
-		case *sdriver.SetClipboardEvent:
-			content = e.Content
-		}
+		content = ev.(sdriver.SetClipboardEvent).Content
 		// 立即唤醒 30fps 帧率，将剪贴板内容实时显示到 OCR 翻译文字区
 		d.lastInputNs.Store(time.Now().UnixNano())
 		d.mu.Lock()
@@ -528,30 +523,17 @@ func (d *DemoDriver) handleEvent(ev sdriver.Event) {
 	switch e := ev.(type) {
 	case sdriver.AbsMouseEvent:
 		d.onAbsPointer(e.Action, e.PosX, e.PosY, e.Buttons)
-	case *sdriver.AbsMouseEvent:
-		d.onAbsPointer(e.Action, e.PosX, e.PosY, e.Buttons)
 
 	case sdriver.MouseEvent:
-		d.onRelMouse(e.Action, e.DX, e.DY, e.Buttons, e.WheelDeltaY)
-	case *sdriver.MouseEvent:
 		d.onRelMouse(e.Action, e.DX, e.DY, e.Buttons, e.WheelDeltaY)
 
 	case sdriver.TouchEvent:
 		d.onTouch(e.Action, e.PosX, e.PosY, e.Buttons)
-	case *sdriver.TouchEvent:
-		d.onTouch(e.Action, e.PosX, e.PosY, e.Buttons)
 
 	case sdriver.ScrollEvent:
 		d.onScroll(e.PosX, e.PosY, e.VScroll)
-	case *sdriver.ScrollEvent:
-		d.onScroll(e.PosX, e.PosY, e.VScroll)
 
 	case sdriver.KeyEvent:
-		if e.Action == sdriver.INPUT_ACTION_DOWN {
-			d.lastKeyCode = e.KeyCode
-			d.triggerToneLocked(523.25, 70*time.Millisecond)
-		}
-	case *sdriver.KeyEvent:
 		if e.Action == sdriver.INPUT_ACTION_DOWN {
 			d.lastKeyCode = e.KeyCode
 			d.triggerToneLocked(523.25, 70*time.Millisecond)
@@ -563,12 +545,7 @@ func (d *DemoDriver) handleEvent(ev sdriver.Event) {
 			d.clipboard = []byte(e.Text)
 			d.triggerToneLocked(523.25, 70*time.Millisecond)
 		}
-	case *sdriver.TextEvent:
-		if e.Text != "" {
-			d.customOCRText = sanitizeClipboardDisplay(e.Text)
-			d.clipboard = []byte(e.Text)
-			d.triggerToneLocked(523.25, 70*time.Millisecond)
-		}
+
 	}
 }
 
