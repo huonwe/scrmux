@@ -50,17 +50,41 @@ export function getInputSurface() {
     return inputSurface;
 }
 
-// 指针锁定 API (Pointer Lock) - 用于更好的鼠标控制
+// 指针锁定 API (Pointer Lock) - 优先启用无加速原始输入
 export function RequestPointerLock() {
-    // if (!UHIDMouseEnabled()) return;
-
     const inputSurface = getInputSurface();
-    const requestMethod = inputSurface.requestPointerLock ||
+    if (!inputSurface) return;
+
+    if (inputSurface.requestPointerLock) {
+        try {
+            const result = inputSurface.requestPointerLock({ unadjustedMovement: true });
+            // 现代浏览器返回 Promise，捕获不支持时的 reject 并回退
+            if (result && typeof result.catch === 'function') {
+                result.catch((err) => {
+                    if (err?.name === 'NotSupportedError') {
+                        const fallback = inputSurface.requestPointerLock();
+                        if (fallback && typeof fallback.catch === 'function') {
+                            fallback.catch((e) => console.error('Pointer lock failed:', e));
+                        }
+                    } else {
+                        console.error('Pointer lock failed:', err);
+                    }
+                });
+            }
+        } catch {
+            // 极旧版本浏览器若对 options 参数同步抛错，直接回退
+            inputSurface.requestPointerLock();
+        }
+        return;
+    }
+
+    // 旧版带前缀 API 不接受 options 参数
+    const legacyMethod =
         inputSurface.mozRequestPointerLock ||
         inputSurface.webkitRequestPointerLock;
 
-    if (requestMethod) {
-        requestMethod.call(inputSurface);
+    if (legacyMethod) {
+        legacyMethod.call(inputSurface);
     }
 }
 
