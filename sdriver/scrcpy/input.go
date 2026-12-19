@@ -14,44 +14,40 @@ import (
 
 func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 	switch e := event.(type) {
-	case *sdriver.TouchEvent:
+	case sdriver.TouchEvent:
 		return sd.SendTouchEvent(e)
-	case *sdriver.AbsMouseEvent:
+	case sdriver.AbsMouseEvent:
 		// A click on a touch device is a tap; hovering (a move with no button held) has no touch equivalent.
 		if e.Action == sdriver.INPUT_ACTION_MOVE && e.Buttons == 0 {
 			return nil
 		}
-		return sd.SendTouchEvent(&sdriver.TouchEvent{Action: e.Action, PosX: e.PosX, PosY: e.PosY, Pressure: 65535})
-	case *sdriver.MouseEvent:
+		return sd.SendTouchEvent(sdriver.TouchEvent{Action: e.Action, PosX: e.PosX, PosY: e.PosY, Pressure: 65535})
+	case sdriver.MouseEvent:
 		return sd.SendMouseEvent(e)
-	case *sdriver.KeyEvent:
+	case sdriver.KeyEvent:
 		return sd.SendKeyEvent(e)
-	case *sdriver.TextEvent:
-		return sd.SendTextEvent(e)
 	case sdriver.TextEvent:
-		return sd.SendTextEvent(&e)
-	case *sdriver.ScrollEvent:
+		return sd.SendTextEvent(e)
+	case sdriver.ScrollEvent:
 		sd.SendScrollEvent(e)
-	case *sdriver.RotateEvent:
+	case sdriver.RotateEvent:
 		sd.RotateDevice()
 	case sdriver.AndroidStartAppEvent:
 		sd.SendAndroidStartAppEvent(e)
-	case *sdriver.GetClipboardEvent:
+	case sdriver.GetClipboardEvent:
 		sd.SendGetClipboardEvent(e)
-	case *sdriver.SetClipboardEvent:
+	case sdriver.SetClipboardEvent:
 		sd.SendSetClipboardEvent(e)
-	case *sdriver.UHIDCreateEvent:
+	case sdriver.UHIDCreateEvent:
 		sd.SendUHIDCreateEvent(e)
-	case *sdriver.UHIDInputEvent:
+	case sdriver.UHIDInputEvent:
 		sd.SendUHIDInputEvent(e)
-	case *sdriver.UHIDDestroyEvent:
+	case sdriver.UHIDDestroyEvent:
 		sd.SendUHIDDestroyEvent(e)
-	case *sdriver.IDRReqEvent, sdriver.IDRReqEvent:
-		// sd.sendCachedKeyFrame()
+	case sdriver.IDRReqEvent:
 		sd.RequestIDR(false)
-	// case *sdriver.AndroidFilePushEvent:
-	// 	sd.SendAndroidFilePushEvent(e)
-	case sdriver.RequestRemoteRTTEvent, *sdriver.RequestRemoteRTTEvent:
+
+	case sdriver.RequestRemoteRTTEvent:
 		// In ADB Reverse mode, we can't directly measure the RTT to the remote device.
 		rtt, err := tcpConnRTT(sd.videoConn) // 建议优先读视频流 socket，数据包持续发送，RTT 更新最及时
 		if err == nil {
@@ -69,7 +65,7 @@ func (sd *ScrcpyDriver) SendEvent(event sdriver.Event) error {
 	return nil
 }
 
-func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) error {
+func (da *ScrcpyDriver) SendTouchEvent(e sdriver.TouchEvent) error {
 	if da.controlConn == nil {
 		return errors.New("scrcpy control connection is not available")
 	}
@@ -103,12 +99,12 @@ func (da *ScrcpyDriver) SendTouchEvent(e *sdriver.TouchEvent) error {
 	return da.writeControl(buf)
 }
 
-func (da *ScrcpyDriver) SendMouseEvent(e *sdriver.MouseEvent) error {
+func (da *ScrcpyDriver) SendMouseEvent(e sdriver.MouseEvent) error {
 	// log.Println("Android can't handle mouse events directly. This event will be ignored.")
 	return fmt.Errorf("mouse events are not supported on Android via scrcpy")
 }
 
-func (da *ScrcpyDriver) SendKeyEvent(e *sdriver.KeyEvent) error {
+func (da *ScrcpyDriver) SendKeyEvent(e sdriver.KeyEvent) error {
 	if da.controlConn == nil {
 		return errors.New("scrcpy control connection is not available")
 	}
@@ -138,7 +134,7 @@ func (da *ScrcpyDriver) writeControl(buf []byte) error {
 	return nil
 }
 
-func (da *ScrcpyDriver) SendTextEvent(e *sdriver.TextEvent) error {
+func (da *ScrcpyDriver) SendTextEvent(e sdriver.TextEvent) error {
 	const maxTextBytes = 300
 	if !utf8.ValidString(e.Text) {
 		return errors.New("text is not valid UTF-8")
@@ -185,7 +181,7 @@ func (da *ScrcpyDriver) RotateDevice() {
 	// da.mediaMeta.Width, da.mediaMeta.Height = da.mediaMeta.Height, da.mediaMeta.Width
 }
 
-func (da *ScrcpyDriver) SendScrollEvent(e *sdriver.ScrollEvent) {
+func (da *ScrcpyDriver) SendScrollEvent(e sdriver.ScrollEvent) {
 	if da.controlConn == nil {
 		return
 	}
@@ -237,7 +233,7 @@ func (da *ScrcpyDriver) SendAndroidStartAppEvent(e sdriver.AndroidStartAppEvent)
 	}
 }
 
-func (da *ScrcpyDriver) SendSetClipboardEvent(e *sdriver.SetClipboardEvent) {
+func (da *ScrcpyDriver) SendSetClipboardEvent(e sdriver.SetClipboardEvent) {
 	if da.controlConn == nil {
 		return
 	}
@@ -270,7 +266,7 @@ func (da *ScrcpyDriver) SendSetClipboardEvent(e *sdriver.SetClipboardEvent) {
 	}
 }
 
-func (da *ScrcpyDriver) SendGetClipboardEvent(e *sdriver.GetClipboardEvent) {
+func (da *ScrcpyDriver) SendGetClipboardEvent(e sdriver.GetClipboardEvent) {
 	if da.controlConn == nil {
 		return
 	}
@@ -288,7 +284,7 @@ func (da *ScrcpyDriver) SendGetClipboardEvent(e *sdriver.GetClipboardEvent) {
 	}
 }
 
-func (da *ScrcpyDriver) SendUHIDCreateEvent(e *sdriver.UHIDCreateEvent) {
+func (da *ScrcpyDriver) SendUHIDCreateEvent(e sdriver.UHIDCreateEvent) {
 	if da.controlConn == nil {
 		return
 	}
@@ -343,7 +339,7 @@ func (da *ScrcpyDriver) SendUHIDCreateEvent(e *sdriver.UHIDCreateEvent) {
 	}
 }
 
-func (da *ScrcpyDriver) SendUHIDInputEvent(e *sdriver.UHIDInputEvent) {
+func (da *ScrcpyDriver) SendUHIDInputEvent(e sdriver.UHIDInputEvent) {
 	if da.controlConn == nil {
 		return
 	}
@@ -371,7 +367,7 @@ func (da *ScrcpyDriver) SendUHIDInputEvent(e *sdriver.UHIDInputEvent) {
 	}
 }
 
-func (da *ScrcpyDriver) SendUHIDDestroyEvent(e *sdriver.UHIDDestroyEvent) {
+func (da *ScrcpyDriver) SendUHIDDestroyEvent(e sdriver.UHIDDestroyEvent) {
 	if da.controlConn == nil {
 		return
 	}

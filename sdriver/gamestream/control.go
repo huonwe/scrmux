@@ -16,6 +16,7 @@ const (
 	ctrlChannelUrgent  = 0x01
 	ctrlChannelKey     = 0x02
 	ctrlChannelMouse   = 0x03
+	ctrlChannelPen     = 0x04
 	ctrlChannelTouch   = 0x05
 
 	ctrlTypePeriodicPing = 0x0200

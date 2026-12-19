@@ -9,13 +9,17 @@ const DOUBLE_TAP_WINDOW_MS = 280;
 const DOUBLE_TAP_MAX_DIST = 40;
 const TWO_FINGER_LOCK_THRESHOLD = 10; // 区分“双指滚动”与“双指缩放”的判定阈值(px)
 const PINCH_SENSITIVITY = 18;         // 缩放灵敏度，数值越小缩放越快
+const SCROLL_MULTIPLIER = 120 / 24;
 
-function getTwoFingerMetrics(touches) {
-    const dx = touches[1].clientX - touches[0].clientX;
-    const dy = touches[1].clientY - touches[0].clientY;
+function getTwoFingerMetrics(activeTouches) {
+    const iter = activeTouches.values();
+    const first = iter.next().value;
+    const second = iter.next().value;
+    const dx = second.clientX - first.clientX;
+    const dy = second.clientY - first.clientY;
     return {
-        x: (touches[0].clientX + touches[1].clientX) / 2,
-        y: (touches[0].clientY + touches[1].clientY) / 2,
+        x: (first.clientX + second.clientX) / 2,
+        y: (first.clientY + second.clientY) / 2,
         dist: Math.hypot(dx, dy),
     };
 }
@@ -32,7 +36,7 @@ export const TRACKPAD_TOOLBAR_BUTTONS = [
 export default definePlugin({
     id: 'scrmux.builtin.trackpad',
     name: 'Touchpad Mode',
-    version: '1.0.0',
+    version: '1.1.0',
     description: 'Relative trackpad pointer control with two-finger scroll, pinch-to-zoom, and tap gestures.',
     author: 'scrmux',
     iconPath: TRACKPAD_ICON_PATH,
@@ -51,6 +55,9 @@ export default definePlugin({
         const surface = ctx.screen.getInputSurface();
         if (!surface) return;
 
+        /** @type {Map<number, { clientX: number, clientY: number }>} 仅追踪 pointerType === 'touch' 的活跃触点 */
+        const activeTouches = new Map();
+
         let enabled = false;
         let tpMode = 'idle'; // 'idle' | 'one' | 'two'
         let twoFingerIntent = 'undecided'; // 'undecided' | 'scroll' | 'pinch'
@@ -66,6 +73,7 @@ export default definePlugin({
         let tpPinchAccum = 0;
         let tpPanTotal = 0;
         let tpPinchTotal = 0;
+        let tpCanceled = false;
 
         const sendMouse = (action, dx, dy, buttons = MOUSE_BUTTON.NONE, wheelX = 0, wheelY = 0) => {
             ctx.net.sendMouse(action, dx, dy, buttons, wheelX, wheelY);
@@ -109,12 +117,25 @@ export default definePlugin({
             }
         };
 
+        const releasePointerCaptureSafe = (pointerId) => {
+            try {
+                if (surface.hasPointerCapture?.(pointerId)) {
+                    surface.releasePointerCapture(pointerId);
+                }
+            } catch { }
+        };
+
         const resetGestureState = () => {
             clearPendingTap();
             releaseLeftDrag();
             setCtrlHeld(false);
+            for (const pointerId of activeTouches.keys()) {
+                releasePointerCaptureSafe(pointerId);
+            }
+            activeTouches.clear();
             tpMode = 'idle';
             twoFingerIntent = 'undecided';
+            tpCanceled = false;
         };
 
         // 1. 注册到默认 'pointer' 互斥槽位（后续 touch 插件激活时会自动触发这里的 onDeactivate）
@@ -142,30 +163,33 @@ export default definePlugin({
         });
         btn.setAttribute('aria-pressed', 'false');
 
-        // 3. 触摸手势监听（绑定 ctx.signal，禁用或卸载时自动注销）
+        // 3. Pointer Events 监听（仅处理 pointerType === 'touch'，避免拦截 pen / mouse）
         surface.addEventListener(
-            'touchstart',
+            'pointerdown',
             (e) => {
-                if (!enabled) return;
-                if (e.cancelable) e.preventDefault();
+                if (!enabled || e.pointerType !== 'touch') return;
+                e.preventDefault();
+
+                activeTouches.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+                try {
+                    surface.setPointerCapture(e.pointerId);
+                } catch { }
 
                 const now = Date.now();
 
-                if (e.touches.length === 1) {
+                if (activeTouches.size === 1) {
                     setCtrlHeld(false);
-                    const x = e.touches[0].clientX;
-                    const y = e.touches[0].clientY;
-
                     tpMode = 'one';
                     tpStartTime = now;
                     tpMovedDist = 0;
                     tpAccumX = 0;
                     tpAccumY = 0;
-                    tpLastX = x;
-                    tpLastY = y;
+                    tpLastX = e.clientX;
+                    tpLastY = e.clientY;
+                    tpCanceled = false;
 
                     if (pendingTap) {
-                        const distFromLastTap = Math.hypot(x - lastTapX, y - lastTapY);
+                        const distFromLastTap = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
                         if (distFromLastTap <= DOUBLE_TAP_MAX_DIST) {
                             // 窗口期内二次落指：取消单击延迟，直接发送唯一一次 DOWN 进入拖拽
                             clearPendingTap();
@@ -176,7 +200,7 @@ export default definePlugin({
                             flushPendingTap();
                         }
                     }
-                } else if (e.touches.length === 2) {
+                } else if (activeTouches.size === 2) {
                     flushPendingTap();
                     releaseLeftDrag();
 
@@ -190,26 +214,30 @@ export default definePlugin({
                     tpPanTotal = 0;
                     tpPinchTotal = 0;
 
-                    const m = getTwoFingerMetrics(e.touches);
+                    const m = getTwoFingerMetrics(activeTouches);
                     tpLastX = m.x;
                     tpLastY = m.y;
                     tpLastDist = m.dist;
                 }
             },
-            { passive: false, signal: ctx.signal }
+            { signal: ctx.signal }
         );
 
         surface.addEventListener(
-            'touchmove',
+            'pointermove',
             (e) => {
-                if (!enabled) return;
-                if (e.cancelable) e.preventDefault();
+                if (!enabled || e.pointerType !== 'touch') return;
+                const point = activeTouches.get(e.pointerId);
+                if (!point) return;
 
-                if (tpMode === 'one' && e.touches.length === 1) {
-                    const dx = e.touches[0].clientX - tpLastX;
-                    const dy = e.touches[0].clientY - tpLastY;
-                    tpLastX = e.touches[0].clientX;
-                    tpLastY = e.touches[0].clientY;
+                point.clientX = e.clientX;
+                point.clientY = e.clientY;
+
+                if (tpMode === 'one' && activeTouches.size === 1) {
+                    const dx = e.clientX - tpLastX;
+                    const dy = e.clientY - tpLastY;
+                    tpLastX = e.clientX;
+                    tpLastY = e.clientY;
                     tpMovedDist += Math.hypot(dx, dy);
 
                     tpAccumX += dx * TRACKPAD_SENSITIVITY;
@@ -222,8 +250,8 @@ export default definePlugin({
                         const buttons = isLeftDragging ? MOUSE_BUTTON.LEFT : MOUSE_BUTTON.NONE;
                         sendMouse(INPUT_ACTION.MOVE, sendX, sendY, buttons, 0, 0);
                     }
-                } else if (tpMode === 'two' && e.touches.length >= 2) {
-                    const m = getTwoFingerMetrics(e.touches);
+                } else if (tpMode === 'two' && activeTouches.size >= 2) {
+                    const m = getTwoFingerMetrics(activeTouches);
                     const dx = m.x - tpLastX;
                     const dy = m.y - tpLastY;
                     const dDist = m.dist - tpLastDist; // > 0 双指张开(放大)，< 0 双指捏合(缩小)
@@ -256,7 +284,6 @@ export default definePlugin({
                             sendMouse(INPUT_ACTION.MOVE, 0, 0, MOUSE_BUTTON.NONE, 0, zoomStep * 120);
                         }
                     } else if (twoFingerIntent === 'scroll') {
-                        const SCROLL_MULTIPLIER = 120 / 24
                         tpScrollAccumX += dx * SCROLL_MULTIPLIER;
                         tpScrollAccumY -= dy * SCROLL_MULTIPLIER;
                         const sx = Math.trunc(tpScrollAccumX);
@@ -269,28 +296,36 @@ export default definePlugin({
                     }
                 }
             },
-            { passive: false, signal: ctx.signal }
+            { signal: ctx.signal }
         );
 
         const endTrackpad = (e) => {
-            if (!enabled) return;
-            if (e.cancelable) e.preventDefault();
+            if (!enabled || e.pointerType !== 'touch') return;
+            if (!activeTouches.has(e.pointerId)) return;
 
-            const now = Date.now();
-            const elapsed = now - tpStartTime;
-            const isTouchEnd = e.type === 'touchend';
+            activeTouches.delete(e.pointerId);
+            releasePointerCaptureSafe(e.pointerId);
 
-            if (e.touches.length === 0) {
+            const isPointerUp = e.type === 'pointerup';
+            if (!isPointerUp) {
+                tpCanceled = true;
+            }
+
+            if (activeTouches.size === 0) {
+                const now = Date.now();
+                const elapsed = now - tpStartTime;
+                const cleanEnd = isPointerUp && !tpCanceled;
+
                 setCtrlHeld(false);
 
                 if (isLeftDragging) {
                     releaseLeftDrag();
                     // 第二下同样是短促轻触且未移动 -> 补发第二击，完成正常双击
-                    if (isTouchEnd && elapsed < 250 && tpMovedDist < 8) {
+                    if (cleanEnd && elapsed < 250 && tpMovedDist < 8) {
                         sendMouse(INPUT_ACTION.DOWN, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
                         sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
                     }
-                } else if (isTouchEnd && tpMode === 'one' && elapsed < 250 && tpMovedDist < 8) {
+                } else if (cleanEnd && tpMode === 'one' && elapsed < 250 && tpMovedDist < 8) {
                     // 第一次轻触抬起：延迟 DOUBLE_TAP_WINDOW_MS 再决定是单击还是拖拽/双击
                     flushPendingTap();
                     pendingTap = true;
@@ -303,7 +338,7 @@ export default definePlugin({
                         sendMouse(INPUT_ACTION.UP, 0, 0, MOUSE_BUTTON.LEFT, 0, 0);
                     }, DOUBLE_TAP_WINDOW_MS);
                 } else if (
-                    isTouchEnd &&
+                    cleanEnd &&
                     tpMode === 'two' &&
                     twoFingerIntent === 'undecided' &&
                     elapsed < 300 &&
@@ -316,11 +351,13 @@ export default definePlugin({
 
                 tpMode = 'idle';
                 twoFingerIntent = 'undecided';
+                tpCanceled = false;
             }
         };
 
-        surface.addEventListener('touchend', endTrackpad, { passive: false, signal: ctx.signal });
-        surface.addEventListener('touchcancel', endTrackpad, { passive: false, signal: ctx.signal });
+        surface.addEventListener('pointerup', endTrackpad, { signal: ctx.signal });
+        surface.addEventListener('pointercancel', endTrackpad, { signal: ctx.signal });
+        surface.addEventListener('lostpointercapture', endTrackpad, { signal: ctx.signal });
         window.addEventListener('blur', resetGestureState, { signal: ctx.signal });
         document.addEventListener(
             'visibilitychange',

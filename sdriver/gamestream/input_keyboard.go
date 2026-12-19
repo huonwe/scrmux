@@ -37,7 +37,7 @@ type keyAction struct {
 	shift bool
 }
 
-func (d *Driver) sendKeyEvent(e *sdriver.KeyEvent) error {
+func (d *Driver) sendKeyEvent(e sdriver.KeyEvent) error {
 	// log.Println("sendKeyEvent:", e)
 	vk := androidKeyToVK(e.KeyCode)
 	if vk == 0 {

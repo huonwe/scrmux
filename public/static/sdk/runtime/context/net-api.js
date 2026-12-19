@@ -11,7 +11,14 @@ import { PACKET_TYPE } from '../../index.js';
 import { PERMISSIONS } from '../../permissions.js';
 
 const textEncoder = new TextEncoder();
+const PEN_ROT_UNKNOWN = 0xffff;
+const PEN_TILT_UNKNOWN = 0xff;
 
+function clampUint(value, min, max, fallback = min) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, Math.round(n)));
+}
 /** 默认宿主网络适配器（可按同签名整体替换） */
 export const defaultNetAdapter = Object.freeze({
     sendPacket: (buf, ordered = true) => SendPacket(buf, ordered),
@@ -89,6 +96,40 @@ export function createNetApi(deps, adapter = defaultNetAdapter) {
             v.setUint16(5, y, false);
             v.setUint16(7, pressure, false);
             v.setUint8(9, buttons);
+            adapter.sendPacket(buf, true);
+        },
+        sendPen({
+            action = 0,
+            toolType = 1, // PEN_TOOL.PEN
+            buttons = 0,
+            posX = 0,
+            posY = 0,
+            pressure = 0,
+            rotation = PEN_ROT_UNKNOWN,
+            tilt = PEN_TILT_UNKNOWN,
+        } = {}) {
+            guard.require(PERMISSIONS.INPUT, 'net.sendPen()');
+
+            const rot =
+                rotation === PEN_ROT_UNKNOWN || rotation == null
+                    ? PEN_ROT_UNKNOWN
+                    : clampUint(rotation, 0, 360, PEN_ROT_UNKNOWN);
+            const t =
+                tilt === PEN_TILT_UNKNOWN || tilt == null
+                    ? PEN_TILT_UNKNOWN
+                    : clampUint(tilt, 0, 90, PEN_TILT_UNKNOWN);
+
+            const buf = new ArrayBuffer(13);
+            const v = new DataView(buf);
+            v.setUint8(0, PACKET_TYPE.PEN);
+            v.setUint8(1, action & 0xff);
+            v.setUint8(2, toolType & 0xff);
+            v.setUint8(3, buttons & 0xff);
+            v.setUint16(4, clampUint(posX, 0, 65535), false);
+            v.setUint16(6, clampUint(posY, 0, 65535), false);
+            v.setUint16(8, clampUint(pressure, 0, 65535), false);
+            v.setUint16(10, rot, false);
+            v.setUint8(12, t);
             adapter.sendPacket(buf, true);
         },
         sendScroll(x, y, hScroll, vScroll, buttons = 0) {

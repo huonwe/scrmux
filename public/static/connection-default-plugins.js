@@ -14,6 +14,7 @@ export const BUILTIN_PLUGIN_URLS = [
     '/static/builtin/keyboard.js',
     '/static/builtin/mouse.js',
     '/static/builtin/touch.js',
+    '/static/builtin/pen.js',
     '/static/builtin/scroll.js',
     '/static/builtin/mcp-agent.js',
     '/static/builtin/mcp-visualizer.js',

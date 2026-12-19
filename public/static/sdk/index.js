@@ -23,6 +23,7 @@ export const PACKET_TYPE = Object.freeze({
     MOUSE: 0x01,
     TOUCH: 0x02,
     SCROLL: 0x03,
+    PEN: 0x04,
     GET_CLIPBOARD: 0x08,
     SET_CLIPBOARD: 0x09,
     ROTATE: 0x0b,
@@ -48,6 +49,22 @@ export const MOUSE_BUTTON = Object.freeze({
     BACK: 8,
     FORWARD: 16,
 });
+
+export const PEN_TOOL = Object.freeze({
+    UNKNOWN: 0x00,
+    PEN: 0x01,
+    ERASER: 0x02,
+});
+
+export const PEN_BUTTON = Object.freeze({
+    NONE: 0x00,
+    PRIMARY: 0x01,
+    SECONDARY: 0x02,
+    TERTIARY: 0x04,
+});
+
+export const PEN_ROT_UNKNOWN = 0xffff;
+export const PEN_TILT_UNKNOWN = 0xff;
 
 /**
  * 社区与内置插件声明入口（提供运行时基础校验与 IDE 类型推导）

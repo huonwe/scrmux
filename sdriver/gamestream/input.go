@@ -21,9 +21,13 @@ const (
 	magicMultiController   uint32 = 0x0000000C
 	magicHScroll           uint32 = 0x55000001
 	magicTouch             uint32 = 0x55000002
+	magicPen               uint32 = 0x55000003 // 新增：SS_PEN_MAGIC
 	magicControllerArrival uint32 = 0x55000004
 
 	ctrlChannelGamepadBase uint8 = 0x10
+
+	liRotUnknown  uint16 = 0xFFFF
+	liTiltUnknown uint8  = 0xFF
 )
 
 func (d *Driver) SendEvent(event sdriver.Event) error {
@@ -33,38 +37,26 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 	// log.Println("[gamestream] sending event:", event, "type:", fmt.Sprintf("%T", event))
 
 	switch e := event.(type) {
-	case *sdriver.TextEvent:
-		return d.sendTextEvent(e.Text)
 	case sdriver.TextEvent:
 		return d.sendTextEvent(e.Text)
-	case *sdriver.KeyEvent:
-		return d.sendKeyEvent(e)
 	case sdriver.KeyEvent:
-		return d.sendKeyEvent(&e)
-	case *sdriver.MouseEvent:
-		return d.sendMouseEvent(e)
+		return d.sendKeyEvent(e)
 	case sdriver.MouseEvent:
-		return d.sendMouseEvent(&e)
-	case *sdriver.AbsMouseEvent:
-		return d.sendAbsMouse(e)
+		return d.sendMouseEvent(e)
 	case sdriver.AbsMouseEvent:
-		return d.sendAbsMouse(&e)
-	case *sdriver.ScrollEvent:
-		return d.sendScrollEvent(e)
+		return d.sendAbsMouse(e)
 	case sdriver.ScrollEvent:
-		return d.sendScrollEvent(&e)
-	case *sdriver.TouchEvent:
-		return d.sendTouchEvent(e)
+		return d.sendScrollEvent(e)
 	case sdriver.TouchEvent:
-		return d.sendTouchEvent(&e)
-	case *sdriver.GamepadEvent:
-		return d.sendGamepadEvent(e)
+		return d.sendTouchEvent(e)
+	case sdriver.PenEvent:
+		return d.sendPenEvent(e)
 	case sdriver.GamepadEvent:
-		return d.sendGamepadEvent(&e)
-	case *sdriver.IDRReqEvent, sdriver.IDRReqEvent:
+		return d.sendGamepadEvent(e)
+	case sdriver.IDRReqEvent:
 		d.RequestIDR(true)
 		return nil
-	case sdriver.RequestRemoteRTTEvent, *sdriver.RequestRemoteRTTEvent:
+	case sdriver.RequestRemoteRTTEvent:
 		d.QueryRemoteRTT()
 		return nil
 	default:
@@ -120,7 +112,7 @@ func extractMouseButtons(mask uint32) []uint8 {
 	return btns
 }
 
-func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
+func (d *Driver) sendMouseEvent(e sdriver.MouseEvent) error {
 	dx := int16(e.DX)
 	dy := int16(e.DY)
 	if dx != 0 || dy != 0 {
@@ -168,7 +160,7 @@ func (d *Driver) sendMouseButtons(magic uint32, mask uint32) error {
 	return nil
 }
 
-func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
+func (d *Driver) sendAbsMouse(e sdriver.AbsMouseEvent) error {
 	// 1. 断触或切后台取消时，不移动光标（避免 (0,0) 跳变），直接释放所有已按下的键
 	if e.Action == sdriver.INPUT_ACTION_CANCEL {
 		if d.absButtons != 0 {
@@ -222,7 +214,7 @@ func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
 	return nil
 }
 
-func (d *Driver) sendScrollEvent(e *sdriver.ScrollEvent) error {
+func (d *Driver) sendScrollEvent(e sdriver.ScrollEvent) error {
 	if e.PosX > 0 || e.PosY > 0 {
 		log.Println("NOTE: GameStream scroll event can't have a position; ignoring PosX and PosY")
 	}
@@ -259,7 +251,7 @@ func (d *Driver) sendHScroll(amt int16) error {
 	return d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelMouse, true)
 }
 
-func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
+func (d *Driver) sendTouchEvent(e sdriver.TouchEvent) error {
 	// log.Println("[gamestream] sending touch event:", e)
 	var evType byte = 0x03 // LI_TOUCH_EVENT_MOVE
 	evType = toSunshineTouchEvent(e.Action)
@@ -281,7 +273,67 @@ func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
 	return d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelTouch, true)
 }
 
-func (d *Driver) sendGamepadEvent(e *sdriver.GamepadEvent) error {
+func (d *Driver) sendPenEvent(e sdriver.PenEvent) error {
+	evType := toSunshineTouchEvent(e.Action)
+	// log.Println("[gamestream] sending pen event:", e)
+
+	nx := float32(e.PosX) / 65535.0
+	ny := float32(e.PosY) / 65535.0
+
+	var pressure float32
+	if evType == 0x01 || evType == 0x03 { // DOWN 或 MOVE 传压感
+		pressure = float32(e.Pressure) / 65535.0
+	}
+
+	toolType := e.ToolType
+	if toolType > 0x02 {
+		toolType = 0x01 // 默认 LI_TOOL_TYPE_PEN
+	}
+
+	rotation := e.Rotation
+	if rotation > 360 && rotation != liRotUnknown {
+		rotation = liRotUnknown
+	}
+
+	tilt := e.Tilt
+	if tilt > 90 && tilt != liTiltUnknown {
+		tilt = liTiltUnknown
+	}
+
+	// SS_PEN_PACKET (36 bytes):
+	// [0:4]   size (BE uint32 = 32)
+	// [4:8]   magic (LE uint32 = 0x55000003)
+	// [8]     eventType (uint8)
+	// [9]     toolType (uint8: 0=Unknown, 1=Pen, 2=Eraser)
+	// [10]    penButtons (uint8: 1=Primary, 2=Secondary, 4=Tertiary)
+	// [11]    zero (uint8 = 0)
+	// [12:16] x (LE float32, 0.0~1.0)
+	// [16:20] y (LE float32, 0.0~1.0)
+	// [20:24] pressureOrDistance (LE float32)
+	// [24:26] rotation (LE uint16, 0..360 or 0xFFFF)
+	// [26]    tilt (uint8, 0..90 or 0xFF)
+	// [27]    zero2 (uint8 = 0)
+	// [28:32] contactAreaMajor (LE float32 = 0)
+	// [32:36] contactAreaMinor (LE float32 = 0)
+	pkt := make([]byte, 36)
+	binary.BigEndian.PutUint32(pkt[0:4], 32)
+	binary.LittleEndian.PutUint32(pkt[4:8], magicPen)
+	pkt[8] = evType
+	pkt[9] = toolType
+	pkt[10] = e.Buttons
+	// pkt[11] = 0
+	binary.LittleEndian.PutUint32(pkt[12:16], math.Float32bits(nx))
+	binary.LittleEndian.PutUint32(pkt[16:20], math.Float32bits(ny))
+	binary.LittleEndian.PutUint32(pkt[20:24], math.Float32bits(pressure))
+	binary.LittleEndian.PutUint16(pkt[24:26], rotation)
+	pkt[26] = tilt
+	// pkt[27] = 0
+	// pkt[28:36] contactAreaMajor / Minor 保持 0
+
+	return d.ctrl.send(ctrlTypeInputData, pkt, ctrlChannelPen, true)
+}
+
+func (d *Driver) sendGamepadEvent(e sdriver.GamepadEvent) error {
 	num := e.ControllerNumber & 0x03
 	ch := ctrlChannelGamepadBase + num
 
@@ -351,16 +403,20 @@ func mapMouseButton(buttons uint32) byte {
 // SunshineDriver：在发送给 Sunshine / limelight 前做一次枚举映射
 func toSunshineTouchEvent(action uint8) uint8 {
 	switch action {
-	case 0: // 统一 DOWN -> Sunshine LI_TOUCH_EVENT_DOWN
+	case 0: // DOWN -> LI_TOUCH_EVENT_DOWN
 		return 0x01
-	case 1: // 统一 UP   -> Sunshine LI_TOUCH_EVENT_UP
+	case 1: // UP -> LI_TOUCH_EVENT_UP
 		return 0x02
-	case 2: // 统一 MOVE -> Sunshine LI_TOUCH_EVENT_MOVE (或悬停 0x00)
+	case 2: // MOVE -> LI_TOUCH_EVENT_MOVE
 		return 0x03
-	case 3: // 统一 CANCEL -> Sunshine LI_TOUCH_EVENT_CANCEL
+	case 3: // CANCEL -> LI_TOUCH_EVENT_CANCEL
 		return 0x04
-	case 4: // 统一 HOVER -> Sunshine LI_TOUCH_EVENT_HOVER
+	case 4: // HOVER -> LI_TOUCH_EVENT_HOVER
 		return 0x00
+	case 5: // BUTTON_ONLY -> LI_TOUCH_EVENT_BUTTON_ONLY
+		return 0x05
+	case 6: // HOVER_LEAVE -> LI_TOUCH_EVENT_HOVER_LEAVE
+		return 0x06
 	default:
 		return 0x00
 	}

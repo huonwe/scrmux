@@ -17,6 +17,7 @@ const (
 	EVENT_TYPE_MOUSE  EventType = 0x01
 	EVENT_TYPE_TOUCH  EventType = 0x02
 	EVENT_TYPE_SCROLL EventType = 0x03
+	EVENT_TYPE_PEN    EventType = 0x04
 
 	// Clipboard Events Agent -> Driver
 	EVENT_TYPE_GET_CLIPBOARD EventType = 0x08
@@ -57,10 +58,26 @@ const (
 
 // 鼠标动作枚举
 const (
-	INPUT_ACTION_DOWN   uint8 = 0
-	INPUT_ACTION_UP     uint8 = 1
-	INPUT_ACTION_MOVE   uint8 = 2
-	INPUT_ACTION_CANCEL uint8 = 3
+	INPUT_ACTION_DOWN        uint8 = 0
+	INPUT_ACTION_UP          uint8 = 1
+	INPUT_ACTION_MOVE        uint8 = 2
+	INPUT_ACTION_CANCEL      uint8 = 3
+	INPUT_ACTION_HOVER       uint8 = 4
+	INPUT_ACTION_BUTTON_ONLY uint8 = 5 // 新增：悬停/静止时仅侧键变化
+	INPUT_ACTION_HOVER_LEAVE uint8 = 6 // 新增：笔尖离开感应区（非常重要）
+)
+
+const (
+	PEN_TOOL_UNKNOWN uint8 = 0x00
+	PEN_TOOL_PEN     uint8 = 0x01
+	PEN_TOOL_ERASER  uint8 = 0x02
+
+	PEN_BTN_PRIMARY   uint8 = 0x01 // 第一侧键 (对应浏览器 buttons & 2)
+	PEN_BTN_SECONDARY uint8 = 0x02 // 第二侧键
+	PEN_BTN_TERTIARY  uint8 = 0x04 // 第三侧键
+
+	PEN_ROT_UNKNOWN  uint16 = 0xFFFF
+	PEN_TILT_UNKNOWN uint8  = 0xFF
 )
 
 const (
@@ -123,6 +140,21 @@ type TouchEvent struct {
 
 func (e TouchEvent) Type() EventType {
 	return EVENT_TYPE_TOUCH
+}
+
+type PenEvent struct {
+	Action   uint8  // DOWN / UP / MOVE / CANCEL / HOVER / BUTTON_ONLY / HOVER_LEAVE
+	ToolType uint8  // 0=Unknown, 1=Pen, 2=Eraser
+	Buttons  uint8  // Bitmask: 1=Primary, 2=Secondary, 4=Tertiary
+	PosX     uint16 // 0..65535
+	PosY     uint16 // 0..65535
+	Pressure uint16 // 0..65535（Hover 时可传 0）
+	Rotation uint16 // 0..360 度，未知传 0xFFFF
+	Tilt     uint8  // 0..90 度（与屏幕法线夹角），未知传 0xFF
+}
+
+func (e PenEvent) Type() EventType {
+	return EVENT_TYPE_PEN
 }
 
 type MouseEvent struct {

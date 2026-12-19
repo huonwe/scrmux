@@ -70,16 +70,16 @@ func TestControlErrors(t *testing.T) {
 		}
 	}
 	d.controlConn = &testControlConn{short: true}
-	if err := d.SendTextEvent(&sdriver.TextEvent{Text: "x"}); !errors.Is(err, io.ErrShortWrite) {
+	if err := d.SendTextEvent(sdriver.TextEvent{Text: "x"}); !errors.Is(err, io.ErrShortWrite) {
 		t.Fatalf("short write: %v", err)
 	}
 	conn := &testControlConn{}
 	d.controlConn = conn
-	if err := d.SendTextEvent(&sdriver.TextEvent{Text: string([]byte{0xff})}); err == nil || !bytes.Equal(conn.written, nil) {
+	if err := d.SendTextEvent(sdriver.TextEvent{Text: string([]byte{0xff})}); err == nil || !bytes.Equal(conn.written, nil) {
 		t.Fatalf("invalid UTF-8: err=%v written=%x", err, conn.written)
 	}
 	d.controlConn = nil
-	if err := d.SendTextEvent(&sdriver.TextEvent{Text: "x"}); err == nil {
+	if err := d.SendTextEvent(sdriver.TextEvent{Text: "x"}); err == nil {
 		t.Fatal("expected unavailable connection error")
 	}
 }
