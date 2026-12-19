@@ -25,39 +25,26 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 		return errors.New("vnc: control connection is not available")
 	}
 	if d.cfg.viewOnly {
-		if _, ok := event.(*sdriver.IDRReqEvent); !ok {
+		if _, ok := event.(sdriver.IDRReqEvent); !ok {
 			if _, ok2 := event.(sdriver.IDRReqEvent); !ok2 {
 				return nil
 			}
 		}
 	}
-
 	switch e := event.(type) {
-	case *sdriver.TextEvent:
-		return d.sendTextEvent(e.Text)
 	case sdriver.TextEvent:
 		return d.sendTextEvent(e.Text)
-	case *sdriver.KeyEvent:
-		return d.sendKeyEvent(e)
 	case sdriver.KeyEvent:
-		return d.sendKeyEvent(&e)
-	case *sdriver.MouseEvent:
-		return d.sendMouseEvent(e)
+		return d.sendKeyEvent(e)
 	case sdriver.MouseEvent:
-		return d.sendMouseEvent(&e)
-	case *sdriver.AbsMouseEvent:
-		return d.sendAbsMouse(e)
+		return d.sendMouseEvent(e)
 	case sdriver.AbsMouseEvent:
-		return d.sendAbsMouse(&e)
-	case *sdriver.ScrollEvent:
-		return d.sendScrollEvent(e)
+		return d.sendAbsMouse(e)
 	case sdriver.ScrollEvent:
-		return d.sendScrollEvent(&e)
-	case *sdriver.TouchEvent:
-		return d.sendTouchEvent(e)
+		return d.sendScrollEvent(e)
 	case sdriver.TouchEvent:
-		return d.sendTouchEvent(&e)
-	case *sdriver.IDRReqEvent, sdriver.IDRReqEvent:
+		return d.sendTouchEvent(e)
+	case sdriver.IDRReqEvent:
 		d.RequestIDR(true)
 		return nil
 	default:
@@ -103,7 +90,7 @@ var vncModTable = []struct {
 	{ametaMetaMask, vncModMeta, xkSuperL},
 }
 
-func (d *Driver) sendKeyEvent(e *sdriver.KeyEvent) error {
+func (d *Driver) sendKeyEvent(e sdriver.KeyEvent) error {
 	baseKeySym := androidKeyToKeySym(e.KeyCode)
 	if baseKeySym == 0 {
 		return fmt.Errorf("vnc: unsupported Android key code %d", e.KeyCode)
@@ -284,7 +271,7 @@ func (d *Driver) sendTextEvent(text string) error {
 	return nil
 }
 
-func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
+func (d *Driver) sendMouseEvent(e sdriver.MouseEvent) error {
 	d.fbMu.RLock()
 	w, h := d.fbWidth, d.fbHeight
 	d.fbMu.RUnlock()
@@ -334,7 +321,7 @@ func (d *Driver) sendMouseEvent(e *sdriver.MouseEvent) error {
 	return nil
 }
 
-func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
+func (d *Driver) sendAbsMouse(e sdriver.AbsMouseEvent) error {
 	d.fbMu.RLock()
 	w, h := d.fbWidth, d.fbHeight
 	d.fbMu.RUnlock()
@@ -366,7 +353,7 @@ func (d *Driver) sendAbsMouse(e *sdriver.AbsMouseEvent) error {
 	return d.rfb.sendPointerEvent(d.buttonMask, d.mouseX, d.mouseY)
 }
 
-func (d *Driver) sendScrollEvent(e *sdriver.ScrollEvent) error {
+func (d *Driver) sendScrollEvent(e sdriver.ScrollEvent) error {
 	d.inputMu.Lock()
 	defer d.inputMu.Unlock()
 	// log.Println("Scroll event:", e)
@@ -384,7 +371,7 @@ func (d *Driver) sendScrollEvent(e *sdriver.ScrollEvent) error {
 }
 
 // sendTouchEvent 将单指触控转换为 VNC 左键指针拖拽，保证移动端触控可用。
-func (d *Driver) sendTouchEvent(e *sdriver.TouchEvent) error {
+func (d *Driver) sendTouchEvent(e sdriver.TouchEvent) error {
 	if e.PointerID != 0 {
 		return nil
 	}
