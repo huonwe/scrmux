@@ -121,7 +121,7 @@ sudo apt update && sudo apt install -y adb ffmpeg
 
 # 2. Download the latest scrmux binary (amd64) and default config:
 mkdir -p scrmux/data && cd scrmux
-curl -fL https://github.com/huonwe/scrmux/releases/latest/download/scrmux-linux-amd64 -o scrmux
+curl -fL https://github.com/scrmux/scrmux/releases/latest/download/scrmux-linux-amd64 -o scrmux
 curl -fsSL https://raw.githubusercontent.com/huonwe/scrmux/main/config.yml -o ./data/config.yml
 chmod +x scrmux
 
