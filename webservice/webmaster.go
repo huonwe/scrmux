@@ -100,6 +100,13 @@ func (wm *WebMaster) setRouter() {
 	r.GET("/", func(ctx *gin.Context) {
 		ctx.Redirect(302, "/console")
 	})
+	r.GET("/version", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"version":    consts.VERSION,
+			"commit":     consts.COMMIT,
+			"build_time": consts.BUILD_TIME,
+		})
+	})
 
 	r.GET("/login", wm.handleLoginUI)
 	r.POST("/api/login", wm.handleLogin)

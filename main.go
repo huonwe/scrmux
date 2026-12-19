@@ -39,6 +39,9 @@ func main() {
 		fmt.Printf("scrmux %s (commit: %s, built at: %s)\n", Version, Commit, BuildTime)
 		return
 	}
+	consts.VERSION = Version
+	consts.COMMIT = Commit
+	consts.BUILD_TIME = BuildTime
 	gin.SetMode(gin.ReleaseMode)
 
 	var DATA_DIR string

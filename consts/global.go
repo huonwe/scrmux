@@ -2,6 +2,10 @@ package consts
 
 import "database/sql"
 
+var VERSION = "dev"
+var COMMIT = "none"
+var BUILD_TIME = "unknown"
+
 var DATA_DIR string
 
 var UDP_RANGE_START uint16

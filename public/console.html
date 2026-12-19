@@ -18,7 +18,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="/static/console.css">
-    
+
     <script type="importmap">
     {
         "imports": {
@@ -168,12 +168,90 @@
 
     </main>
 
+    <!-- Build Info Footer -->
+    <footer id="buildInfoFooter" class="hidden w-full border-t border-[#28292a] px-4 py-4 md:px-8">
+        <div id="buildInfo"
+            class="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-2 text-xs font-mono text-gray-500">
+        </div>
+    </footer>
+
     <!-- Toast Container -->
     <div id="toast-container"></div>
     <script type="module">
         import { initFeedbackToast } from "/static/feedback.js";
-        initFeedbackToast({ repoUrl: "https://github.com/huonwe/scrmux" });
+        import { initReleaseChecker } from "/static/release-checker.js";
 
+        const repoUrl = "https://github.com/huonwe/scrmux";
+        initFeedbackToast({ repoUrl });
+
+        async function loadBuildInfo() {
+            const footer = document.getElementById("buildInfoFooter");
+            const container = document.getElementById("buildInfo");
+            if (!footer || !container) return;
+
+            try {
+                const res = await fetch("/version");
+                if (!res.ok) return;
+
+                const { version, commit, build_time: buildTime } = await res.json();
+
+                // 触发版本检查与更新说明弹窗
+                if (version) {
+                    initReleaseChecker({ repoUrl, currentVersion: version });
+                }
+
+                const items = [];
+
+                if (version) {
+                    const el = document.createElement("span");
+                    el.textContent = version;
+                    el.title = `Version: ${version}`;
+                    items.push(el);
+                }
+
+                if (commit) {
+                    const shortCommit = commit.length > 7 ? commit.slice(0, 7) : commit;
+                    const isGitHash = /^[0-9a-f]{7,40}$/i.test(commit);
+                    const el = document.createElement(isGitHash ? "a" : "span");
+                    el.textContent = shortCommit;
+                    el.title = `Commit: ${commit}`;
+                    if (isGitHash) {
+                        el.href = `${repoUrl}/commit/${commit}`;
+                        el.target = "_blank";
+                        el.rel = "noopener noreferrer";
+                        el.className = "hover:text-white transition-colors";
+                    }
+                    items.push(el);
+                }
+
+                if (buildTime) {
+                    const el = document.createElement("time");
+                    el.dateTime = buildTime;
+                    el.textContent = buildTime;
+                    el.title = `Build Time: ${buildTime}`;
+                    items.push(el);
+                }
+
+                if (items.length === 0) return;
+
+                container.replaceChildren();
+                items.forEach((node, index) => {
+                    if (index > 0) {
+                        const sep = document.createElement("span");
+                        sep.textContent = "·";
+                        sep.setAttribute("aria-hidden", "true");
+                        container.appendChild(sep);
+                    }
+                    container.appendChild(node);
+                });
+
+                footer.classList.remove("hidden");
+            } catch {
+                // 获取版本信息失败时保持隐藏
+            }
+        }
+
+        loadBuildInfo();
     </script>
 </body>
 
