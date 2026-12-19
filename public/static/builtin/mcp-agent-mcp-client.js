@@ -9,42 +9,18 @@ const BUILTIN_CAPTURE_TOOLS = [
     {
         name: 'scrmux_direct_screenshot',
         description:
-            'Overlay an in-image normalized 0-1000 coordinate grid and edge rulers directly inside the screenshot (default false).',
+            'Capture the live remote screen directly from the local canvas as a JPEG image in a normalized 0-1000 coordinate space (top-left is 0,0; bottom-right is 1000,1000). Call before acting to inspect the UI and after actions to verify results.',
         parameters: {
             type: 'object',
             properties: {
                 grid: {
                     type: 'boolean',
                     description:
-                        'Overlay a normalized 0-1000 coordinate grid and outer rulers on the screenshot (default false).',
+                        'Overlay an in-image normalized 0-1000 coordinate grid directly on the screenshot: major solid cyan lines every 100 units, minor dashed lines every 50 units, top/left edge labels (100-900), and center intersection labels (x,y) at multiples of 200 (default false). Set true for precise clicking/dragging; false for an unobstructed view.',
                 },
             },
         },
     },
-
-    // {
-    //     name: 'scrmux_find_similar',
-    //     description:
-    //         'Find all on-screen occurrences visually matching a reference sample box [x1, y1, x2, y2] in normalized coordinates (0-1000). Useful for locating repeated icons, game items, checkboxes, or list buttons in one pass. Returns center coordinates (x, y), bounding boxes, similarity scores, and an annotated preview.',
-    //     parameters: {
-    //         type: 'object',
-    //         properties: {
-    //             x1: { type: 'number', description: 'Template left X (0-1000)' },
-    //             y1: { type: 'number', description: 'Template top Y (0-1000)' },
-    //             x2: { type: 'number', description: 'Template right X (0-1000)' },
-    //             y2: { type: 'number', description: 'Template bottom Y (0-1000)' },
-    //             threshold: {
-    //                 type: 'number',
-    //                 description: 'Similarity threshold between 0.5 and 0.99 (default 0.85; lower to ~0.78 if slight background variation exists)',
-    //             },
-    //             max_matches: {
-    //                 type: 'number',
-    //                 description: 'Maximum matches to return (default 20, max 50)',
-    //             },
-    //         },
-    //         required: ['x1', 'y1', 'x2', 'y2'],
-    //     },
-    // }
 ];
 /**
  * 创建 MCP Streamable HTTP 客户端

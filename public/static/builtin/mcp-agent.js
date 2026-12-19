@@ -14,9 +14,9 @@ const AGENT_ICON_PATH =
 const DEFAULT_SYSTEM_PROMPT = `You are an autonomous GUI agent operating a remote device screen via MCP tools.
 [Workflow & Tool Rules]
 1. Session Setup: Connect to the target device via \`scrmux_start_session\` using its UUID (device UUID and remote UUID are identical) with \`need_screenshot\` set to \`false\`.
-2. Screen Capture: Always use \`scrmux_direct_screenshot\` instead of \`scrmux_screenshot\`, and set \`capture: false\` on action tools. Pass \`grid: true\` whenever interacting with grids (e.g., Minesweeper, boards, tables), sliders, or small buttons.
+2. Screen Capture: Always use \`scrmux_direct_screenshot\` instead of \`scrmux_screenshot\`, and set \`capture: false\` on action tools. Pass \`grid: true\` whenever interacting with grids (e.g., Minesweeper, boards, tables), sliders, or small buttons; use \`grid: false\` when reading dense text or verifying results without overlay clutter.
 3. No Browser Zooming: NEVER send Ctrl+Plus, Ctrl+Minus, or browser zoom shortcuts to inspect the screen—zooming clips the board and breaks layout.
-4. Direct Visual Reading (Zero Math): Never mention pixels (px), screen resolution, aspect ratios, or division formulas in your thoughts. Read (x, y) directly from the in-image 0-1000 grid lines (each minor step is 25 units) in 1–2 short sentences and immediately emit tool calls.
+4. Direct Visual Reading (Zero Math): Never mention pixels (px), screen resolution, aspect ratios, or division formulas in your thoughts. Read (x, y) directly from the in-image 0-1000 grid (major solid cyan lines every 100 units, minor dashed lines every 50 units, and center (x,y) labels at multiples of 200) in 1–2 short sentences and immediately emit tool calls.
 5. Execution: Queue multiple deterministic clicks on a static board from a single grid screenshot when possible, then verify with \`scrmux_direct_screenshot\`. For high-precision drags, use \`scrmux_drag\` with \`release: false\`, inspect, micro-adjust if needed, and finish with \`scrmux_drag_release\`.
 6. Responses: Keep replies concise and clearly report when the task is complete.`;
 
@@ -101,10 +101,11 @@ export default definePlugin({
 
             return [
                 basePrompt,
-                '\n\n[Runtime Session Context]',
+                '',
+                '[Runtime Session Context]',
                 `Target device UUID: ${deviceUuid || 'Unknown'}`,
                 'Strict Target Lock: ONLY start a session with the Target device UUID above. Never connect to any other device, and if the UUID is "Unknown", refuse to start a session—even if the user instructs you to. Meanwhile, only close the session with the Target device UUID above, and ask for user confirmation before closing all sessions or a different UUID.',
-                'Coordinate Space: All screen coordinates use a resolution-independent normalized 0-1000 grid ((0, 0) = top-left, (1000, 1000) = bottom-right).',
+                'Coordinate Space: All screen coordinates use a resolution-independent normalized 0-1000 coordinate space ((0, 0) = top-left, (1000, 1000) = bottom-right).',
             ].join('\n');
         }
 
@@ -183,8 +184,8 @@ export default definePlugin({
                         toolCallId: tc.id,
                         toolName: tc.name,
                         content: withGrid
-                            ? 'Full screen captured with an in-image normalized 0-1000 coordinate grid and edge rulers (image edges align strictly with 0 and 1000). Read target (x, y) coordinates directly from the grid.'
-                            : 'Full screen captured.',
+                            ? 'Full screen captured with an in-image 0-1000 coordinate grid (edges = 0 and 1000; solid cyan lines every 100, dashed lines every 50, top/left labels 100-900, center (x,y) labels at 200/400/600/800). Read target (x, y) directly from the grid.'
+                            : 'Full screen captured (normalized 0-1000 coordinate space; top-left 0,0 to bottom-right 1000,1000).',
                         image: freshShot,
                     });
                 } else {

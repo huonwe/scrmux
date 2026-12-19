@@ -376,7 +376,7 @@ func (m *MCPManager) InitTools() {
 
 		hint := "Current screen captured (normalized coordinate space: 0-1000; top-left is 0,0, bottom-right is 1000,1000)."
 		if args.Grid {
-			hint = "Current screen captured with a 10x10 coordinate grid (0-1000 normalized space; lines every 100 units labeled 100-900; X increases left-to-right, Y increases top-to-bottom). Interpolate between grid lines to calculate click/touch coordinates."
+			hint = "Current screen captured with a 0-1000 coordinate grid: major solid cyan lines every 100 units, minor dashed lines every 50 units, edge labels (100-900) on top/left, and center intersection labels (x,y) at multiples of 200. Interpolate between grid lines to calculate click/touch coordinates."
 		}
 
 		return &mcp.CallToolResult{

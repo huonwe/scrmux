@@ -11,14 +11,15 @@ function drawContrastLine(g, x1, y1, x2, y2, isMajor) {
     g.save();
     if (!isMajor) g.setLineDash([4, 4]);
 
-    g.strokeStyle = isMajor ? 'rgba(0, 0, 0, 0.35)' : 'rgba(0, 0, 0, 0.22)';
-    g.lineWidth = isMajor ? 2 : 1.5;
+    // 3px 深色描边 + 1px 亮芯，配合 .5 坐标对齐可形成对称 1px 描边
+    g.strokeStyle = isMajor ? 'rgba(0, 0, 0, 0.35)' : 'rgba(0, 0, 0, 0.20)';
+    g.lineWidth = isMajor ? 3 : 2;
     g.beginPath();
     g.moveTo(x1, y1);
     g.lineTo(x2, y2);
     g.stroke();
 
-    g.strokeStyle = isMajor ? 'rgba(56, 189, 248, 0.55)' : 'rgba(255, 255, 255, 0.32)';
+    g.strokeStyle = isMajor ? 'rgba(56, 189, 248, 0.60)' : 'rgba(255, 255, 255, 0.32)';
     g.lineWidth = 1;
     g.beginPath();
     g.moveTo(x1, y1);
@@ -33,17 +34,17 @@ function drawContrastLine(g, x1, y1, x2, y2, isMajor) {
  * @param {number} boxX
  * @param {number} boxY
  * @param {string} label
+ * @param {number} [boxH]
  */
-function drawInnerBadge(g, boxX, boxY, label) {
+function drawInnerBadge(g, boxX, boxY, label, boxH = 16) {
     const tw = g.measureText(label).width;
-    const padX = 3;
-    const boxW = tw + padX * 2;
-    const boxH = 12;
+    const padX = 4;
+    const boxW = Math.ceil(tw) + padX * 2;
 
-    g.fillStyle = 'rgba(15, 23, 42, 0.62)';
+    g.fillStyle = 'rgba(15, 23, 42, 0.68)';
     g.fillRect(boxX, boxY, boxW, boxH);
     g.fillStyle = '#f8fafc';
-    g.fillText(label, boxX + padX, boxY + boxH / 2);
+    g.fillText(label, boxX + padX, boxY + boxH / 2 + 0.5);
 }
 
 /**
@@ -70,43 +71,46 @@ export function captureCanvasSnapshot(canvas, maxDim = 1280, grid = false) {
 
     if (grid) {
         // 1. 内部网格线（每 50 单位次虚线，每 100 单位主实线）
-        for (let v = 25; v < 1000; v += 25) {
+        for (let v = 50; v < 1000; v += 50) {
             const isMajor = v % 100 === 0;
-            const px = (v / 1000) * drawW;
-            const py = (v / 1000) * drawH;
+            const px = Math.round((v / 1000) * drawW) + 0.5;
+            const py = Math.round((v / 1000) * drawH) + 0.5;
             drawContrastLine(g, px, 0, px, drawH, isMajor);
             drawContrastLine(g, 0, py, drawW, py, isMajor);
         }
 
         // 2. 顶部内侧 X 轴刻度标签（100..900）
-        g.font = 'bold 10px monospace';
+        const edgeBoxH = 16;
+        g.font = 'bold 12px monospace';
         g.textAlign = 'left';
         g.textBaseline = 'middle';
 
         for (let x = 100; x <= 900; x += 100) {
             const px = (x / 1000) * drawW;
             const label = String(x);
-            const boxW = g.measureText(label).width + 6;
-            const boxX = Math.max(2, Math.min(drawW - boxW - 2, px - boxW / 2));
-            drawInnerBadge(g, boxX, 2, label);
+            const boxW = Math.ceil(g.measureText(label).width) + 8;
+            const boxX = Math.round(Math.max(2, Math.min(drawW - boxW - 2, px - boxW / 2)));
+            drawInnerBadge(g, boxX, 2, label, edgeBoxH);
         }
 
-        // 3. 左侧内侧 Y 轴刻度标签（100..900，与顶部 100 错开无重叠）
+        // 3. 左侧内侧 Y 轴刻度标签（100..900）
         for (let y = 100; y <= 900; y += 100) {
             const py = (y / 1000) * drawH;
             const label = String(y);
-            const boxH = 12;
-            const boxY = Math.max(2, Math.min(drawH - boxH - 2, py - boxH / 2));
-            drawInnerBadge(g, 2, boxY, label);
+            const boxY = Math.round(Math.max(2, Math.min(drawH - edgeBoxH - 2, py - edgeBoxH / 2)));
+            drawInnerBadge(g, 2, boxY, label, edgeBoxH);
         }
 
-        // 4. 中部主交叉点（200/400/600/800）迷你坐标提示，方便屏幕中央直接读数
-        g.font = '9px monospace';
+        // 4. 中部主交叉点（200/400/600/800）坐标提示，方便屏幕中央直接读数
+        const innerBoxH = 15;
+        g.font = 'bold 11px monospace';
         for (let y = 200; y <= 800; y += 200) {
             for (let x = 200; x <= 800; x += 200) {
-                const px = (x / 1000) * drawW + 3;
-                const py = (y / 1000) * drawH + 2;
-                drawInnerBadge(g, px, py, `${x},${y}`);
+                const label = `${x},${y}`;
+                const boxW = Math.ceil(g.measureText(label).width) + 8;
+                const px = Math.round(Math.min(drawW - boxW - 2, (x / 1000) * drawW + 3));
+                const py = Math.round(Math.min(drawH - innerBoxH - 2, (y / 1000) * drawH + 3));
+                drawInnerBadge(g, px, py, label, innerBoxH);
             }
         }
     }

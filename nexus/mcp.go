@@ -54,28 +54,30 @@ func (v *ViewSession) Capture(grid bool) ([]byte, error) {
 	if !v.needScreenshot {
 		return nil, errors.New("You must set 'need_screenshot' to true to use 'screenshot'. Use 'scrmux_direct_screenshot' instead if you can.")
 	}
+
+	var jpg []byte
 	state := v.getMCPState()
-	if jpg, ok := state.latest.Load().([]byte); ok && len(jpg) > 0 {
-		if grid {
-			return overlayCoordinateGrid(jpg, 10)
+	if cached, ok := state.latest.Load().([]byte); ok && len(cached) > 0 {
+		jpg = cached
+	} else {
+		select {
+		case <-state.ready:
+			if cached, ok := state.latest.Load().([]byte); ok && len(cached) > 0 {
+				jpg = cached
+			} else {
+				return nil, errors.New("no frame available")
+			}
+		case <-v.done:
+			return nil, errors.New("session closed")
+		case <-time.After(captureTimeout):
+			return nil, errors.New("capture timed out waiting for first frame")
 		}
-		return jpg, nil
 	}
 
-	select {
-	case <-state.ready:
-		if jpg, ok := state.latest.Load().([]byte); ok && len(jpg) > 0 {
-			if grid {
-				return overlayCoordinateGrid(jpg, 10)
-			}
-			return jpg, nil
-		}
-		return nil, errors.New("no frame available")
-	case <-v.done:
-		return nil, errors.New("session closed")
-	case <-time.After(captureTimeout):
-		return nil, errors.New("capture timed out waiting for first frame")
+	if grid {
+		return overlayCoordinateGrid(jpg)
 	}
+	return jpg, nil
 }
 
 type residentFFmpeg struct {
