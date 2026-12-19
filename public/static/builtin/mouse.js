@@ -1,7 +1,8 @@
-// /static/capabilities/mouse.js
+// /static/builtin/mouse.js
 import { definePlugin, INPUT_ACTION, MOUSE_BUTTON } from '@scrmux/sdk';
 
 const MOUSE_SENSITIVITY = 1.0;
+const MAX_SINGLE_DELTA = 500;
 
 const ALL_MOUSE_BUTTON_BITS = [
     MOUSE_BUTTON.LEFT,    // 1
@@ -25,7 +26,7 @@ function getMouseButtonMask(button) {
 export default definePlugin({
     id: 'scrmux.builtin.mouse',
     name: 'Pointer Lock Mouse',
-    version: '1.0.0',
+    version: '1.1.0',
     description: 'Relative mouse movement, multi-button clicks, and wheel forwarding via Pointer Lock.',
     author: 'scrmux',
     match: {
@@ -40,16 +41,12 @@ export default definePlugin({
         if (!surface) return;
 
         let mouseButtonsMask = 0; // Bitmask: 1=Left, 2=Right, 4=Middle, 8=Back, 16=Forward
-        const pendingMovement = { x: 0, y: 0, wheelY: 0 };
-        let rafId = null;
         let accumX = 0;
         let accumY = 0;
+        let accumWheelX = 0;
+        let accumWheelY = 0;
 
         function resetAndReleaseButtons() {
-            if (rafId !== null) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-            }
             if (mouseButtonsMask !== 0) {
                 for (const bit of ALL_MOUSE_BUTTON_BITS) {
                     if (mouseButtonsMask & bit) {
@@ -58,54 +55,17 @@ export default definePlugin({
                 }
                 mouseButtonsMask = 0;
             }
-            pendingMovement.x = 0;
-            pendingMovement.y = 0;
-            pendingMovement.wheelY = 0;
             accumX = 0;
             accumY = 0;
+            accumWheelX = 0;
+            accumWheelY = 0;
+        }
+        function normalizeWheelTo120(delta, deltaMode) {
+            if (deltaMode === WheelEvent.DOM_DELTA_LINE) return delta * 40;
+            if (deltaMode === WheelEvent.DOM_DELTA_PAGE) return delta * 360;
+            return delta * 1.2;
         }
 
-        function flushPendingEvents(actionType = INPUT_ACTION.MOVE, buttonsOverride) {
-            if (rafId !== null) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-            }
-
-            if (
-                actionType === INPUT_ACTION.MOVE &&
-                pendingMovement.x === 0 &&
-                pendingMovement.y === 0 &&
-                pendingMovement.wheelY === 0
-            ) {
-                return;
-            }
-
-            accumX += pendingMovement.x * MOUSE_SENSITIVITY;
-            accumY += pendingMovement.y * MOUSE_SENSITIVITY;
-            const dx = Math.trunc(accumX);
-            const dy = Math.trunc(accumY);
-            accumX -= dx;
-            accumY -= dy;
-
-            const wheel = pendingMovement.wheelY;
-            const buttons = buttonsOverride !== undefined ? buttonsOverride : mouseButtonsMask;
-
-            if (dx !== 0 || dy !== 0 || wheel !== 0 || actionType !== INPUT_ACTION.MOVE) {
-                ctx.net.sendMouse(actionType, dx, dy, buttons, 0, wheel * 120);
-            }
-
-            pendingMovement.x = 0;
-            pendingMovement.y = 0;
-            pendingMovement.wheelY = 0;
-        }
-
-        function scheduleSend() {
-            if (rafId !== null) return;
-            rafId = requestAnimationFrame(() => {
-                rafId = null;
-                flushPendingEvents(INPUT_ACTION.MOVE);
-            });
-        }
 
         // 注册到 'mouse' 互斥槽位：仅在真正进入 Pointer Lock 时激活，
         // 未锁定时保持空闲，允许 touch.js 的鼠标模拟单点触控正常工作
@@ -138,7 +98,17 @@ export default definePlugin({
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     ctx.screen.requestPointerLock();
+                    return;
                 }
+
+                e.preventDefault();
+                e.stopPropagation();
+
+                const pressingMask = getMouseButtonMask(e.button);
+                if (pressingMask === MOUSE_BUTTON.NONE) return;
+
+                mouseButtonsMask |= pressingMask;
+                ctx.net.sendMouse(INPUT_ACTION.DOWN, 0, 0, pressingMask, 0, 0);
             },
             { signal: ctx.signal }
         );
@@ -154,37 +124,28 @@ export default definePlugin({
             (e) => {
                 if (!ctx.screen.isPointerLocked()) return;
 
-                // 浏览器显示所有物理按键均已松开，但内部掩码仍有残留时，强制释放
                 if (e.buttons === 0 && mouseButtonsMask !== 0) {
                     resetAndReleaseButtons();
                 }
 
-                const dx = e.movementX || e.mozMovementX || e.webkitMovementX || 0;
-                const dy = e.movementY || e.mozMovementY || e.webkitMovementY || 0;
-                pendingMovement.x += dx;
-                pendingMovement.y += dy;
-                scheduleSend();
+                const rawDx = e.movementX || e.mozMovementX || e.webkitMovementX || 0;
+                const rawDy = e.movementY || e.mozMovementY || e.webkitMovementY || 0;
+                if (Math.abs(rawDx) > MAX_SINGLE_DELTA || Math.abs(rawDy) > MAX_SINGLE_DELTA) return;
+
+                accumX += rawDx * MOUSE_SENSITIVITY;
+                accumY += rawDy * MOUSE_SENSITIVITY;
+                const dx = Math.trunc(accumX);
+                const dy = Math.trunc(accumY);
+
+                if (dx !== 0 || dy !== 0) {
+                    accumX -= dx;
+                    accumY -= dy;
+                    ctx.net.sendMouse(INPUT_ACTION.MOVE, dx, dy, mouseButtonsMask, 0, 0);
+                }
             },
             { signal: ctx.signal }
         );
 
-        surface.addEventListener(
-            'mousedown',
-            (e) => {
-                if (!ctx.screen.isPointerLocked()) return;
-                e.preventDefault();
-                e.stopPropagation();
-
-                flushPendingEvents(INPUT_ACTION.MOVE);
-
-                const pressingMask = getMouseButtonMask(e.button);
-                if (pressingMask === MOUSE_BUTTON.NONE) return;
-
-                mouseButtonsMask |= pressingMask;
-                ctx.net.sendMouse(INPUT_ACTION.DOWN, 0, 0, pressingMask, 0, 0);
-            },
-            { signal: ctx.signal }
-        );
 
         surface.addEventListener(
             'mouseup',
@@ -192,8 +153,6 @@ export default definePlugin({
                 if (!ctx.screen.isPointerLocked()) return;
                 e.preventDefault();
                 e.stopPropagation();
-
-                flushPendingEvents(INPUT_ACTION.MOVE);
 
                 const releasingMask = getMouseButtonMask(e.button);
                 if (releasingMask === MOUSE_BUTTON.NONE) return;
@@ -209,9 +168,22 @@ export default definePlugin({
             (e) => {
                 if (!ctx.screen.isPointerLocked()) return;
                 e.preventDefault();
+                e.stopPropagation();
 
-                pendingMovement.wheelY += Math.sign(e.deltaY);
-                scheduleSend();
+                accumWheelX += normalizeWheelTo120(e.deltaX, e.deltaMode);
+                accumWheelY += normalizeWheelTo120(e.deltaY, e.deltaMode);
+
+                // 若后端按 delta / 120 整除，把下面两行改成：
+                // const wx = Math.trunc(accumWheelX / 120) * 120;
+                // const wy = Math.trunc(accumWheelY / 120) * 120;
+                const wx = Math.trunc(accumWheelX);
+                const wy = Math.trunc(accumWheelY);
+
+                if (wx !== 0 || wy !== 0) {
+                    accumWheelX -= wx;
+                    accumWheelY -= wy;
+                    ctx.net.sendMouse(INPUT_ACTION.MOVE, 0, 0, mouseButtonsMask, wx, wy);
+                }
             },
             { passive: false, signal: ctx.signal }
         );
