@@ -76,6 +76,36 @@ function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
 }
 
+
+// 将当前画面的归一化坐标 (0~65535) 逆旋转回设备自然物理方向 (0°)
+// 90  = 逆时针旋转 90°（Surface.ROTATION_90，手机顶部在左）
+// 180 = 倒置（Surface.ROTATION_180）
+// 270 = 顺时针旋转 90°（Surface.ROTATION_270，手机顶部在右）
+function unrotateCoords(x, y, rotation, max = 65535) {
+    switch (rotation) {
+        case 90:
+            return { x: max - y, y: x };
+        case 180:
+            return { x: max - x, y: max - y };
+        case 270:
+            return { x: y, y: max - x };
+        default:
+            return { x, y };
+    }
+}
+
+function unrotateTilt(tiltX, tiltY, rotation) {
+    switch (rotation) {
+        case 90:
+            return { tiltX: -tiltY, tiltY: tiltX };
+        case 180:
+            return { tiltX: -tiltX, tiltY: -tiltY };
+        case 270:
+            return { tiltX: tiltY, tiltY: -tiltX };
+        default:
+            return { tiltX, tiltY };
+    }
+}
 // normalizeCoords 返回 0 ~ 65535，线性映射到 UHID 绝对轴 0 ~ 32767
 function toUhidAxis(val) {
     return Math.round((clamp(val, 0, 65535) * UHID_PEN_AXIS_MAX) / 65535);
@@ -212,6 +242,41 @@ export default definePlugin({
 
         const canUseUhidPen = () => Boolean(ctx.net.getCapabilities()?.canUhid?.());
 
+        // 手机自然物理方向为 portrait；如果是自然横屏平板可改为 'landscape'
+        const NATURAL_ORIENTATION = 'portrait';
+        // 仅靠宽高无法区分 90°(顶部在左) 和 270°(顶部在右)，默认按最常见的 90° 处理
+        const DEFAULT_ROTATED_DEG = 90;
+        let naturalIsLandscape = null; // 首次收到有效分辨率时确定基准方向
+        let currentRotation = 0;
+
+
+        function inferRotation(width, height, explicitRotation) {
+            // 若 SDK/后端提供了真实旋转角 (0 | 90 | 180 | 270)，直接以它为准
+            if (typeof explicitRotation === 'number') {
+                return ((explicitRotation % 360) + 360) % 360;
+            }
+            if (!width || !height || width === height) return 0;
+
+            const isLandscape = width > height;
+            if (naturalIsLandscape === null) {
+                naturalIsLandscape = isLandscape;
+                return 0;
+            }
+
+            return isLandscape === naturalIsLandscape ? 0 : DEFAULT_ROTATED_DEG;
+        }
+
+        const offResolutionChange = ctx.screen.onResolutionChange(({ width, height, rotation }) => {
+            const nextRotation = inferRotation(width, height, rotation);
+            console.log('[pen-rot]', { width, height, rotation, nextRotation });
+            if (nextRotation === currentRotation) return;
+
+            // 旋转瞬间先抬笔并离屏，防止在屏幕上拉出一条跨屏斜线
+            releasePointersByType(['pen'], INPUT_ACTION.CANCEL);
+            leaveUhidPenRange();
+            currentRotation = nextRotation;
+        });
+
         function sendPenUHID(packet) {
             ctx.net.sendUHID(packet, PERMISSIONS.INPUT_TOUCH);
         }
@@ -234,11 +299,16 @@ export default definePlugin({
             uhidPenInRange = inRange;
 
             const flags = buildUhidPenFlags(event, inContact, inRange);
-            const x = toUhidAxis(targetCoords.x);
-            const y = toUhidAxis(targetCoords.y);
+
+            // 按当前屏幕旋转角逆旋转回自然方向坐标
+            const mapped = unrotateCoords(targetCoords.x, targetCoords.y, currentRotation, 65535);
+            const x = toUhidAxis(mapped.x);
+            const y = toUhidAxis(mapped.y);
+
             const pressure = getUhidPenPressure(event, inContact);
-            const tiltX = inRange ? (event?.tiltX ?? 0) : 0;
-            const tiltY = inRange ? (event?.tiltY ?? 0) : 0;
+            const rawTiltX = inRange ? (event?.tiltX ?? 0) : 0;
+            const rawTiltY = inRange ? (event?.tiltY ?? 0) : 0;
+            const { tiltX, tiltY } = unrotateTilt(rawTiltX, rawTiltY, currentRotation);
 
             sendPenUHID(createUhidPenInputPacket(flags, x, y, pressure, tiltX, tiltY));
         }
@@ -646,6 +716,7 @@ export default definePlugin({
         // 4. 插件卸载清理
         ctx.onCleanup(() => {
             isUnmounting = true;
+            offResolutionChange?.();
             releaseAllInputs();
             clearAllHoldTimers();
             destroyUhidPen();

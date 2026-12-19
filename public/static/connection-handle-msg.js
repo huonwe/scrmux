@@ -26,8 +26,8 @@ export function HandleBinaryData(data) {
         case 0x65: {
             const width = (view[1] << 24) | (view[2] << 16) | (view[3] << 8) | view[4];
             const height = (view[5] << 24) | (view[6] << 16) | (view[7] << 8) | view[8];
-            console.log("Video meta updated from agent: Width=" + width + ", Height=" + height);
-            // window.videoResolution = { width, height };
+            console.log("Video meta updated from Nexus: Width=" + width + ", Height=" + height);
+            // 在这里通知插件，分辨率发生了变化?
             return;
         }
         case 0x68: {

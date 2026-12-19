@@ -18,6 +18,11 @@ import { Capability } from '../capability.js';
  */
 export class SessionBridge {
     constructor() {
+        /** @type {{ width: number, height: number } | null} */
+        this.videoResolution = null;
+        /** @type {Set<(res: { width: number, height: number }) => void>} */
+        this.resolutionListeners = new Set();
+
         /** @type {Capability | null} */
         this.currentCaps = null;
         /** @type {number | null} */
@@ -37,6 +42,61 @@ export class SessionBridge {
 
         /** @type {Set<(snapshot: SessionStateSnapshot) => void>} */
         this.stateListeners = new Set();
+    }
+
+    /**
+ * 更新当前视频流分辨率，变化时通知所有订阅者
+ * @param {number} width
+ * @param {number} height
+ * @returns {boolean} 是否实际发生了变化
+ */
+    setVideoResolution(width, height) {
+        if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+            return false;
+        }
+        if (this.videoResolution && this.videoResolution.width === width && this.videoResolution.height === height) {
+            return false;
+        }
+
+        this.videoResolution = { width, height };
+        const snapshot = this.getVideoResolution();
+        for (const listener of Array.from(this.resolutionListeners)) {
+            try {
+                listener(snapshot);
+            } catch (err) {
+                console.error('[SessionBridge] Resolution listener error:', err);
+            }
+        }
+        return true;
+    }
+
+    clearVideoResolution() {
+        this.videoResolution = null;
+    }
+
+    /**
+     * @returns {{ width: number, height: number } | null}
+     */
+    getVideoResolution() {
+        return this.videoResolution ? { ...this.videoResolution } : null;
+    }
+
+    /**
+     * @param {(res: { width: number, height: number }) => void} listener
+     * @param {{ immediate?: boolean }} [options]
+     * @returns {() => void}
+     */
+    onResolutionChange(listener, { immediate = false } = {}) {
+        if (typeof listener !== 'function') return () => { };
+        this.resolutionListeners.add(listener);
+        if (immediate && this.videoResolution) {
+            try {
+                listener(this.getVideoResolution());
+            } catch (err) {
+                console.error('[SessionBridge] Resolution listener error:', err);
+            }
+        }
+        return () => this.resolutionListeners.delete(listener);
     }
 
     /**
@@ -192,5 +252,6 @@ export class SessionBridge {
 
     clearListeners() {
         this.stateListeners.clear();
+        this.resolutionListeners.clear();
     }
 }

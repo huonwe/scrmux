@@ -34,6 +34,7 @@ export const defaultI18nAdapter = Object.freeze({
  *   storageBackend: import('../storage-store.js').PluginStorageHandle,
  *   getSessionState: () => import('../session-bridge.js').SessionStateSnapshot,
  *   getRemoteStats: () => import('../session-bridge.js').RemoteStatsSnapshot,
+ *   onResolutionChange: (cb: Function, opts?: { immediate?: boolean }) => () => void,
  *   onSessionStateChange: (cb: Function, opts?: { immediate?: boolean }) => () => void,
  *   registerConfigurator?: (cb: Function) => () => void,
  *   createGuard?: typeof createPermissionGuard,
@@ -58,6 +59,7 @@ export function createPluginContext(manifest, runtime) {
         getSessionState,
         getRemoteStats,
         onSessionStateChange,
+        onResolutionChange,
         registerConfigurator,
         createGuard = createPermissionGuard,
         adapters = {},
@@ -96,7 +98,9 @@ export function createPluginContext(manifest, runtime) {
     const screen = createScreenApi(
         {
             guard,
+            signal,
             invokeService: (name, ...args) => services.invoke(name, ...args),
+            onResolutionChange,
         },
         adapters.screen
     );

@@ -204,8 +204,10 @@ function initializeStreamWorker() {
     worker.onmessage = (event) => {
         if (event.data.type === 'statistics') return;
         if (event.data.type === 'resolution') {
-            currentVideoResolution = event.data;
-            // SyncOverlayPosition();
+            const { width, height } = event.data;
+            currentVideoResolution = { width, height };
+            // 通知插件，分辨率发生了变化
+            pluginManager.setVideoResolution(width, height);
 
             // 3. 收到首帧分辨率变化：确认视频流已就绪，隐藏 loading 覆盖层
             if (!hasReceivedFirstFrame) {

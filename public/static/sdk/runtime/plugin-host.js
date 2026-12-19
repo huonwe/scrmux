@@ -337,6 +337,18 @@ export class PluginHost {
     // 2. 会话状态流转、能力同步与消息分发
     // =========================================================================
 
+    setVideoResolution(width, height) {
+        return this.sessionBridge.setVideoResolution(width, height);
+    }
+
+    getVideoResolution() {
+        return this.sessionBridge.getVideoResolution();
+    }
+
+    onResolutionChange(listener, options = { immediate: false }) {
+        return this.sessionBridge.onResolutionChange(listener, options);
+    }
+
     setSessionState(state, detail = null) {
         this.sessionBridge.setState(state, detail);
 
@@ -404,6 +416,7 @@ export class PluginHost {
             }
         }
         this.sessionBridge.clearCapabilities();
+        this.sessionBridge.clearVideoResolution();
         this.#notifySubscribers();
     }
 
@@ -608,6 +621,7 @@ export class PluginHost {
                 storageBackend: this.storageStore.createPluginHandle(entry.id),
                 getSessionState: () => this.sessionBridge.getState(),
                 getRemoteStats: () => this.sessionBridge.getRemoteStats(),
+                onResolutionChange: (cb, opts) => this.sessionBridge.onResolutionChange(cb, opts),
                 onSessionStateChange: (cb, opts) => this.sessionBridge.onStateChange(cb, opts),
                 registerConfigurator: (handler) => {
                     if (typeof handler !== 'function') return () => { };

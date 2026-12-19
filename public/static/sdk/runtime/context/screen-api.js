@@ -38,9 +38,15 @@ export const defaultScreenAdapter = Object.freeze({
  * @param {typeof defaultScreenAdapter} [adapter]
  */
 export function createScreenApi(deps, adapter = defaultScreenAdapter) {
-    const { guard, invokeService } = deps;
+    const { guard, signal, invokeService, onResolutionChange } = deps;
 
     return Object.freeze({
+        onResolutionChange(callback, options = { immediate: true }) {
+            if (!onResolutionChange || signal?.aborted) return () => { };
+            const off = onResolutionChange(callback, options);
+            signal?.addEventListener('abort', off, { once: true });
+            return off;
+        },
         getRemoteCanvas() {
             guard.require(PERMISSIONS.SCREEN, 'screen.getRemoteCanvas()');
             return adapter.getRemoteCanvas();
