@@ -39,9 +39,8 @@ export default definePlugin({
     author: 'scrmux',
     iconPath: STATS_ICON_PATH,
     permissions: [
-        PERMISSIONS.UI_TOOLBAR,
-        PERMISSIONS.UI_OVERLAY,
-        PERMISSIONS.SCREEN_READ,
+        PERMISSIONS.UI,
+        PERMISSIONS.SCREEN,
     ],
     toolbarButtons: [
         {

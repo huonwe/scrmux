@@ -42,9 +42,8 @@ export default definePlugin({
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
     permissions: [
-        PERMISSIONS.INPUT_MOUSE,
-        PERMISSIONS.INPUT_KEYBOARD,
-        PERMISSIONS.UI_TOOLBAR,
+        PERMISSIONS.INPUT,
+        PERMISSIONS.UI,
     ],
     toolbarButtons: TRACKPAD_TOOLBAR_BUTTONS,
 

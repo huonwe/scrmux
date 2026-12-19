@@ -47,7 +47,7 @@ export default definePlugin({
     author: 'scrmux',
     scope: 'global',
     iconPath: FULLSCREEN_ENTER_ICON_PATH,
-    permissions: [PERMISSIONS.UI_TOOLBAR],
+    permissions: [PERMISSIONS.UI],
     toolbarButtons: FULLSCREEN_TOOLBAR_BUTTONS,
 
     setup(ctx) {

@@ -1,5 +1,7 @@
 // /static/sdk/toolbar-manager.js
 import { i18n } from '../i18n.js';
+import { PERMISSIONS, PluginPermissionError, normalizePermissions } from './permissions.js';
+import { ToolbarFloatingController } from './toolbar/floating-controller.js';
 
 const STORAGE_TOOLBAR_LAYOUT_KEY = 'scrmux:toolbar:layout';
 export const SYSTEM_ANCHOR_TOKEN = 'sep:system';
@@ -12,10 +14,6 @@ const FOLD_MORE_ICON_PATH =
     'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z';
 const FOLD_COLLAPSE_ICON_PATH =
     'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z';
-
-const POS_STORAGE_KEY = 'scrmux.toolbar.floating_pos';
-const EDGE_MARGIN = 12;
-const DRAG_THRESHOLD = 5;
 
 export function isSeparatorToken(token) {
     return typeof token === 'string' && token.startsWith('sep:') && token.length > 4;
@@ -71,57 +69,69 @@ function resolveTitle(meta, fallback) {
     return meta?.title || fallback || '';
 }
 
+function hasUiPermission(manifest, isSystem = false) {
+    if (isSystem) return true;
+    const granted = normalizePermissions(manifest?.permissions, {
+        pluginId: manifest?.id,
+        warnLegacy: false,
+        warnUnknown: false,
+    });
+    return granted.has(PERMISSIONS.UI);
+}
+
+function clearFoldItemState(el) {
+    el.classList.remove('scrmux-tb-fold-item', 'scrmux-folded-item', 'is-animating');
+    el.style.removeProperty('--scrmux-tb-fold-idx');
+    el.style.removeProperty('--scrmux-tb-fold-accent');
+    el.style.removeProperty('--fold-idx');
+}
+
 export class ToolbarManager {
-    constructor() {
+    /**
+     * @param {{
+     *   storage?: Storage | null,
+     *   layoutStorageKey?: string,
+     *   floatingController?: ToolbarFloatingController,
+     * }} [options]
+     */
+    constructor(options = {}) {
+        this.storage = options.storage !== undefined
+            ? options.storage
+            : (typeof localStorage !== 'undefined' ? localStorage : null);
+        this.layoutStorageKey = options.layoutStorageKey ?? STORAGE_TOOLBAR_LAYOUT_KEY;
+        this.floating = options.floatingController ?? new ToolbarFloatingController({
+            storage: this.storage,
+        });
+
         /** @type {HTMLElement | null} */
         this.container = null;
-
         /** @type {HTMLElement | null} 按钮列表内部承载层，与主题 chrome 装饰节点隔离 */
         this.itemsEl = null;
 
-        /** @type {AbortController | null} */
-        this.containerAbort = null;
-
         /** @type {string[]} 有序 Token 列表 */
         this.layoutTokens = this.#loadLayout();
-
         /** @type {Map<string, object>} token -> 按钮元数据（来自 manifest 或运行时绑定） */
         this.buttonMeta = new Map();
-
         /** @type {Map<string, { element: HTMLButtonElement, pluginId: string, buttonId: string }>} */
         this.mountedButtons = new Map();
-
         /** @type {Set<string>} 当前已展开的 fold:<uid> 集合 */
         this.expandedFolds = new Set();
-
         /** @type {Set<Function>} */
         this.subscribers = new Set();
 
-        /** @type {Map<string, Set<Function>>} 浮动状态事件监听器 */
-        this.eventListeners = new Map();
-
         this.renderScheduled = false;
         this.autoButtonSeq = 0;
-        this.justExpandedToken = null; // 记录刚触发“展开”的 fold token
+        this.justExpandedToken = null;
+    }
 
-        this.floatingState = {
-            anchor: 'right',          // 'right' | 'left' | 'top' | 'bottom' | null
-            orientation: 'vertical',  // 'vertical' | 'horizontal'
-            offsetRatio: 0.5,         // 沿贴靠边缘的相对比例 (0 ~ 1)
-            x: 0,
-            y: 0,
-            draggable: true,
-            snap: true,
-            autoOrientation: true,
-            handleSelector: null,
-        };
-
-        this.#restoreFloatingState();
+    get floatingState() {
+        return this.floating.state;
     }
 
     #loadLayout() {
+        if (!this.storage) return [SYSTEM_ANCHOR_TOKEN];
         try {
-            const raw = localStorage.getItem(STORAGE_TOOLBAR_LAYOUT_KEY);
+            const raw = this.storage.getItem(this.layoutStorageKey);
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed)) {
@@ -140,17 +150,20 @@ export class ToolbarManager {
     }
 
     #persistLayout() {
+        if (!this.storage) return;
         try {
-            localStorage.setItem(STORAGE_TOOLBAR_LAYOUT_KEY, JSON.stringify(this.layoutTokens));
+            this.storage.setItem(this.layoutStorageKey, JSON.stringify(this.layoutTokens));
         } catch (err) {
             console.warn('[ToolbarManager] Failed to persist toolbar layout:', err);
         }
     }
 
     #notifySubscribers() {
+        if (this.subscribers.size === 0) return;
+        const snapshot = this.getToolbarLayout();
         for (const listener of Array.from(this.subscribers)) {
             try {
-                listener(this.getToolbarLayout());
+                listener(snapshot);
             } catch (err) {
                 console.error('[ToolbarManager] Subscriber error:', err);
             }
@@ -168,373 +181,49 @@ export class ToolbarManager {
      * @param {HTMLElement} containerEl
      */
     attachContainer(containerEl) {
-        if (this.containerAbort) {
-            this.containerAbort.abort();
-        }
-        this.containerAbort = new AbortController();
-        const { signal } = this.containerAbort;
-
         this.container = containerEl;
-        this.container.dataset.anchor = this.floatingState.anchor || 'free';
-        this.container.dataset.orientation = this.floatingState.orientation;
-
         this.itemsEl = document.createElement('div');
         this.itemsEl.className = 'scrmux-tb-items';
         this.container.replaceChildren(this.itemsEl);
 
-        this.#bindInputIsolation(signal);
-        this.#bindDragAndSnap(signal);
-        this.#bindViewportClamp(signal);
-
+        this.floating.attach(this.container, this.itemsEl);
         this.render();
-        requestAnimationFrame(() => this.reposition());
     }
 
     // =========================================================================
-    // 浮动定位、吸附与主题装饰 API（供 SDK 代理封装暴露）
+    // 浮动定位、吸附与主题装饰代理 API（委托给 ToolbarFloatingController）
     // =========================================================================
 
     getFloatingState() {
-        const rect = this.container?.getBoundingClientRect();
-        return {
-            anchor: this.floatingState.anchor,
-            orientation: this.floatingState.orientation,
-            x: this.floatingState.x,
-            y: this.floatingState.y,
-            width: rect?.width || 0,
-            height: rect?.height || 0,
-            draggable: this.floatingState.draggable,
-        };
+        return this.floating.getFloatingState();
     }
 
     setOrientation(orientation) {
-        if (orientation !== 'vertical' && orientation !== 'horizontal') return;
-        if (this.floatingState.orientation === orientation) return;
-        this.floatingState.orientation = orientation;
-        if (this.container) {
-            this.container.dataset.orientation = orientation;
-        }
-        this.reposition();
-        this.#emitEvent('orientationchange', this.getFloatingState());
+        this.floating.setOrientation(orientation);
     }
 
-    setAnchor(anchor, offsetRatio = this.floatingState.offsetRatio) {
-        if (!['right', 'left', 'top', 'bottom'].includes(anchor)) return;
-        this.floatingState.anchor = anchor;
-        this.floatingState.offsetRatio = Math.max(0, Math.min(1, offsetRatio));
-
-        if (this.floatingState.autoOrientation) {
-            const nextOri = anchor === 'top' || anchor === 'bottom' ? 'horizontal' : 'vertical';
-            if (this.floatingState.orientation !== nextOri) {
-                this.floatingState.orientation = nextOri;
-                if (this.container) {
-                    this.container.dataset.orientation = nextOri;
-                }
-                this.#emitEvent('orientationchange', this.getFloatingState());
-            }
-        }
-
-        if (this.container) {
-            this.container.dataset.anchor = anchor;
-        }
-        this.reposition();
-        this.#saveFloatingState();
+    setAnchor(anchor, offsetRatio) {
+        this.floating.setAnchor(anchor, offsetRatio);
     }
 
-    setPosition({ x, y }) {
-        if (typeof x !== 'number' || typeof y !== 'number') return;
-        this.floatingState.anchor = null;
-        if (this.container) {
-            this.container.dataset.anchor = 'free';
-        }
-        this.#applyClampedCoords(x, y);
-        this.#saveFloatingState();
+    setPosition(pos) {
+        this.floating.setPosition(pos);
     }
 
     setDraggable(enabled, options = {}) {
-        this.floatingState.draggable = Boolean(enabled);
-        if (typeof options.snap === 'boolean') {
-            this.floatingState.snap = options.snap;
-        }
-        if (typeof options.autoOrientation === 'boolean') {
-            this.floatingState.autoOrientation = options.autoOrientation;
-        }
-        if ('handleSelector' in options) {
-            this.floatingState.handleSelector = options.handleSelector || null;
-        }
+        this.floating.setDraggable(enabled, options);
     }
 
     addChrome(element, slot = 'before') {
-        if (!this.container || !this.itemsEl || !(element instanceof Element)) {
-            return () => { };
-        }
-        element.setAttribute('data-tb-chrome-slot', slot);
-        if (slot === 'backdrop' && 'style' in element) {
-            element.style.position = 'absolute';
-            element.style.inset = '0';
-            element.style.zIndex = '0';
-            element.style.pointerEvents = 'none';
-            this.container.insertBefore(element, this.container.firstChild);
-        } else if (slot === 'after') {
-            this.container.appendChild(element);
-        } else {
-            this.container.insertBefore(element, this.itemsEl);
-        }
-        this.reposition();
-        return () => {
-            element.remove();
-            this.reposition();
-        };
+        return this.floating.addChrome(element, slot);
     }
 
     on(event, handler) {
-        if (typeof handler !== 'function') return () => { };
-        if (!this.eventListeners.has(event)) {
-            this.eventListeners.set(event, new Set());
-        }
-        this.eventListeners.get(event).add(handler);
-        return () => this.eventListeners.get(event)?.delete(handler);
+        return this.floating.on(event, handler);
     }
 
     reposition() {
-        if (!this.container) return;
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const rect = this.container.getBoundingClientRect();
-        const w = rect.width || 48;
-        const h = rect.height || 200;
-
-        let targetX = this.floatingState.x;
-        let targetY = this.floatingState.y;
-
-        if (this.floatingState.anchor === 'right') {
-            targetX = vw - w - EDGE_MARGIN;
-            targetY = EDGE_MARGIN + Math.max(0, vh - h - EDGE_MARGIN * 2) * this.floatingState.offsetRatio;
-        } else if (this.floatingState.anchor === 'left') {
-            targetX = EDGE_MARGIN;
-            targetY = EDGE_MARGIN + Math.max(0, vh - h - EDGE_MARGIN * 2) * this.floatingState.offsetRatio;
-        } else if (this.floatingState.anchor === 'top') {
-            targetX = EDGE_MARGIN + Math.max(0, vw - w - EDGE_MARGIN * 2) * this.floatingState.offsetRatio;
-            targetY = EDGE_MARGIN;
-        } else if (this.floatingState.anchor === 'bottom') {
-            targetX = EDGE_MARGIN + Math.max(0, vw - w - EDGE_MARGIN * 2) * this.floatingState.offsetRatio;
-            targetY = vh - h - EDGE_MARGIN;
-        }
-
-        this.#applyClampedCoords(targetX, targetY);
-    }
-
-    #applyClampedCoords(rawX, rawY) {
-        if (!this.container) return;
-        const rect = this.container.getBoundingClientRect();
-        const maxX = Math.max(EDGE_MARGIN, window.innerWidth - (rect.width || 48) - EDGE_MARGIN);
-        const maxY = Math.max(EDGE_MARGIN, window.innerHeight - (rect.height || 48) - EDGE_MARGIN);
-
-        this.floatingState.x = Math.round(Math.max(EDGE_MARGIN, Math.min(maxX, rawX)));
-        this.floatingState.y = Math.round(Math.max(EDGE_MARGIN, Math.min(maxY, rawY)));
-        this.container.style.transform = `translate3d(${this.floatingState.x}px, ${this.floatingState.y}px, 0)`;
-    }
-
-    #bindInputIsolation(signal) {
-        for (const evt of ['pointerdown', 'wheel', 'touchstart']) {
-            this.container.addEventListener(evt, (e) => e.stopPropagation(), { signal });
-        }
-    }
-
-    #bindDragAndSnap(signal) {
-        let pointerId = null;
-        let startClientX = 0;
-        let startClientY = 0;
-        let originX = 0;
-        let originY = 0;
-        let hasDragged = false;
-        let suppressNextClick = false;
-
-        // 拖拽发生后，在捕获阶段吞掉紧随其后的 click，防止松手误触按钮
-        this.container.addEventListener(
-            'click',
-            (e) => {
-                if (suppressNextClick) {
-                    suppressNextClick = false;
-                    e.preventDefault();
-                    e.stopPropagation();
-                }
-            },
-            { capture: true, signal }
-        );
-
-        this.container.addEventListener(
-            'pointerdown',
-            (e) => {
-                if (!this.floatingState.draggable) return;
-                if (e.button !== 0 && e.pointerType === 'mouse') return;
-                if (
-                    this.floatingState.handleSelector &&
-                    !e.target.closest(this.floatingState.handleSelector)
-                ) {
-                    return;
-                }
-
-                pointerId = e.pointerId;
-                startClientX = e.clientX;
-                startClientY = e.clientY;
-                originX = this.floatingState.x;
-                originY = this.floatingState.y;
-                hasDragged = false;
-            },
-            { signal }
-        );
-
-        this.container.addEventListener(
-            'pointermove',
-            (e) => {
-                if (e.pointerId !== pointerId) return;
-                const dx = e.clientX - startClientX;
-                const dy = e.clientY - startClientY;
-
-                if (!hasDragged) {
-                    if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-                    hasDragged = true;
-                    this.container.classList.add('is-dragging');
-                    this.container.setPointerCapture(pointerId);
-                }
-
-                this.#applyClampedCoords(originX + dx, originY + dy);
-                this.#emitEvent('move', this.getFloatingState());
-            },
-            { signal }
-        );
-
-        const endDrag = (e) => {
-            if (e.pointerId !== pointerId) return;
-            if (this.container.hasPointerCapture(pointerId)) {
-                this.container.releasePointerCapture(pointerId);
-            }
-            pointerId = null;
-            this.container.classList.remove('is-dragging');
-
-            if (!hasDragged) return;
-            suppressNextClick = true;
-            requestAnimationFrame(() => {
-                suppressNextClick = false;
-            });
-
-            if (this.floatingState.snap) {
-                this.#snapToNearestEdge();
-            } else {
-                this.floatingState.anchor = null;
-                this.container.dataset.anchor = 'free';
-                this.#saveFloatingState();
-            }
-        };
-
-        this.container.addEventListener('pointerup', endDrag, { signal });
-        this.container.addEventListener('pointercancel', endDrag, { signal });
-    }
-
-    #snapToNearestEdge() {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const rect = this.container.getBoundingClientRect();
-
-        const distances = [
-            { edge: 'left', dist: rect.left },
-            { edge: 'right', dist: vw - rect.right },
-            { edge: 'top', dist: rect.top },
-            { edge: 'bottom', dist: vh - rect.bottom },
-        ];
-        distances.sort((a, b) => a.dist - b.dist);
-        const nearest = distances[0].edge;
-
-        // 先切换横竖方向，再按新尺寸计算沿边比例
-        if (this.floatingState.autoOrientation) {
-            const nextOri = nearest === 'top' || nearest === 'bottom' ? 'horizontal' : 'vertical';
-            if (this.floatingState.orientation !== nextOri) {
-                this.floatingState.orientation = nextOri;
-                this.container.dataset.orientation = nextOri;
-                this.#emitEvent('orientationchange', this.getFloatingState());
-            }
-        }
-
-        const updatedRect = this.container.getBoundingClientRect();
-        let ratio = 0.5;
-        if (nearest === 'left' || nearest === 'right') {
-            const span = Math.max(1, vh - updatedRect.height - EDGE_MARGIN * 2);
-            ratio = (this.floatingState.y - EDGE_MARGIN) / span;
-        } else {
-            const span = Math.max(1, vw - updatedRect.width - EDGE_MARGIN * 2);
-            ratio = (this.floatingState.x - EDGE_MARGIN) / span;
-        }
-
-        this.setAnchor(nearest, ratio);
-        this.#emitEvent('snap', this.getFloatingState());
-    }
-
-    #bindViewportClamp(signal) {
-        window.addEventListener('resize', () => this.reposition(), { signal });
-
-        if (typeof ResizeObserver !== 'undefined') {
-            const ro = new ResizeObserver(() => {
-                this.reposition();
-                this.#emitEvent('resize', this.getFloatingState());
-            });
-            ro.observe(this.container);
-            signal.addEventListener('abort', () => ro.disconnect(), { once: true });
-        }
-    }
-
-    #restoreFloatingState() {
-        try {
-            const raw = localStorage.getItem(POS_STORAGE_KEY);
-            if (!raw) return;
-            const saved = JSON.parse(raw);
-            if (['right', 'left', 'top', 'bottom', null].includes(saved.anchor)) {
-                this.floatingState.anchor = saved.anchor;
-            }
-            if (saved.orientation === 'vertical' || saved.orientation === 'horizontal') {
-                this.floatingState.orientation = saved.orientation;
-            }
-            if (typeof saved.offsetRatio === 'number' && Number.isFinite(saved.offsetRatio)) {
-                this.floatingState.offsetRatio = Math.max(0, Math.min(1, saved.offsetRatio));
-            }
-            if (typeof saved.x === 'number' && Number.isFinite(saved.x)) {
-                this.floatingState.x = saved.x;
-            }
-            if (typeof saved.y === 'number' && Number.isFinite(saved.y)) {
-                this.floatingState.y = saved.y;
-            }
-        } catch {
-            // 忽略损坏的本地缓存
-        }
-    }
-
-    #saveFloatingState() {
-        try {
-            localStorage.setItem(
-                POS_STORAGE_KEY,
-                JSON.stringify({
-                    anchor: this.floatingState.anchor,
-                    orientation: this.floatingState.orientation,
-                    offsetRatio: this.floatingState.offsetRatio,
-                    x: this.floatingState.x,
-                    y: this.floatingState.y,
-                })
-            );
-        } catch {
-            // 忽略无痕模式或存储配额限制
-        }
-    }
-
-    #emitEvent(event, payload) {
-        const set = this.eventListeners.get(event);
-        if (!set) return;
-        for (const fn of Array.from(set)) {
-            try {
-                fn(payload);
-            } catch (err) {
-                console.error(`[ToolbarManager] Event "${event}" listener error:`, err);
-            }
-        }
+        this.floating.reposition();
     }
 
     // =========================================================================
@@ -563,15 +252,15 @@ export class ToolbarManager {
         if (!manifest || !manifest.id || !Array.isArray(manifest.toolbarButtons)) return;
         if (manifest.toolbarButtons.length === 0) return;
 
-        const perms = Array.isArray(manifest.permissions) ? manifest.permissions : [];
-        if (!isSystem && !perms.includes('ui:toolbar')) {
+        if (!hasUiPermission(manifest, isSystem)) {
             console.warn(
-                `[ToolbarManager] Plugin "${manifest.id}" declares toolbarButtons without "ui:toolbar" permission; skipped.`
+                `[ToolbarManager] Plugin "${manifest.id}" declares toolbarButtons without "${PERMISSIONS.UI}" permission; skipped.`
             );
             return;
         }
 
-        let changed = false;
+        let metaUpdated = false;
+        let layoutChanged = false;
         for (const item of manifest.toolbarButtons) {
             if (!item || typeof item.id !== 'string' || !item.id.trim()) continue;
             const buttonId = item.id.trim();
@@ -588,14 +277,17 @@ export class ToolbarManager {
                 toggle: Boolean(item.toggle),
                 isSystem: Boolean(isSystem),
             });
+            metaUpdated = true;
 
             if (this.#ensureTokenInLayout(token, { isSystem })) {
-                changed = true;
+                layoutChanged = true;
             }
         }
-
-        if (changed) {
+        if (metaUpdated || layoutChanged) {
             this.#notifySubscribers();
+        }
+
+        if (layoutChanged) {
             this.scheduleRender();
         }
     }
@@ -632,12 +324,9 @@ export class ToolbarManager {
 
     bindButton(pluginId, options = {}, { signal = null, isSystem = false, hasToolbarPermission = false } = {}) {
         if (!isSystem && !hasToolbarPermission) {
-            const err = new Error(
-                `Plugin "${pluginId}" is missing required permission "ui:toolbar" to add toolbar buttons.`
-            );
-            err.name = 'PluginPermissionError';
-            throw err;
+            throw new PluginPermissionError(pluginId, PERMISSIONS.UI, 'ui.addButton()');
         }
+
         const rawId = typeof options.id === 'string' && options.id.trim()
             ? options.id.trim()
             : `btn-${++this.autoButtonSeq}`;
@@ -662,9 +351,6 @@ export class ToolbarManager {
             isSystem: existingMeta?.isSystem ?? Boolean(isSystem),
         };
 
-        this.buttonMeta.set(token, mergedMeta);
-        this.#ensureTokenInLayout(token, { isSystem: mergedMeta.isSystem });
-
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = rawId;
@@ -687,6 +373,13 @@ export class ToolbarManager {
         } else {
             btn.appendChild(createSvgIcon(mergedMeta.iconPath));
         }
+
+        if (signal?.aborted) {
+            return btn;
+        }
+
+        this.buttonMeta.set(token, mergedMeta);
+        this.#ensureTokenInLayout(token, { isSystem: mergedMeta.isSystem });
 
         if (typeof options.onClick === 'function') {
             btn.addEventListener('click', options.onClick, signal ? { signal } : undefined);
@@ -824,8 +517,7 @@ export class ToolbarManager {
                         hasTrailingFoldEnd = true;
                     } else {
                         for (const item of foldedEntries) {
-                            item.element.classList.remove('scrmux-folded-item', 'is-animating');
-                            item.element.style.removeProperty('--fold-idx');
+                            clearFoldItemState(item.element);
                         }
                         hasTrailingFoldEnd = false;
                     }
@@ -839,9 +531,7 @@ export class ToolbarManager {
             if (isButtonToken(token)) {
                 const mounted = this.mountedButtons.get(token);
                 if (mounted) {
-                    mounted.element.classList.remove('scrmux-folded-item', 'is-animating');
-                    mounted.element.style.removeProperty('--fold-idx');
-
+                    clearFoldItemState(mounted.element);
                     flushPendingSeparator();
                     fragment.appendChild(mounted.element);
                     hasEmittedContent = true;
@@ -875,7 +565,7 @@ export class ToolbarManager {
     }
 
     // =========================================================================
-    // 布局编辑器插件专用读写 API（受 'ui:toolbar-layout' 权限保护）
+    // 布局编辑器插件专用读写 API（受 PERMISSIONS.UI 权限保护）
     // =========================================================================
 
     getToolbarLayout() {

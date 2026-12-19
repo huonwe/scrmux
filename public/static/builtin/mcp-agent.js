@@ -31,11 +31,10 @@ export default definePlugin({
     },
     iconPath: AGENT_ICON_PATH,
     permissions: [
-        PERMISSIONS.UI_TOOLBAR,
-        PERMISSIONS.UI_OVERLAY,
-        PERMISSIONS.SCREEN_READ,
+        PERMISSIONS.UI,
+        PERMISSIONS.SCREEN,
         PERMISSIONS.STORAGE,
-        PERMISSIONS.NET_CUSTOM,
+        PERMISSIONS.NETWORK,
     ],
     toolbarButtons: [
         {

@@ -24,7 +24,7 @@ export default definePlugin({
     author: 'scrmux',
     scope: 'global',
     iconPath: WEBSR_ICON_PATH,
-    permissions: [PERMISSIONS.UI_TOOLBAR, PERMISSIONS.SCREEN_READ, PERMISSIONS.SYSTEM],
+    permissions: [PERMISSIONS.UI, PERMISSIONS.SCREEN, PERMISSIONS.SYSTEM],
     toolbarButtons: WEBSR_TOOLBAR_BUTTONS,
 
     setup(ctx) {

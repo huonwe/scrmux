@@ -27,9 +27,8 @@ export default definePlugin({
     scope: 'global',
     iconPath: TRANSLATE_ICON_PATH,
     permissions: [
-        PERMISSIONS.UI_TOOLBAR,
-        PERMISSIONS.UI_OVERLAY,
-        PERMISSIONS.SCREEN_READ,
+        PERMISSIONS.UI,
+        PERMISSIONS.SCREEN,
         PERMISSIONS.STORAGE,
     ],
     toolbarButtons: TRANSLATE_TOOLBAR_BUTTONS,

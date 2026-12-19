@@ -28,7 +28,7 @@ export default definePlugin({
         protocols: ['scrcpy'],
         requiredPermissionMask: 0b011, // PERMISSION_CONTROL
     },
-    permissions: [PERMISSIONS.UI_TOOLBAR, PERMISSIONS.UI_OVERLAY],
+    permissions: [PERMISSIONS.UI],
     toolbarButtons: FILES_ANDROID_TOOLBAR_BUTTONS,
 
     setup(ctx) {

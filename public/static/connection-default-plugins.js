@@ -1,4 +1,5 @@
 export const BUILTIN_PLUGIN_URLS = [
+    '/static/builtin/plugin-store.js',
     '/static/builtin/toolbar-layout.js',
     '/static/builtin/statistics.js',
     '/static/builtin/clipboard.js',

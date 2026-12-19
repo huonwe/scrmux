@@ -113,7 +113,7 @@ export default definePlugin({
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
     // 最小权限原则：不创建 UI，仅申请键盘发包权限
-    permissions: ['input:keyboard'],
+    permissions: ['input'],
 
     setup(ctx) {
         let enabled = false;

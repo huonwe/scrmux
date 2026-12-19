@@ -1,5 +1,5 @@
-import { getRemoteCanvas } from '../screen.js';
-import { CurrentVideoResolution } from '../connection.js';
+import { getRemoteCanvas } from '../../../screen.js';
+import { CurrentVideoResolution } from '../../../connection.js';
 // 返回 0 ~ 65535 的归一化坐标，自动扣除 object-fit: contain 产生的黑边
 export function NormalizeCoords(clientX, clientY) {
     const canvas = getRemoteCanvas();

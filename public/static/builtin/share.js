@@ -25,7 +25,7 @@ export default definePlugin({
     match: {
         requiredPermissionMask: 0b111,
     },
-    permissions: [PERMISSIONS.UI_TOOLBAR],
+    permissions: [PERMISSIONS.UI],
     toolbarButtons: SHARE_TOOLBAR_BUTTONS,
 
     setup(ctx) {

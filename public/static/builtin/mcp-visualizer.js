@@ -124,9 +124,9 @@ export default definePlugin({
     scope: 'global',
     iconPath: VISUALIZER_ICON_PATH,
     permissions: [
-        PERMISSIONS.UI_OVERLAY,
-        PERMISSIONS.SCREEN_READ,
-        PERMISSIONS.NET_CUSTOM,
+        PERMISSIONS.UI,
+        PERMISSIONS.SCREEN,
+        PERMISSIONS.NETWORK,
     ],
 
     setup(ctx) {

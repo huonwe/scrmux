@@ -38,7 +38,7 @@ export default definePlugin({
         platforms: ['android'],
         requiredPermissionMask: 0b011,
     },
-    permissions: [PERMISSIONS.UI_TOOLBAR, PERMISSIONS.UI_OVERLAY],
+    permissions: [PERMISSIONS.UI],
     toolbarButtons: SHELL_ANDROID_TOOLBAR_BUTTONS,
 
     setup(ctx) {

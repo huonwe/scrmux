@@ -25,9 +25,8 @@ export default definePlugin({
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
     permissions: [
-        PERMISSIONS.CLIPBOARD_READ,
-        PERMISSIONS.CLIPBOARD_WRITE,
-        PERMISSIONS.UI_TOOLBAR,
+        PERMISSIONS.CLIPBOARD,
+        PERMISSIONS.UI,
     ],
     toolbarButtons: CLIPBOARD_TOOLBAR_BUTTONS,
 

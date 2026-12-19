@@ -20,7 +20,7 @@ export default definePlugin({
         platforms: ['android'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
-    permissions: ['input:touch'],
+    permissions: ['input'],
 
     setup(ctx) {
         const surface = ctx.screen.getInputSurface();

@@ -64,7 +64,7 @@ export default definePlugin({
         platforms: ['android'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
-    permissions: ['input:keyboard', 'ui:toolbar'],
+    permissions: ['input', 'ui'],
     toolbarButtons: ANDROID_TOOLBAR_BUTTONS,
 
     setup(ctx) {

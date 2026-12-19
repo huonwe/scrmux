@@ -1,32 +1,17 @@
 // /static/sdk/plugin-store.js
-import { SDK_VERSION } from './index.js';
-import { pluginManager, compareVersion, checkSdkCompatibility } from './plugin-manager.js';
-import { toolbarManager } from './toolbar-manager.js';
-import { i18n } from '../i18n.js';
+import { SDK_VERSION } from '../index.js';
+import { pluginManager, compareVersion, checkSdkCompatibility } from '../plugin-manager.js';
+import { toolbarManager } from '../toolbar-manager.js';
+import { i18n } from '../../i18n.js';
+import {
+    PluginStoreClient,
+    SUPPORTED_PLATFORMS,
+    normalizeDisplayPermissions,
+    getPermissionDisplayInfo,
+} from './store-client.js';
+import { PluginSettingsModal } from './settings-modal.js';
 
-const STORAGE_REGISTRY_URL_KEY = 'scrmux:plugin-store:registry-url';
-const DEFAULT_REGISTRY_URL = 'https://scrmux.github.io/scrmux-plugins/registry.json';
-const STATS_API_URL = 'https://plugin-stats.scrmux.dev'
 const STORE_TEMPLATE_URL = '/static/plugin-store.html';
-
-const SUPPORTED_PLATFORMS = Object.freeze(['android', 'linux', 'windows', 'macos']);
-
-const PERMISSION_LEVELS = Object.freeze({
-    'input:mouse': 'warn',
-    'input:keyboard': 'warn',
-    'input:touch': 'warn',
-    'input:gamepad': 'warn',
-    'clipboard:read': 'high',
-    'clipboard:write': 'warn',
-    'net:custom': 'warn',
-    'net:raw': 'high',
-    'screen:read': 'warn',
-    'ui:toolbar': 'safe',
-    'ui:toolbar-layout': 'warn',
-    'ui:overlay': 'safe',
-    'storage': 'safe',
-    'system': 'high'
-});
 
 const DEFAULT_PLUGIN_ICON_PATH =
     'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z';
@@ -105,39 +90,42 @@ function applyI18n(root) {
     });
 }
 
-function getPermissionInfo(perm) {
-    const normalized = perm.replace(/[^a-zA-Z0-9]/g, '_');
-    const level = PERMISSION_LEVELS[perm] || 'warn';
-    return {
-        label: tWithFallback(`store_perm_${normalized}_label`, perm),
-        desc: tWithFallback(`store_perm_${normalized}_desc`, t('store_perm_custom_desc')),
-        level,
-    };
-}
-
-function getManagedPlugins() {
-    return typeof pluginManager.listPlugins === 'function' ? pluginManager.listPlugins() : [];
-}
-
-function hasPluginSettings(pluginOrManifest) {
-    const id = pluginOrManifest?.manifest?.id || pluginOrManifest?.id;
-    const manifest = pluginOrManifest?.manifest || pluginOrManifest;
-    return (
-        (Array.isArray(manifest?.settings) && manifest.settings.length > 0) ||
-        (Boolean(id) && typeof pluginManager.hasConfigurator === 'function' && pluginManager.hasConfigurator(id))
-    );
-}
-
-class PluginStoreUI {
+export class PluginStoreUI {
+    /**
+     * @param {{
+     *   registryUrl?: string,
+     *   statsApiUrl?: string,
+     *   templateUrl?: string,
+     *   client?: PluginStoreClient,
+     *   manager?: typeof pluginManager,
+     *   toolbar?: typeof toolbarManager,
+     *   settingsModal?: PluginSettingsModal,
+     * }} [options]
+     */
     constructor(options = {}) {
-        this.registryUrl =
-            options.registryUrl ||
-            localStorage.getItem(STORAGE_REGISTRY_URL_KEY) ||
-            DEFAULT_REGISTRY_URL;
+        this.manager = options.manager ?? pluginManager;
+        this.toolbar = options.toolbar ?? toolbarManager;
+        this.templateUrl = options.templateUrl ?? STORE_TEMPLATE_URL;
+        this.client = options.client ?? new PluginStoreClient({
+            registryUrl: options.registryUrl,
+            statsApiUrl: options.statsApiUrl,
+        });
 
-        this.statsApiUrl = options.statsApiUrl ?? STATS_API_URL;
+        this.lifecycleAbort = new AbortController();
+        this.destroyed = false;
+        this.toggleButton = null;
+        this.settingsDialog = null;
+        this.unsubscribeManager = null;
+        // 若外部（如 builtin 插件）传入 ctx.signal，信号中止时自动触发幂等销毁
+        if (options.signal) {
+            if (options.signal.aborted) {
+                this.destroy();
+            } else {
+                options.signal.addEventListener('abort', () => this.destroy(), { once: true });
+            }
+        }
+
         this.pluginStats = {};
-
         this.activeTab = 'discover';
         this.searchQuery = '';
         this.selectedPlatform = 'all';
@@ -147,24 +135,58 @@ class PluginStoreUI {
         this.fetchError = '';
         this.pendingDetailItem = null;
 
+        this.initialized = false;
         this.backdrop = null;
-        this.settingsDialog = null;
         this.templates = new Map();
         this.domPromise = null;
+
+        this.settingsModal = options.settingsModal ?? new PluginSettingsModal({
+            cloneTemplate: (id) => this.cloneTemplate(id),
+            storageApi: {
+                getPlugin: (pluginId) =>
+                    this.#getManagedPlugins().find((item) => (item.manifest?.id || item.id) === pluginId),
+                getData: (pluginId) => this.manager.getPluginStorageData(pluginId),
+                setData: (pluginId, patch) => this.manager.setPluginStorageData(pluginId, patch),
+                resetSettings: (pluginId) => this.manager.resetPluginSettings(pluginId),
+                hasConfigurator: (pluginId) =>
+                    typeof this.manager.hasConfigurator === 'function' && this.manager.hasConfigurator(pluginId),
+                openCustomConfigurator: (pluginId) =>
+                    typeof this.manager.openCustomConfigurator === 'function' &&
+                    this.manager.openCustomConfigurator(pluginId),
+            },
+        });
     }
 
-    init() {
-        if (!document.getElementById('pluginStoreToggleBtn')) {
-            toolbarManager.bindButton(
-                'scrmux.host',
-                { id: 'pluginStoreToggleBtn', title: t('store_title'), iconPath: DEFAULT_PLUGIN_ICON_PATH },
-                { isSystem: true }
-            ).addEventListener('click', () => this.toggle());
-        }
+    get registryUrl() {
+        return this.client.getRegistryUrl();
+    }
 
-        if (typeof pluginManager.subscribe === 'function') {
-            pluginManager.subscribe(() => {
-                if (this.backdrop && !this.backdrop.hidden) {
+    set registryUrl(url) {
+        this.client.setRegistryUrl(url);
+    }
+
+    #getManagedPlugins() {
+        return typeof this.manager.listPlugins === 'function' ? this.manager.listPlugins() : [];
+    }
+
+    #resolveItemEntryUrl(item) {
+        if (!item?.entryUrl) return '';
+        return item.isDev ? item.entryUrl : this.client.resolvePluginEntryUrl(item.entryUrl);
+    }
+
+    #canConfigure(pluginOrManifest) {
+        return this.settingsModal.canConfigure(pluginOrManifest);
+    }
+
+    attachToggleButton(btn) {
+        this.toggleButton = btn || null;
+    }
+
+    bindManagerSubscription() {
+        if (this.destroyed || this.unsubscribeManager) return;
+        if (typeof this.manager.subscribe === 'function') {
+            this.unsubscribeManager = this.manager.subscribe(() => {
+                if (!this.destroyed && this.backdrop && !this.backdrop.hidden) {
                     this.renderBody();
                 }
             });
@@ -172,18 +194,22 @@ class PluginStoreUI {
     }
 
     async ensureDOM() {
-        if (this.backdrop) return;
+        if (this.destroyed || this.backdrop) return;
         if (this.domPromise) return this.domPromise;
 
+        const { signal } = this.lifecycleAbort;
+
         this.domPromise = (async () => {
-            const res = await fetch(STORE_TEMPLATE_URL);
+            const res = await fetch(this.templateUrl, { signal });
             if (!res.ok) {
-                throw new Error(`Failed to load ${STORE_TEMPLATE_URL}: HTTP ${res.status}`);
+                throw new Error(`Failed to load ${this.templateUrl}: HTTP ${res.status}`);
             }
             const html = await res.text();
+            if (this.destroyed || signal.aborted) return;
+
             const doc = new DOMParser().parseFromString(html, 'text/html');
 
-            // 同步 plugin-store.html 中声明的样式表到宿主页面
+            // 样式表已有去重逻辑，卸载时保留在 head 中可避免二次挂载闪烁
             doc.querySelectorAll('link[rel="stylesheet"]').forEach((link) => {
                 const href = link.getAttribute('href');
                 if (!href) return;
@@ -210,8 +236,8 @@ class PluginStoreUI {
 
             backdrop.addEventListener('click', (e) => {
                 if (e.target === backdrop) this.close();
-            });
-            backdrop.querySelector('[data-close]').addEventListener('click', () => this.close());
+            }, { signal });
+            backdrop.querySelector('[data-close]').addEventListener('click', () => this.close(), { signal });
             backdrop.querySelectorAll('[data-tab]').forEach((tabBtn) => {
                 tabBtn.addEventListener('click', () => {
                     this.activeTab = tabBtn.dataset.tab;
@@ -220,14 +246,15 @@ class PluginStoreUI {
                     );
                     this.closeDetailSheet();
                     this.renderBody();
-                });
+                }, { signal });
             });
 
+            // 绑定 signal，destroy() 调用 abort() 时自动从 document 移除
             document.addEventListener(
                 'keydown',
                 (e) => {
                     if (!this.backdrop || this.backdrop.hidden) return;
-                    if (e.key === 'Escape' && !this.settingsDialog?.open) {
+                    if (e.key === 'Escape' && !this.settingsModal.isOpen()) {
                         e.preventDefault();
                         e.stopPropagation();
                         if (this.pendingDetailItem) {
@@ -237,13 +264,19 @@ class PluginStoreUI {
                         }
                     }
                 },
-                true
+                { capture: true, signal }
             );
 
             document.body.append(backdrop, settingsDialog);
             this.backdrop = backdrop;
             this.settingsDialog = settingsDialog;
-        })();
+            this.settingsModal.attach(settingsDialog);
+        })().catch((err) => {
+            this.domPromise = null;
+            if (err?.name !== 'AbortError') {
+                throw err;
+            }
+        });
 
         return this.domPromise;
     }
@@ -270,9 +303,12 @@ class PluginStoreUI {
     }
 
     async open() {
+        if (this.destroyed) return;
         await this.ensureDOM();
+        if (this.destroyed || !this.backdrop) return;
+
         this.backdrop.hidden = false;
-        document.getElementById('pluginStoreToggleBtn')?.classList.add('is-active');
+        this.toggleButton?.classList.add('is-active');
         this.renderBody();
         if (this.remotePlugins.length === 0 && !this.loading) {
             this.fetchRegistry();
@@ -280,10 +316,11 @@ class PluginStoreUI {
     }
 
     close() {
-        if (!this.backdrop) return;
         this.closeDetailSheet();
-        this.backdrop.hidden = true;
-        document.getElementById('pluginStoreToggleBtn')?.classList.remove('is-active');
+        if (this.backdrop) {
+            this.backdrop.hidden = true;
+        }
+        this.toggleButton?.classList.remove('is-active');
     }
 
     toggle() {
@@ -300,41 +337,37 @@ class PluginStoreUI {
         if (this.activeTab === 'discover') this.renderBody();
 
         try {
-            const url = new URL(this.registryUrl, window.location.href);
-            if (forceBust) url.searchParams.set('_t', String(Date.now()));
-
-            const statsEndpoint = this.statsApiUrl
-                ? `${this.statsApiUrl.replace(/\/+$/, '')}/stats${forceBust ? `?_t=${Date.now()}` : ''}`
-                : '';
-
-            const [regResult, statsResult] = await Promise.allSettled([
-                fetch(url.toString(), { cache: 'no-cache' }),
-                statsEndpoint ? fetch(statsEndpoint) : Promise.resolve(null),
-            ]);
-
-            if (regResult.status !== 'fulfilled') {
-                throw regResult.reason;
-            }
-            const res = regResult.value;
-            if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
-            const data = await res.json();
-            if (!data || !Array.isArray(data.plugins)) throw new Error(t('store_invalid_registry'));
-            this.remotePlugins = data.plugins;
-
-            if (statsResult.status === 'fulfilled' && statsResult.value?.ok) {
-                const statsData = await statsResult.value.json().catch(() => null);
-                if (statsData && typeof statsData === 'object' && !Array.isArray(statsData)) {
-                    this.pluginStats = statsData;
-                }
+            const { plugins, stats } = await this.client.fetchCatalog({
+                forceBust,
+                invalidRegistryMessage: t('store_invalid_registry'),
+            });
+            this.remotePlugins = plugins;
+            if (stats) {
+                this.pluginStats = stats;
             }
         } catch (err) {
             this.fetchError = err?.message || String(err);
         } finally {
             this.loading = false;
+            if (!this.destroyed && this.backdrop && !this.backdrop.hidden && this.activeTab === 'discover') {
+                this.renderBody();
+            }
+        }
+    }
+
+    async reportInstall(pluginId) {
+        if (this.destroyed) return;
+        const data = await this.client.reportInstall(pluginId);
+        if (data?.counted) {
+            this.pluginStats[pluginId] = (Number(this.pluginStats[pluginId]) || 0) + 1;
             if (this.backdrop && !this.backdrop.hidden && this.activeTab === 'discover') {
                 this.renderBody();
             }
         }
+    }
+
+    openSettingsModal(pluginId) {
+        return this.settingsModal.open(pluginId);
     }
 
     openDetailSheet(item, installedEntry = null) {
@@ -346,17 +379,18 @@ class PluginStoreUI {
         const platforms = Array.isArray(match.platforms) ? match.platforms : [];
         const abilities = Array.isArray(match.abilities) ? match.abilities : [];
         const protocols = Array.isArray(match.protocols) ? match.protocols : [];
-        const perms = Array.isArray(item.permissions) ? item.permissions : [];
+        const perms = normalizeDisplayPermissions(item.permissions);
+        const resolvedUrl = this.#resolveItemEntryUrl(item);
 
         const installedVer = installedEntry?.manifest?.version || '0.0.0';
         const hasUpdate = Boolean(installedEntry && compareVersion(item.version, installedVer) > 0);
-
 
         sheet.querySelector('[data-field="subtitle"]').textContent = t('store_detail_subtitle', {
             name: item.name,
             id: item.id,
             version: hasUpdate ? `${installedVer} → ${item.version}` : item.version,
         });
+
         const descEl = sheet.querySelector('[data-field="desc"]');
         if (item.description) {
             descEl.textContent = item.description;
@@ -364,7 +398,7 @@ class PluginStoreUI {
             descEl.remove();
         }
         sheet.querySelector('[data-field="url"]').textContent = t('store_detail_entry_url', {
-            url: item.entryUrl,
+            url: resolvedUrl,
         });
 
         const fillBadges = (field, list, formatter, emptyKey, variant = 'ok') => {
@@ -403,14 +437,15 @@ class PluginStoreUI {
             warnRow.append(left, createBadge(`v${sdkCheck.pluginVersion} ≠ v${sdkCheck.hostVersion}`, sdkCheck.level));
             permsBox.appendChild(warnRow);
         }
+
         if (perms.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'scrmux-store-empty';
             empty.textContent = t('store_perm_empty');
             permsBox.appendChild(empty);
         } else {
-            perms.forEach((p) => {
-                const info = getPermissionInfo(p);
+            perms.forEach((perm) => {
+                const info = getPermissionDisplayInfo(perm, { t, tWithFallback });
                 const row = document.createElement('div');
                 row.className = 'scrmux-store-sheet-item';
 
@@ -421,7 +456,7 @@ class PluginStoreUI {
 
                 const code = document.createElement('span');
                 code.className = 'scrmux-store-sheet-item-code';
-                code.textContent = `(${p})`;
+                code.textContent = `(${info.id})`;
                 title.appendChild(code);
 
                 const desc = document.createElement('div');
@@ -452,7 +487,7 @@ class PluginStoreUI {
                         btn.disabled = true;
                         btn.textContent = tWithFallback('store_btn_updating', 'Updating...');
                         try {
-                            await pluginManager.updateExternal(item.id, item.entryUrl, item);
+                            await this.manager.updateExternal(item.id, resolvedUrl, item);
                             this.closeDetailSheet();
                             this.renderBody();
                         } catch (err) {
@@ -463,15 +498,12 @@ class PluginStoreUI {
                     })
                 );
             }
-            if (hasPluginSettings(installedEntry) || hasPluginSettings(item)) {
-                footer.appendChild(this.createGearButton(item.id));
-            }
-            if (hasPluginSettings(installedEntry) || hasPluginSettings(item)) {
+            if (this.#canConfigure(installedEntry) || this.#canConfigure(item)) {
                 footer.appendChild(this.createGearButton(item.id));
             }
             footer.appendChild(
                 createButton(t('store_btn_uninstall'), 'danger', async () => {
-                    await pluginManager.uninstallExternal(item.id);
+                    await this.manager.uninstallExternal(item.id);
                     this.closeDetailSheet();
                     this.renderBody();
                 })
@@ -485,7 +517,7 @@ class PluginStoreUI {
                     btn.disabled = true;
                     btn.textContent = t('store_btn_installing');
                     try {
-                        await pluginManager.installExternal(item.entryUrl, item);
+                        await this.manager.installExternal(resolvedUrl, item);
                         if (!item.isDev) {
                             this.reportInstall(item.id);
                         }
@@ -509,27 +541,6 @@ class PluginStoreUI {
         if (sheet) sheet.hidden = true;
     }
 
-    reportInstall(pluginId) {
-        if (!this.statsApiUrl || !pluginId) return;
-        const endpoint = `${this.statsApiUrl.replace(/\/+$/, '')}/install`;
-        fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: pluginId }),
-            keepalive: true,
-        })
-            .then((res) => (res.ok ? res.json() : null))
-            .then((data) => {
-                if (data?.counted) {
-                    this.pluginStats[pluginId] = (Number(this.pluginStats[pluginId]) || 0) + 1;
-                    if (this.backdrop && !this.backdrop.hidden && this.activeTab === 'discover') {
-                        this.renderBody();
-                    }
-                }
-            })
-            .catch(() => { });
-    }
-
     renderBody() {
         if (!this.backdrop) return;
         const body = this.backdrop.querySelector('[data-body]');
@@ -544,21 +555,13 @@ class PluginStoreUI {
 
     renderDiscoverTab(container) {
         const installedMap = new Map(
-            getManagedPlugins().map((entry) => [entry.manifest?.id || entry.id, entry])
+            this.#getManagedPlugins().map((entry) => [entry.manifest?.id || entry.id, entry])
         );
-        const categories = ['all', ...new Set(this.remotePlugins.map((p) => p.category).filter(Boolean))];
-        const q = this.searchQuery.trim().toLowerCase();
-
-        const filtered = this.remotePlugins.filter((p) => {
-            if (this.selectedPlatform !== 'all') {
-                const platforms = p.match?.platforms;
-                if (Array.isArray(platforms) && platforms.length > 0 && !platforms.includes(this.selectedPlatform)) {
-                    return false;
-                }
-            }
-            if (this.selectedCategory !== 'all' && p.category !== this.selectedCategory) return false;
-            if (!q) return true;
-            return [p.id, p.name, p.description, p.author, ...(p.tags || [])].join(' ').toLowerCase().includes(q);
+        const categories = this.client.extractCategories(this.remotePlugins);
+        const filtered = this.client.filterPlugins(this.remotePlugins, {
+            query: this.searchQuery,
+            platform: this.selectedPlatform,
+            category: this.selectedCategory,
         });
 
         const toolbarFrag = this.cloneTemplate('tpl-scrmux-store-discover-toolbar');
@@ -619,6 +622,7 @@ class PluginStoreUI {
                 const installed = installedMap.get(item.id) || null;
                 const installedVer = installed?.manifest?.version || '0.0.0';
                 const hasUpdate = Boolean(installed && compareVersion(item.version, installedVer) > 0);
+                const normalizedPerms = normalizeDisplayPermissions(item.permissions);
                 const cardFrag = this.cloneTemplate('tpl-scrmux-store-discover-card');
 
                 cardFrag.querySelector('[data-field="icon"]').appendChild(createIconNode(item));
@@ -649,7 +653,7 @@ class PluginStoreUI {
                     const formatted = downloads >= 1000 ? `${(downloads / 1000).toFixed(1)}k` : String(downloads);
                     tagsBox.appendChild(createBadge(`↓ ${formatted}`, 'ok'));
                 }
-                tagsBox.appendChild(createBadge(t('store_perm_count', { count: (item.permissions || []).length })));
+                tagsBox.appendChild(createBadge(t('store_perm_count', { count: normalizedPerms.length })));
                 (item.tags || []).forEach((tag) => tagsBox.appendChild(createBadge(`#${tag}`)));
 
                 cardFrag.querySelector('[data-inspect]').addEventListener('click', () => {
@@ -665,7 +669,8 @@ class PluginStoreUI {
                                 btn.disabled = true;
                                 btn.textContent = tWithFallback('store_btn_updating', 'Updating...');
                                 try {
-                                    await pluginManager.updateExternal(item.id, item.entryUrl, item);
+                                    const resolvedUrl = this.#resolveItemEntryUrl(item);
+                                    await this.manager.updateExternal(item.id, resolvedUrl, item);
                                     this.renderBody();
                                 } catch (err) {
                                     alert(t('store_install_failed', { error: err?.message || String(err) }));
@@ -677,12 +682,12 @@ class PluginStoreUI {
                     } else {
                         actionsBox.appendChild(createBadge(t('store_badge_installed'), 'ok'));
                     }
-                    if (hasPluginSettings(installed) || hasPluginSettings(item)) {
+                    if (this.#canConfigure(installed) || this.#canConfigure(item)) {
                         actionsBox.appendChild(this.createGearButton(item.id));
                     }
                     actionsBox.appendChild(
                         createButton(t('store_btn_uninstall'), 'danger', async () => {
-                            await pluginManager.uninstallExternal(item.id);
+                            await this.manager.uninstallExternal(item.id);
                             this.renderBody();
                         })
                     );
@@ -704,7 +709,7 @@ class PluginStoreUI {
     }
 
     renderInstalledTab(container) {
-        const all = getManagedPlugins();
+        const all = this.#getManagedPlugins();
         if (all.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'scrmux-store-empty';
@@ -763,13 +768,17 @@ class PluginStoreUI {
 
                 const toggleInput = cardFrag.querySelector('[data-toggle]');
                 toggleInput.checked = enabled;
-                toggleInput.addEventListener('change', async (e) => {
-                    await pluginManager.setEnabled(m.id, e.target.checked);
-                    this.renderBody();
-                });
+                if (m.locked) {
+                    toggleInput.disabled = true;
+                } else {
+                    toggleInput.addEventListener('change', async (e) => {
+                        await this.manager.setEnabled(m.id, e.target.checked);
+                        this.renderBody();
+                    });
+                }
 
                 const footer = cardFrag.querySelector('[data-field="footer"]');
-                const showGear = hasPluginSettings(entry);
+                const showGear = this.#canConfigure(entry);
 
                 if (showGear) {
                     footer.appendChild(this.createGearButton(m.id));
@@ -794,8 +803,8 @@ class PluginStoreUI {
                                     btn.disabled = true;
                                     btn.textContent = tWithFallback('store_btn_updating', 'Updating...');
                                     try {
-                                        const resolvedUrl = new URL(remoteMatch.entryUrl, this.registryUrl).toString();
-                                        await pluginManager.updateExternal(m.id, resolvedUrl, remoteMatch);
+                                        const resolvedUrl = this.#resolveItemEntryUrl(remoteMatch);
+                                        await this.manager.updateExternal(m.id, resolvedUrl, remoteMatch);
                                         this.renderBody();
                                     } catch (err) {
                                         alert(t('store_install_failed', { error: err?.message || String(err) }));
@@ -811,13 +820,13 @@ class PluginStoreUI {
                             if (!entry.url) return;
                             const bustUrl = new URL(entry.url, window.location.href);
                             bustUrl.searchParams.set('_reload', String(Date.now()));
-                            await pluginManager.updateExternal(m.id, bustUrl.toString(), entry.manifest);
+                            await this.manager.updateExternal(m.id, bustUrl.toString(), entry.manifest);
                             this.renderBody();
                         })
                     );
                     footer.appendChild(
                         createButton(t('store_btn_remove'), 'danger', async () => {
-                            await pluginManager.uninstallExternal(m.id);
+                            await this.manager.uninstallExternal(m.id);
                             this.renderBody();
                         })
                     );
@@ -853,7 +862,7 @@ class PluginStoreUI {
                 const bustUrl = new URL(rawUrl, window.location.href);
                 bustUrl.searchParams.set('_dev', String(Date.now()));
                 const mod = await import(/* @vite-ignore */ bustUrl.toString());
-                const def = mod?.default;
+                const def = mod?.default || mod?.plugin;
                 if (!def || !def.id) throw new Error(t('store_dev_invalid_module'));
                 this.openDetailSheet({ ...def, entryUrl: bustUrl.toString(), isDev: true }, null);
             } catch (err) {
@@ -867,115 +876,38 @@ class PluginStoreUI {
         container.replaceChildren(devFrag);
     }
 
-    openSettingsModal(pluginId) {
-        if (typeof pluginManager.openCustomConfigurator === 'function' && pluginManager.openCustomConfigurator(pluginId)) {
-            return;
+    destroy() {
+        if (this.destroyed) return;
+        this.destroyed = true;
+
+        // 1. 中止未完成的模板请求，并一次性解绑所有挂了 signal 的事件（含 document keydown）
+        this.lifecycleAbort.abort();
+
+        // 2. 取消 pluginManager 状态订阅
+        if (this.unsubscribeManager) {
+            try {
+                this.unsubscribeManager();
+            } catch {
+                // ignore
+            }
+            this.unsubscribeManager = null;
         }
 
-        const plugin = getManagedPlugins().find((item) => (item.manifest?.id || item.id) === pluginId);
-        const schema = plugin?.manifest?.settings;
-        if (!plugin || !Array.isArray(schema) || schema.length === 0 || !this.settingsDialog) return;
+        // 3. 关闭弹窗与设置对话框
+        this.close();
+        this.settingsModal.close();
 
-        const dialog = this.settingsDialog;
-        if (dialog.open) dialog.close();
+        // 4. 移除挂载到 document.body 的 DOM 节点并解除引用
+        this.backdrop?.remove();
+        this.settingsDialog?.remove();
+        this.settingsModal.attach(null);
 
-        const currentData = pluginManager.getPluginStorageData(pluginId);
-        dialog.querySelector('[data-field="title"]').textContent = plugin.manifest.name || pluginId;
-        dialog.querySelector('[data-field="subtitle"]').textContent = pluginId;
-
-        const fieldsBox = dialog.querySelector('[data-field="fields"]');
-        fieldsBox.replaceChildren();
-
-        schema.forEach((field) => {
-            const rawVal = Object.prototype.hasOwnProperty.call(currentData, field.key)
-                ? currentData[field.key]
-                : field.default;
-
-            const tplId =
-                field.type === 'boolean'
-                    ? 'tpl-scrmux-store-setting-boolean'
-                    : field.type === 'select'
-                        ? 'tpl-scrmux-store-setting-select'
-                        : field.type === 'textarea'
-                            ? 'tpl-scrmux-store-setting-textarea'
-                            : 'tpl-scrmux-store-setting-input';
-
-            const fieldFrag = this.cloneTemplate(tplId);
-            fieldFrag.querySelector('[data-field="label"]').textContent = field.label || field.key;
-
-            const descEl = fieldFrag.querySelector('[data-field="desc"]');
-            if (field.description) {
-                descEl.textContent = field.description;
-            } else {
-                descEl.remove();
-            }
-
-            const input = fieldFrag.querySelector('[data-field="input"]');
-            input.name = field.key;
-
-            if (field.type === 'boolean') {
-                input.checked = Boolean(rawVal);
-            } else if (field.type === 'select' && Array.isArray(field.options)) {
-                field.options.forEach((opt) => {
-                    const optVal = typeof opt === 'object' ? opt.value : opt;
-                    const optLabel = typeof opt === 'object' ? opt.label : opt;
-                    input.add(new Option(String(optLabel), String(optVal), false, String(rawVal ?? '') === String(optVal)));
-                });
-            } else if (field.type === 'textarea') {
-                input.value = rawVal ?? '';
-                if (field.placeholder) input.placeholder = field.placeholder;
-                if (field.rows !== undefined) input.rows = Number(field.rows);
-            } else {
-                input.type = field.type === 'number' ? 'number' : field.type === 'password' ? 'password' : 'text';
-                input.value = rawVal ?? '';
-                if (field.placeholder) input.placeholder = field.placeholder;
-                if (field.type === 'number') {
-                    if (field.min !== undefined) input.min = String(field.min);
-                    if (field.max !== undefined) input.max = String(field.max);
-                    if (field.step !== undefined) input.step = String(field.step);
-                }
-            }
-
-            fieldsBox.appendChild(fieldFrag);
-        });
-
-        const form = dialog.querySelector('form');
-        const closeModal = () => dialog.close();
-
-        dialog.querySelectorAll('[data-settings-close]').forEach((btn) => {
-            btn.onclick = closeModal;
-        });
-        dialog.onclick = (e) => {
-            if (e.target === dialog) closeModal();
-        };
-        dialog.querySelector('[data-settings-reset]').onclick = () => {
-            pluginManager.resetPluginSettings(pluginId);
-            this.openSettingsModal(pluginId);
-        };
-
-        form.onsubmit = (e) => {
-            e.preventDefault();
-            const patch = {};
-            for (const field of schema) {
-                const el = form.elements.namedItem(field.key);
-                if (!el) continue;
-                if (field.type === 'boolean') {
-                    patch[field.key] = el.checked;
-                } else if (field.type === 'number') {
-                    patch[field.key] = el.value === '' ? (field.default ?? 0) : Number(el.value);
-                } else {
-                    const matchedOpt = Array.isArray(field.options)
-                        ? field.options.find((o) => typeof o === 'object' && String(o.value) === el.value)
-                        : null;
-                    patch[field.key] =
-                        matchedOpt && typeof matchedOpt.value === 'number' ? Number(el.value) : el.value;
-                }
-            }
-            pluginManager.setPluginStorageData(pluginId, patch);
-            closeModal();
-        };
-
-        dialog.showModal();
+        this.backdrop = null;
+        this.settingsDialog = null;
+        this.toggleButton = null;
+        this.domPromise = null;
+        this.pendingDetailItem = null;
+        this.templates.clear();
     }
 }
 
@@ -997,4 +929,3 @@ export function closePluginStore() {
     storeInstance.close();
 }
 
-storeInstance.init();

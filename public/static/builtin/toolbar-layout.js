@@ -88,7 +88,7 @@ export default definePlugin({
     author: 'scrmux',
     scope: 'global',
     iconPath: TOOLBAR_LAYOUT_ICON_PATH,
-    permissions: [PERMISSIONS.UI_TOOLBAR, PERMISSIONS.UI_TOOLBAR_LAYOUT],
+    permissions: [PERMISSIONS.UI],
     toolbarButtons: TOOLBAR_LAYOUT_BUTTONS,
 
     setup(ctx) {

@@ -46,7 +46,7 @@ export default definePlugin({
     description: 'Default NOW LOADING, NO SIGNAL overlay and floating toolbar theme.',
     author: 'scrmux',
     scope: 'global',
-    permissions: [PERMISSIONS.UI_OVERLAY, PERMISSIONS.UI_TOOLBAR],
+    permissions: [PERMISSIONS.UI],
     exclusiveSlots: ['status-overlay', 'toolbar-theme'],
 
     setup(ctx) {
