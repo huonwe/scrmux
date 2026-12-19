@@ -73,6 +73,8 @@ services:
     container_name: scrmux
     network_mode: host
     restart: unless-stopped
+    devices:
+      - /dev/dri:/dev/dri
     volumes:
       - ./data:/scrmux/data
     environment:
@@ -202,6 +204,8 @@ services:
     container_name: scrmux
     network_mode: host
     restart: unless-stopped
+    devices:
+      - /dev/dri:/dev/dri
     volumes:
       - ./data:/scrmux/data
     environment:
