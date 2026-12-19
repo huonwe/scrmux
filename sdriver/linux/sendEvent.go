@@ -22,10 +22,10 @@ func (d *LinuxDriver) SendEvent(event sdriver.Event) error {
 
 	switch v := event.(type) {
 
-	case *sdriver.TextEvent, sdriver.TextEvent:
+	case sdriver.TextEvent:
 		return errors.New("text input is not supported by the Linux driver")
 
-	case *sdriver.MouseEvent:
+	case sdriver.MouseEvent:
 		buf.WriteByte(PacketTypeMouse) // Header: 0x01
 
 		// Payload
@@ -40,7 +40,7 @@ func (d *LinuxDriver) SendEvent(event sdriver.Event) error {
 		binary.Write(buf, binary.BigEndian, int16(v.WheelDeltaY)) // [15-16] Wheel Y
 
 	// Touch payload: [Action 1][PtrID 1][X 2][Y 2][Pressure 2][Buttons 1] => 9 bytes
-	case *sdriver.TouchEvent:
+	case sdriver.TouchEvent:
 		buf.WriteByte(PacketTypeTouch) // Header: 0x02
 		buf.WriteByte(v.Action)
 		buf.WriteByte(byte(v.PointerID & 0xFF))
@@ -50,7 +50,7 @@ func (d *LinuxDriver) SendEvent(event sdriver.Event) error {
 		buf.WriteByte(byte(v.Buttons & 0xFF))
 
 	// Scroll 映射为 Mouse Move + Wheel
-	case *sdriver.ScrollEvent:
+	case sdriver.ScrollEvent:
 		buf.WriteByte(PacketTypeMouse) // Header: 0x01
 
 		// Payload (17 bytes)
@@ -63,7 +63,7 @@ func (d *LinuxDriver) SendEvent(event sdriver.Event) error {
 		// [15-16] Wheel (将 VScroll 转为 int16)
 		binary.Write(buf, binary.BigEndian, int16(v.VScroll))
 
-	case *sdriver.KeyEvent:
+	case sdriver.KeyEvent:
 		buf.WriteByte(PacketTypeKey) // Header: 0x00
 
 		// Payload (5 bytes)
