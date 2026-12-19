@@ -268,7 +268,7 @@ func discoverAllDevices() ([]db.DeviceInfo, map[string]string, error, error, err
 	return discovered, adbStates, androidErr, linuxErr, rockchipErr
 }
 
-func (m *Manager) Capture(sessionIDs ...string) ([]byte, error) {
+func (m *Manager) Capture(grid bool, sessionIDs ...string) ([]byte, error) {
 	sessions, err := m.targets(sessionIDs)
 	if err != nil {
 		return nil, err
@@ -276,7 +276,7 @@ func (m *Manager) Capture(sessionIDs ...string) ([]byte, error) {
 	if len(sessions) != 1 {
 		return nil, errors.New("capture requires exactly one session")
 	}
-	return sessions[0].Capture()
+	return sessions[0].Capture(grid)
 }
 
 func (m *Manager) IDRRequest(sessionIDs ...string) error {

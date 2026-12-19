@@ -266,7 +266,7 @@ func (m *MCPManager) captureResult(ids []string, msg string, capture bool) (*mcp
 			},
 		}, nil
 	}
-	jpegBytes, err := m.manager.Capture(ids...)
+	jpegBytes, err := m.manager.Capture(false, ids...)
 	if err != nil {
 		return nil, err
 	}
@@ -356,17 +356,32 @@ func (m *MCPManager) InitTools() {
 			return fmt.Sprintf("Waited %dms.", a.WaitMs), nil
 		})
 
+	type screenshotArgs struct {
+		Grid       bool     `json:"grid,omitempty" jsonschema:"Overlay a 10x10 coordinate reference grid (lines every 100 units, labeled 100-900 in 0-1000 space; X left-to-right, Y top-to-bottom). Set to true when estimating precise click/touch coordinates; leave false for a clean view when reading small text or verifying results."`
+		SessionIDs []string `json:"session_ids,omitempty" jsonschema:"Target session ID(s) to capture."`
+	}
+
 	mcp.AddTool(m.mcpServer, &mcp.Tool{
-		Name:        "scrmux_screenshot",
-		Description: "Capture the live screen of a session and return a JPEG image (normalized 0-1000 grid). Unavailable when 'need_screenshot' is set to false during 'scrmux_start_session'. Call this before acting to inspect the UI, and after actions to verify results. May return 'no keyframe received yet' immediately after 'scrmux_start_session'—use 'scrmux_idr_request' and retry after a brief pause. " + singleSessionDesc,
-	}, func(ctx context.Context, req *mcp.CallToolRequest, args Sessions) (*mcp.CallToolResult, any, error) {
-		jpegBytes, err := m.manager.Capture(args.SessionIDs...)
+		Name: "scrmux_screenshot",
+		Description: "Capture the live screen of a session as a JPEG image in a normalized 0-1000 coordinate space (top-left is 0,0; bottom-right is 1000,1000). " +
+			"Set 'grid' to true to overlay a labeled 10x10 reference grid (every 100 units) for accurate click/touch targeting, or keep it false for an unobstructed view. " +
+			"Unavailable when 'need_screenshot' is set to false during 'scrmux_start_session'. " +
+			"Call this before acting to inspect the UI, and after actions to verify results. " +
+			"May return 'no keyframe received yet' immediately after 'scrmux_start_session'—use 'scrmux_idr_request' and retry after a brief pause. " + singleSessionDesc,
+	}, func(ctx context.Context, req *mcp.CallToolRequest, args screenshotArgs) (*mcp.CallToolResult, any, error) {
+		jpegBytes, err := m.manager.Capture(args.Grid, args.SessionIDs...)
 		if err != nil {
 			return nil, nil, err
 		}
+
+		hint := "Current screen captured (normalized coordinate space: 0-1000; top-left is 0,0, bottom-right is 1000,1000)."
+		if args.Grid {
+			hint = "Current screen captured with a 10x10 coordinate grid (0-1000 normalized space; lines every 100 units labeled 100-900; X increases left-to-right, Y increases top-to-bottom). Interpolate between grid lines to calculate click/touch coordinates."
+		}
+
 		return &mcp.CallToolResult{
 			Content: []mcp.Content{
-				&mcp.TextContent{Text: "Current screen captured (normalized coordinate space: 0-1000)."},
+				&mcp.TextContent{Text: hint},
 				&mcp.ImageContent{Data: jpegBytes, MIMEType: "image/jpeg"},
 			},
 		}, nil, nil

@@ -47,7 +47,7 @@ func (v *ViewSession) getMCPState() *mcpCaptureState {
 }
 
 // Capture 直接从内存返回最近一次编码的 JPEG（冷启动首帧未就绪时短暂等待）。
-func (v *ViewSession) Capture() ([]byte, error) {
+func (v *ViewSession) Capture(grid bool) ([]byte, error) {
 	if !v.isMCP {
 		return nil, errors.New("session is not MCP")
 	}
@@ -56,12 +56,18 @@ func (v *ViewSession) Capture() ([]byte, error) {
 	}
 	state := v.getMCPState()
 	if jpg, ok := state.latest.Load().([]byte); ok && len(jpg) > 0 {
+		if grid {
+			return overlayCoordinateGrid(jpg, 10)
+		}
 		return jpg, nil
 	}
 
 	select {
 	case <-state.ready:
 		if jpg, ok := state.latest.Load().([]byte); ok && len(jpg) > 0 {
+			if grid {
+				return overlayCoordinateGrid(jpg, 10)
+			}
 			return jpg, nil
 		}
 		return nil, errors.New("no frame available")
