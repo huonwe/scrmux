@@ -311,7 +311,7 @@ function buildRequestSpec(provider, params) {
             if (pendingToolImages.length === 0) return;
             messages.push({
                 role: 'user',
-                content: '[Tool scrmux_capture_screen result]',
+                content: '[Tool scrmux_direct_screenshot result]',
                 images: pendingToolImages.map((imgUrl) => parseDataUrl(imgUrl).data),
             });
             pendingToolImages = [];
@@ -374,7 +374,7 @@ function buildRequestSpec(provider, params) {
     const flushToolImages = () => {
         if (pendingToolImages.length === 0) return;
         /** @type {Array<Record<string, any>>} */
-        const content = [{ type: 'text', text: '[Tool scrmux_capture_screen result]' }];
+        const content = [{ type: 'text', text: '[Tool scrmux_direct_screenshot result]' }];
         for (const imgUrl of pendingToolImages) {
             content.push({ type: 'image_url', image_url: { url: imgUrl } });
         }

@@ -7,7 +7,7 @@
 /** @type {UnifiedTool[]} */
 const BUILTIN_CAPTURE_TOOLS = [
     {
-        name: 'scrmux_capture_screen',
+        name: 'scrmux_direct_screenshot',
         description:
             'Overlay an in-image normalized 0-1000 coordinate grid and edge rulers directly inside the screenshot (default false).',
         parameters: {

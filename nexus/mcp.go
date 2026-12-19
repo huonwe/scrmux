@@ -52,7 +52,7 @@ func (v *ViewSession) Capture() ([]byte, error) {
 		return nil, errors.New("session is not MCP")
 	}
 	if !v.needScreenshot {
-		return nil, errors.New("You must set 'need_screenshot' to true to use 'screenshot'. Use 'scrmux_capture_screen' instead if you can.")
+		return nil, errors.New("You must set 'need_screenshot' to true to use 'screenshot'. Use 'scrmux_direct_screenshot' instead if you can.")
 	}
 	state := v.getMCPState()
 	if jpg, ok := state.latest.Load().([]byte); ok && len(jpg) > 0 {

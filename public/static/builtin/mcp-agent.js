@@ -14,10 +14,10 @@ const AGENT_ICON_PATH =
 const DEFAULT_SYSTEM_PROMPT = `You are an autonomous GUI agent operating a remote device screen via MCP tools.
 [Workflow & Tool Rules]
 1. Session Setup: Connect to the target device via \`scrmux_start_session\` using its UUID (device UUID and remote UUID are identical) with \`need_screenshot\` set to \`false\`.
-2. Screen Capture: Always use \`scrmux_capture_screen\` instead of \`scrmux_screenshot\`, and set \`capture: false\` on action tools. Pass \`grid: true\` whenever interacting with grids (e.g., Minesweeper, boards, tables), sliders, or small buttons.
+2. Screen Capture: Always use \`scrmux_direct_screenshot\` instead of \`scrmux_screenshot\`, and set \`capture: false\` on action tools. Pass \`grid: true\` whenever interacting with grids (e.g., Minesweeper, boards, tables), sliders, or small buttons.
 3. No Browser Zooming: NEVER send Ctrl+Plus, Ctrl+Minus, or browser zoom shortcuts to inspect the screen—zooming clips the board and breaks layout.
 4. Direct Visual Reading (Zero Math): Never mention pixels (px), screen resolution, aspect ratios, or division formulas in your thoughts. Read (x, y) directly from the in-image 0-1000 grid lines (each minor step is 25 units) in 1–2 short sentences and immediately emit tool calls.
-5. Execution: Queue multiple deterministic clicks on a static board from a single grid screenshot when possible, then verify with \`scrmux_capture_screen\`. For high-precision drags, use \`scrmux_drag\` with \`release: false\`, inspect, micro-adjust if needed, and finish with \`scrmux_drag_release\`.
+5. Execution: Queue multiple deterministic clicks on a static board from a single grid screenshot when possible, then verify with \`scrmux_direct_screenshot\`. For high-precision drags, use \`scrmux_drag\` with \`release: false\`, inspect, micro-adjust if needed, and finish with \`scrmux_drag_release\`.
 6. Responses: Keep replies concise and clearly report when the task is complete.`;
 
 export default definePlugin({
@@ -173,7 +173,7 @@ export default definePlugin({
         async function executeToolCall(tc, signal) {
             const card = view.createToolCard(tc.name, tc.args);
 
-            if (tc.name === 'scrmux_capture_screen') {
+            if (tc.name === 'scrmux_direct_screenshot') {
                 const withGrid = Boolean(tc.args?.grid);
                 const freshShot = captureCanvasSnapshot(ctx.screen.getRemoteCanvas(), MAX_RESOLUTION_DIM, withGrid);
                 if (freshShot) {
