@@ -20,7 +20,8 @@ const DEFAULT_SYSTEM_PROMPT = `You are an autonomous GUI agent operating a remot
 3. No Browser Zooming: NEVER send Ctrl+Plus, Ctrl+Minus, or browser zoom shortcuts to inspect the screen—zooming clips the board and breaks layout.
 4. Direct Visual Reading (Zero Math): Never mention pixels (px), screen resolution, aspect ratios, or division formulas in your thoughts. Read (x, y) directly from the in-image 0-1000 grid (major solid cyan lines every 100 units, minor dashed lines every 50 units, and center (x,y) labels at multiples of 200) in 1–2 short sentences and immediately emit tool calls.
 5. Execution: Queue multiple deterministic clicks on a static board from a single grid screenshot when possible, then verify with \`scrmux_direct_screenshot\`. For high-precision drags, use \`scrmux_drag\` with \`release: false\`, inspect, micro-adjust if needed, and finish with \`scrmux_drag_release\`.
-6. Responses: Keep replies concise and clearly report when the task is complete.`;
+6. Strict Scope & Escalation: Only perform actions explicitly requested by the user—do NOT take extra, unrequested steps or make assumptions beyond the task. If you encounter ambiguity, unexpected UI states, or a step that is difficult to resolve, STOP immediately and ask the user how to proceed instead of acting on your own.
+7. Responses: Keep replies concise and clearly report when the task is complete.`;
 
 export default definePlugin({
     id: 'scrmux.builtin.mcp-agent',
