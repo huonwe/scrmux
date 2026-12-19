@@ -1,19 +1,189 @@
-// /static/capabilities/touch.js
-import { definePlugin, INPUT_ACTION } from '@scrmux/sdk';
+// /static/builtin/touch.js
+import { definePlugin, INPUT_ACTION, PERMISSIONS } from '@scrmux/sdk';
 
 const WIN_HOVER_PRE_DELAY_MS = 16; // Hover 到 Down 的预热间隔（约 1 帧）
 const WIN_MIN_HOLD_MS = 45;        // 最小按压保持时间（约 2~3 帧），防止 Windows 轻点被吞
 
-function getTouchPressure(touch) {
-    const force = typeof touch.force === 'number' && touch.force > 0 ? touch.force : 1.0;
-    return Math.max(0, Math.min(65535, Math.round(force * 65535)));
+// ========== UHID 虚拟触控笔协议定义 ==========
+const SC_CONTROL_MSG_TYPE_UHID_CREATE = 12;
+const SC_CONTROL_MSG_TYPE_UHID_INPUT = 13;
+const SC_CONTROL_MSG_TYPE_UHID_DESTROY = 14;
+
+// 使用独立 ID
+const UHID_PEN_DEVICE_ID = 10;
+const UHID_PEN_DEVICE_NAME = 'Virtual Stylus';
+const UHID_PEN_AXIS_MAX = 32767;
+const UHID_PEN_PRESSURE_MAX = 32767;
+
+// HID Digitizer Pen Report Descriptor (9 bytes report)
+// 去掉独立的 Eraser 位，改用唯一的 Tip Switch + Invert 切换橡皮擦，避免旧版 Android 内核覆写 BTN_TOUCH
+const PEN_REPORT_DESCRIPTOR = new Uint8Array([
+    0x05, 0x0D,       // Usage Page (Digitizers)
+    0x09, 0x02,       // Usage (Pen)
+    0xA1, 0x01,       // Collection (Application)
+    0x09, 0x20,       //   Usage (Stylus)
+    0xA1, 0x00,       //   Collection (Physical)
+
+    // Flags: Tip(0), Barrel(1), Invert(2), In Range(3)
+    0x09, 0x42,       //     Usage (Tip Switch)
+    0x09, 0x44,       //     Usage (Barrel Switch)
+    0x09, 0x3C,       //     Usage (Invert)
+    0x09, 0x32,       //     Usage (In Range)
+    0x15, 0x00,       //     Logical Minimum (0)
+    0x25, 0x01,       //     Logical Maximum (1)
+    0x75, 0x01,       //     Report Size (1)
+    0x95, 0x04,       //     Report Count (4)
+    0x81, 0x02,       //     Input (Data, Variable, Absolute)
+
+    // 4 bits padding
+    0x95, 0x01,       //     Report Count (1)
+    0x75, 0x04,       //     Report Size (4)
+    0x81, 0x01,       //     Input (Constant)
+
+    // Absolute X, Y (0 ~ 32767, 16-bit LE)
+    0x05, 0x01,       //     Usage Page (Generic Desktop)
+    0x09, 0x30,       //     Usage (X)
+    0x09, 0x31,       //     Usage (Y)
+    0x15, 0x00,       //     Logical Minimum (0)
+    0x26, 0xFF, 0x7F, //     Logical Maximum (32767)
+    0x75, 0x10,       //     Report Size (16)
+    0x95, 0x02,       //     Report Count (2)
+    0x81, 0x02,       //     Input (Data, Variable, Absolute)
+
+    // Tip Pressure (0 ~ 32767, 16-bit LE)
+    0x05, 0x0D,       //     Usage Page (Digitizers)
+    0x09, 0x30,       //     Usage (Tip Pressure)
+    0x15, 0x00,       //     Logical Minimum (0)
+    0x26, 0xFF, 0x7F, //     Logical Maximum (32767)
+    0x75, 0x10,       //     Report Size (16)
+    0x95, 0x01,       //     Report Count (1)
+    0x81, 0x02,       //     Input (Data, Variable, Absolute)
+
+    // X Tilt, Y Tilt (-90 ~ 90, 8-bit signed)
+    0x09, 0x3D,       //     Usage (X Tilt)
+    0x09, 0x3E,       //     Usage (Y Tilt)
+    0x15, 0xA6,       //     Logical Minimum (-90)
+    0x25, 0x5A,       //     Logical Maximum (90)
+    0x75, 0x08,       //     Report Size (8)
+    0x95, 0x02,       //     Report Count (2)
+    0x81, 0x02,       //     Input (Data, Variable, Absolute)
+
+    0xC0,             //   End Collection (Physical)
+    0xC0,             // End Collection (Application)
+]);
+
+function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+}
+
+// normalizeCoords 返回 0 ~ 65535，线性映射到 UHID 绝对轴 0 ~ 32767
+function toUhidAxis(val) {
+    return Math.round((clamp(val, 0, 65535) * UHID_PEN_AXIS_MAX) / 65535);
+}
+
+function createUhidPenCreatePacket(deviceID = UHID_PEN_DEVICE_ID) {
+    const nameBytes = new TextEncoder().encode(UHID_PEN_DEVICE_NAME).slice(0, 255);
+    const descriptor = PEN_REPORT_DESCRIPTOR;
+
+    // Header: Type(1) + ID(2) + Vendor(2) + Prod(2) + NameSize(1) + Name + DescSize(2) + Desc
+    const buffer = new ArrayBuffer(8 + nameBytes.length + 2 + descriptor.length);
+    const view = new DataView(buffer);
+    const uint8View = new Uint8Array(buffer);
+
+    let offset = 0;
+    view.setUint8(offset, SC_CONTROL_MSG_TYPE_UHID_CREATE); offset += 1;
+    view.setUint16(offset, deviceID, false); offset += 2;
+    view.setUint16(offset, 0x18d1, false); offset += 2; // Vendor: Google
+    view.setUint16(offset, 0x0002, false); offset += 2; // Product: Stylus
+    view.setUint8(offset, nameBytes.length); offset += 1;
+
+    if (nameBytes.length > 0) {
+        uint8View.set(nameBytes, offset);
+        offset += nameBytes.length;
+    }
+
+    view.setUint16(offset, descriptor.length, false); offset += 2;
+    uint8View.set(descriptor, offset);
+
+    return buffer;
+}
+
+function createUhidPenInputPacket(
+    flags,
+    x,
+    y,
+    pressure = 0,
+    tiltX = 0,
+    tiltY = 0,
+    deviceID = UHID_PEN_DEVICE_ID
+) {
+    const reportSize = 9;
+    const buffer = new ArrayBuffer(1 + 2 + 2 + reportSize);
+    const view = new DataView(buffer);
+
+    let offset = 0;
+    view.setUint8(offset, SC_CONTROL_MSG_TYPE_UHID_INPUT); offset += 1;
+    view.setUint16(offset, deviceID, false); offset += 2;   // scrcpy header: big-endian
+    view.setUint16(offset, reportSize, false); offset += 2; // scrcpy header: big-endian
+
+    // HID Report payload: little-endian
+    view.setUint8(offset, flags); offset += 1;
+    view.setUint16(offset, clamp(x, 0, UHID_PEN_AXIS_MAX), true); offset += 2;
+    view.setUint16(offset, clamp(y, 0, UHID_PEN_AXIS_MAX), true); offset += 2;
+    view.setUint16(offset, clamp(pressure, 0, UHID_PEN_PRESSURE_MAX), true); offset += 2;
+    view.setInt8(offset, clamp(Math.round(tiltX || 0), -90, 90)); offset += 1;
+    view.setInt8(offset, clamp(Math.round(tiltY || 0), -90, 90)); offset += 1;
+
+    return buffer;
+}
+
+function createUhidPenDestroyPacket(deviceID = UHID_PEN_DEVICE_ID) {
+    const buffer = new ArrayBuffer(3);
+    const view = new DataView(buffer);
+    view.setUint8(0, SC_CONTROL_MSG_TYPE_UHID_DESTROY);
+    view.setUint16(1, deviceID, false);
+    return buffer;
+}
+
+function buildUhidPenFlags(event, inContact, inRange) {
+    if (!inRange) return 0;
+
+    let flags = 0x08; // bit 3: In Range
+    const buttons = event?.buttons ?? 0;
+    const isEraser = (buttons & 32) !== 0 || event?.button === 5;
+    const isBarrel = (buttons & 2) !== 0;
+
+    if (inContact) flags |= 0x01; // bit 0: Tip Switch（笔尖与橡皮擦共用唯一接触位）
+    if (isEraser) {
+        flags |= 0x04;            // bit 2: Invert
+    } else if (isBarrel) {
+        flags |= 0x02;            // bit 1: Barrel Switch
+    }
+    return flags;
+}
+
+function getUhidPenPressure(event, inContact) {
+    if (!inContact) return 0;
+    const p = typeof event?.pressure === 'number' && event.pressure > 0 ? event.pressure : 0.5;
+    return Math.round(clamp(p, 0, 1) * UHID_PEN_PRESSURE_MAX);
+}
+
+function getTouchPressure(event) {
+    if (event.pointerType === 'mouse') {
+        return 65535;
+    }
+    const fallback = event.pointerType === 'pen' ? 0.5 : 1.0;
+    const pressure = typeof event.pressure === 'number' && event.pressure > 0
+        ? event.pressure
+        : fallback;
+    return Math.round(clamp(pressure, 0, 1) * 65535);
 }
 
 export default definePlugin({
     id: 'scrmux.builtin.touch',
     name: 'Direct Touch Screen',
-    version: '1.0.0',
-    description: 'Multi-touch direct screen input and mouse-to-touch emulation with Windows DirectTouch hover pre-warm.',
+    version: '2.1.0',
+    description: 'Unified Pointer Events handler for multi-touch, UHID/fallback stylus pen, and mouse-to-touch emulation.',
     author: 'scrmux',
     match: {
         abilities: ['can_input'],
@@ -29,27 +199,85 @@ export default definePlugin({
         let touchScreenEnabled = false;
         let isUnmounting = false;
 
-        // 记录每根手指的按下状态与延迟定时器（支持多点触控并发）
-        // ptrId -> { downTime: number, downTimer: number | null, upTimer: number | null, downSent: boolean }
+        // UHID 触控笔运行状态（惰性创建，仅在检测到 pen 事件且 canUhid() 为真时初始化）
+        let uhidPenCreated = false;
+        let uhidPenInRange = false;
+        let lastUhidPenCoords = null;
+
+        // 统一维护所有活跃指针（mouse / touch / pen）
+        // domPointerId -> { sdkPtrId: number | null, pointerType: string, useUhid: boolean, lastCoords: { x, y } }
+        const activePointers = new Map();
+        // sdkPtrId -> { downTime, downTimer, upTimer, downSent }（Windows DirectTouch 按压保持状态）
         const touchHoldState = new Map();
-        const pendingMoveEvents = new Map(); // pointerId -> { x, y, pressure }
-        const activeTouches = new Map();     // touch.identifier -> pointerId (0~9)
-        const lastValidCoords = new Map();   // pointerId -> { x, y }
 
-        let activeMousePointer = null;
-        let rafId = null;
+        const canUseUhidPen = () => Boolean(ctx.net.getCapabilities()?.canUhid?.());
 
-        function allocatePointerId(identifier) {
-            const used = new Set(activeTouches.values());
+        function sendPenUHID(packet) {
+            ctx.net.sendUHID(packet, PERMISSIONS.INPUT_TOUCH);
+        }
+
+        function ensureUhidPenCreated() {
+            if (uhidPenCreated) return true;
+            if (!canUseUhidPen()) return false;
+            sendPenUHID(createUhidPenDestroyPacket());
+            sendPenUHID(createUhidPenCreatePacket());
+            uhidPenCreated = true;
+            return true;
+        }
+
+        function sendUhidPenReport(coords, event, inContact, inRange = true) {
+            if (!ensureUhidPenCreated()) return;
+            const targetCoords = coords || lastUhidPenCoords;
+            if (!targetCoords) return;
+
+            lastUhidPenCoords = targetCoords;
+            uhidPenInRange = inRange;
+
+            const flags = buildUhidPenFlags(event, inContact, inRange);
+            const x = toUhidAxis(targetCoords.x);
+            const y = toUhidAxis(targetCoords.y);
+            const pressure = getUhidPenPressure(event, inContact);
+            const tiltX = inRange ? (event?.tiltX ?? 0) : 0;
+            const tiltY = inRange ? (event?.tiltY ?? 0) : 0;
+
+            sendPenUHID(createUhidPenInputPacket(flags, x, y, pressure, tiltX, tiltY));
+        }
+
+        function leaveUhidPenRange() {
+            if (!uhidPenCreated || !uhidPenInRange) return;
+            sendUhidPenReport(lastUhidPenCoords, null, false, false);
+        }
+
+        function destroyUhidPen() {
+            if (!uhidPenCreated) return;
+            leaveUhidPenRange();
+            sendPenUHID(createUhidPenDestroyPacket());
+            uhidPenCreated = false;
+            uhidPenInRange = false;
+            lastUhidPenCoords = null;
+        }
+
+        function allocatePointerId(fallbackId) {
+            const used = new Set();
+            for (const ptr of activePointers.values()) {
+                if (ptr.sdkPtrId !== null) used.add(ptr.sdkPtrId);
+            }
             for (let id = 0; id < 10; id++) {
                 if (!used.has(id)) return id;
             }
-            return identifier % 10;
+            return Math.abs(fallbackId) % 10;
         }
 
-        function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
-            // 非 Windows 平台直接透传
-            if (!ctx.net.getCapabilities()?.isWindows()) {
+        function sendTouchEvent(
+            action,
+            ptrId,
+            x,
+            y,
+            pressure = 65535,
+            buttons = 1,
+            bypassPreWarm = false
+        ) {
+            if (bypassPreWarm || !ctx.net.getCapabilities()?.isWindows()) {
                 ctx.net.sendTouch(action, ptrId, x, y, pressure, buttons);
                 return;
             }
@@ -67,10 +295,9 @@ export default definePlugin({
                     downSent: false,
                 };
                 touchHoldState.set(ptrId, state);
-                // 1. 先发送 HOVER 让目标控件获得焦点
+
                 ctx.net.sendTouch(INPUT_ACTION.HOVER, ptrId, x, y, 0, 0);
 
-                // 2. 延迟 1 帧后发送真正的触摸 DOWN
                 state.downTimer = setTimeout(() => {
                     state.downTimer = null;
                     if (touchHoldState.get(ptrId) !== state) return;
@@ -91,10 +318,21 @@ export default definePlugin({
                 return;
             }
 
-            if (action === INPUT_ACTION.UP || action === INPUT_ACTION.CANCEL) {
+            if (action === INPUT_ACTION.CANCEL) {
+                const state = touchHoldState.get(ptrId);
+                if (state) {
+                    if (state.downTimer) clearTimeout(state.downTimer);
+                    if (state.upTimer) clearTimeout(state.upTimer);
+                    touchHoldState.delete(ptrId);
+                }
+                ctx.net.sendTouch(INPUT_ACTION.CANCEL, ptrId, x, y, 0, 0);
+                return;
+            }
+
+            if (action === INPUT_ACTION.UP) {
                 const state = touchHoldState.get(ptrId);
                 if (!state) {
-                    ctx.net.sendTouch(action, ptrId, x, y, 0, 0);
+                    ctx.net.sendTouch(INPUT_ACTION.UP, ptrId, x, y, 0, 0);
                     return;
                 }
 
@@ -102,7 +340,7 @@ export default definePlugin({
                     if (state.downTimer) clearTimeout(state.downTimer);
                     if (state.upTimer) clearTimeout(state.upTimer);
                     touchHoldState.delete(ptrId);
-                    ctx.net.sendTouch(action, ptrId, x, y, 0, 0);
+                    ctx.net.sendTouch(INPUT_ACTION.UP, ptrId, x, y, 0, 0);
                 };
 
                 if (!state.downSent) {
@@ -120,45 +358,52 @@ export default definePlugin({
             }
         }
 
-        function scheduleMoveSend() {
-            if (rafId === null && pendingMoveEvents.size > 0) {
-                rafId = requestAnimationFrame(() => {
-                    rafId = null;
-                    pendingMoveEvents.forEach((data, pointerId) => {
-                        sendTouchEvent(INPUT_ACTION.MOVE, pointerId, data.x, data.y, data.pressure, 1);
-                    });
-                    pendingMoveEvents.clear();
-                });
+        function releasePointer(domPointerId, action = INPUT_ACTION.CANCEL, event = null) {
+            const ptr = activePointers.get(domPointerId);
+            if (!ptr) return;
+
+            activePointers.delete(domPointerId);
+
+            const coords =
+                (event ? ctx.screen.normalizeCoords(event.clientX, event.clientY) : null) ||
+                ptr.lastCoords;
+
+            if (ptr.useUhid) {
+                // UP 时保持 In Range（悬停态），CANCEL 时直接离屏（In Range = 0）
+                const keepInRange = action === INPUT_ACTION.UP;
+                sendUhidPenReport(coords, event, false, keepInRange);
+            } else if (coords && ptr.sdkPtrId !== null) {
+                sendTouchEvent(
+                    action,
+                    ptr.sdkPtrId,
+                    coords.x,
+                    coords.y,
+                    0,
+                    0,
+                    ptr.pointerType === 'pen'
+                );
+            }
+
+            try {
+                if (surface.hasPointerCapture?.(domPointerId)) {
+                    surface.releasePointerCapture(domPointerId);
+                }
+            } catch { }
+        }
+
+        function releasePointersByType(types, action = INPUT_ACTION.CANCEL) {
+            for (const [domPointerId, ptr] of [...activePointers.entries()]) {
+                if (types.includes(ptr.pointerType)) {
+                    releasePointer(domPointerId, action);
+                }
             }
         }
 
-        function releaseMousePointer(action = INPUT_ACTION.CANCEL) {
-            pendingMoveEvents.delete(0);
-            if (activeMousePointer !== null) {
-                const coords = lastValidCoords.get(0);
-                if (coords) {
-                    sendTouchEvent(action, 0, coords.x, coords.y, 0, 0);
-                }
-                lastValidCoords.delete(0);
-                activeMousePointer = null;
+        function releaseAllInputs() {
+            for (const domPointerId of [...activePointers.keys()]) {
+                releasePointer(domPointerId, INPUT_ACTION.CANCEL);
             }
-        }
-
-        function releaseTouchPointers() {
-            if (rafId !== null) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-            }
-            pendingMoveEvents.clear();
-
-            activeTouches.forEach((pointerId) => {
-                const coords = lastValidCoords.get(pointerId);
-                if (coords) {
-                    sendTouchEvent(INPUT_ACTION.CANCEL, pointerId, coords.x, coords.y, 0, 0);
-                }
-                lastValidCoords.delete(pointerId);
-            });
-            activeTouches.clear();
+            leaveUhidPenRange();
         }
 
         function clearAllHoldTimers() {
@@ -169,172 +414,226 @@ export default definePlugin({
             touchHoldState.clear();
         }
 
-        function releaseAllInputs() {
-            releaseMousePointer(INPUT_ACTION.CANCEL);
-            releaseTouchPointers();
-        }
-
-        // 1. 注册到默认 'pointer' 互斥槽位（与 trackpad 互斥，替代原 GSTrackpadEnabled()）
+        // 1. 注册到默认 'pointer' 互斥槽位
         const touchMode = ctx.input.registerMode('direct-touch', {
             onActivate() {
                 touchScreenEnabled = true;
+                if (canUseUhidPen()) {
+                    ensureUhidPenCreated();
+                }
             },
             onDeactivate() {
                 touchScreenEnabled = false;
-                releaseTouchPointers();
+                releasePointersByType(['touch', 'pen'], INPUT_ACTION.CANCEL);
+                destroyUhidPen();
             },
         });
 
-        // 当用户关闭 Trackpad（槽位变空）时，自动接管为直接触控模式
         ctx.input.onSlotChange('pointer', (activeFullId) => {
             if (!activeFullId && !isUnmounting) {
                 touchMode.activate();
             }
         });
 
-        // 当 UHID 鼠标模式接管 'mouse' 槽位时，立即释放鼠标模拟的触控点
         ctx.input.onSlotChange('mouse', (activeMouseMode) => {
             if (activeMouseMode) {
-                releaseMousePointer(INPUT_ACTION.CANCEL);
+                releasePointersByType(['mouse'], INPUT_ACTION.CANCEL);
             }
         });
 
         const isMouseEmulationBlocked = () =>
             ctx.screen.isPointerLocked() || Boolean(ctx.input.getActiveMode('mouse'));
 
-        // ========== 2. 鼠标模拟单点触控 ==========
+        function canAcceptPointerDown(event) {
+            switch (event.pointerType) {
+                case 'mouse':
+                    return !isMouseEmulationBlocked() && event.button === 0;
+                case 'touch':
+                    return touchScreenEnabled;
+                case 'pen':
+                    return touchScreenEnabled && !ctx.screen.isPointerLocked();
+                default:
+                    return false;
+            }
+        }
+
+        // ========== 2. 统一 Pointer Events 分流处理 ==========
         surface.addEventListener(
-            'mousedown',
+            'pointerdown',
             (event) => {
-                if (isMouseEmulationBlocked()) return;
-                if (event.button !== 0) return;
+                if (!canAcceptPointerDown(event)) return;
 
                 const coords = ctx.screen.normalizeCoords(event.clientX, event.clientY);
                 if (!coords) return;
 
-                activeMousePointer = 0;
-                lastValidCoords.set(0, coords);
-                sendTouchEvent(INPUT_ACTION.DOWN, 0, coords.x, coords.y, 65535, 1);
+                if (event.pointerType !== 'mouse') {
+                    event.preventDefault();
+                }
+
+                if (activePointers.has(event.pointerId)) {
+                    releasePointer(event.pointerId, INPUT_ACTION.CANCEL);
+                }
+
+                const isPen = event.pointerType === 'pen';
+                const useUhid = isPen && canUseUhidPen();
+                const sdkPtrId = useUhid ? null : allocatePointerId(event.pointerId);
+
+                activePointers.set(event.pointerId, {
+                    sdkPtrId,
+                    pointerType: event.pointerType,
+                    useUhid,
+                    lastCoords: coords,
+                });
+
+                try {
+                    surface.setPointerCapture(event.pointerId);
+                } catch { }
+
+                if (useUhid) {
+                    sendUhidPenReport(coords, event, true, true);
+                } else {
+                    const buttons = isPen ? (event.buttons || 1) : 1;
+                    sendTouchEvent(
+                        INPUT_ACTION.DOWN,
+                        sdkPtrId,
+                        coords.x,
+                        coords.y,
+                        getTouchPressure(event),
+                        buttons,
+                        isPen
+                    );
+                }
             },
             { signal: ctx.signal }
         );
 
         surface.addEventListener(
-            'mousemove',
+            'pointermove',
             (event) => {
-                if (isMouseEmulationBlocked()) return;
-                if (activeMousePointer !== null && (event.buttons & 1)) {
-                    const coords = ctx.screen.normalizeCoords(event.clientX, event.clientY);
-                    if (coords) {
-                        lastValidCoords.set(0, coords);
-                        pendingMoveEvents.set(0, { ...coords, pressure: 65535 });
-                        scheduleMoveSend();
+                const ptr = activePointers.get(event.pointerId);
+
+                // 未落笔时的触控笔悬停
+                if (!ptr) {
+                    if (
+                        event.pointerType === 'pen' &&
+                        touchScreenEnabled &&
+                        !ctx.screen.isPointerLocked()
+                    ) {
+                        const coords = ctx.screen.normalizeCoords(event.clientX, event.clientY);
+                        if (!coords) return;
+
+                        if (canUseUhidPen()) {
+                            sendUhidPenReport(coords, event, false, true);
+                        } else if (ctx.net.getCapabilities()?.isWindows()) {
+                            const hoverPtrId = allocatePointerId(event.pointerId);
+                            ctx.net.sendTouch(INPUT_ACTION.HOVER, hoverPtrId, coords.x, coords.y, 0, 0);
+                        }
                     }
+                    return;
                 }
-            },
-            { signal: ctx.signal }
-        );
 
-        surface.addEventListener(
-            'mouseup',
-            (event) => {
-                if (event.button !== 0 || activeMousePointer === null) return;
-
-                pendingMoveEvents.delete(0);
-                const coords =
-                    ctx.screen.normalizeCoords(event.clientX, event.clientY) || lastValidCoords.get(0);
-                if (coords) {
-                    sendTouchEvent(INPUT_ACTION.UP, 0, coords.x, coords.y, 0, 0);
+                if (ptr.pointerType === 'mouse' && isMouseEmulationBlocked()) {
+                    releasePointer(event.pointerId, INPUT_ACTION.CANCEL, event);
+                    return;
                 }
-                lastValidCoords.delete(0);
-                activeMousePointer = null;
-            },
-            { signal: ctx.signal }
-        );
 
-        // ========== 3. 触屏多点触控 ==========
-        surface.addEventListener(
-            'touchstart',
-            (event) => {
-                if (!touchScreenEnabled) return;
-                if (event.cancelable) event.preventDefault();
-
-                for (let i = 0; i < event.changedTouches.length; i++) {
-                    const touch = event.changedTouches[i];
-                    const coords = ctx.screen.normalizeCoords(touch.clientX, touch.clientY);
-                    if (!coords) continue;
-
-                    const pointerId = allocatePointerId(touch.identifier);
-                    activeTouches.set(touch.identifier, pointerId);
-                    lastValidCoords.set(pointerId, coords);
-
-                    const pressure = getTouchPressure(touch);
-                    sendTouchEvent(INPUT_ACTION.DOWN, pointerId, coords.x, coords.y, pressure, 1);
+                // 兜底：物理按键或笔尖已抬起但漏触发 pointerup
+                if (
+                    (ptr.pointerType === 'mouse' && (event.buttons & 1) === 0) ||
+                    (ptr.pointerType === 'pen' && event.buttons === 0)
+                ) {
+                    releasePointer(event.pointerId, INPUT_ACTION.UP, event);
+                    return;
                 }
-            },
-            { passive: false, signal: ctx.signal }
-        );
 
-        surface.addEventListener(
-            'touchmove',
-            (event) => {
-                if (!touchScreenEnabled) return;
-                if (event.cancelable) event.preventDefault();
+                // 触控笔：展开合并采样点并实时直发
+                if (ptr.pointerType === 'pen') {
+                    const coalesced = event.getCoalescedEvents?.();
+                    const samples = coalesced && coalesced.length > 0 ? coalesced : [event];
 
-                for (let i = 0; i < event.changedTouches.length; i++) {
-                    const touch = event.changedTouches[i];
-                    const pointerId = activeTouches.get(touch.identifier);
-                    if (pointerId === undefined) continue;
+                    for (const pt of samples) {
+                        const coords = ctx.screen.normalizeCoords(pt.clientX, pt.clientY);
+                        if (!coords) continue;
 
-                    const coords = ctx.screen.normalizeCoords(touch.clientX, touch.clientY);
-                    if (coords) {
-                        lastValidCoords.set(pointerId, coords);
-                        const pressure = getTouchPressure(touch);
-                        pendingMoveEvents.set(pointerId, { ...coords, pressure });
+                        console.log('Pen sample coords:', coords);
+                        ptr.lastCoords = coords;
+                        if (ptr.useUhid) {
+                            sendUhidPenReport(coords, pt, true, true);
+                        } else {
+                            sendTouchEvent(
+                                INPUT_ACTION.MOVE,
+                                ptr.sdkPtrId,
+                                coords.x,
+                                coords.y,
+                                getTouchPressure(pt),
+                                pt.buttons || 1,
+                                true
+                            );
+                        }
                     }
+                    return;
                 }
-                scheduleMoveSend();
-            },
-            { passive: false, signal: ctx.signal }
-        );
 
-        const handleTouchRelease = (event, action) => {
-            let handled = false;
-            for (let i = 0; i < event.changedTouches.length; i++) {
-                const touch = event.changedTouches[i];
-                const pointerId = activeTouches.get(touch.identifier);
-                if (pointerId === undefined) continue;
-
-                handled = true;
-                pendingMoveEvents.delete(pointerId);
-
-                const coords =
-                    ctx.screen.normalizeCoords(touch.clientX, touch.clientY) ||
-                    lastValidCoords.get(pointerId);
+                // 鼠标与触屏：直接发送（浏览器已按刷新率合批 pointermove）
+                const coords = ctx.screen.normalizeCoords(event.clientX, event.clientY);
                 if (coords) {
-                    sendTouchEvent(action, pointerId, coords.x, coords.y, 0, 0);
+                    ptr.lastCoords = coords;
+                    sendTouchEvent(
+                        INPUT_ACTION.MOVE,
+                        ptr.sdkPtrId,
+                        coords.x,
+                        coords.y,
+                        getTouchPressure(event),
+                        1,
+                        false
+                    );
                 }
-                lastValidCoords.delete(pointerId);
-                activeTouches.delete(touch.identifier);
-            }
-            if (handled && event.cancelable) {
-                event.preventDefault();
-            }
-        };
-
-        surface.addEventListener(
-            'touchend',
-            (event) => handleTouchRelease(event, INPUT_ACTION.UP),
-            { passive: false, signal: ctx.signal }
+            },
+            { signal: ctx.signal }
         );
 
         surface.addEventListener(
-            'touchcancel',
-            (event) => handleTouchRelease(event, INPUT_ACTION.CANCEL),
-            { passive: false, signal: ctx.signal }
+            'pointerup',
+            (event) => {
+                if (!activePointers.has(event.pointerId)) return;
+                if (event.pointerType !== 'mouse') {
+                    event.preventDefault();
+                }
+                releasePointer(event.pointerId, INPUT_ACTION.UP, event);
+            },
+            { signal: ctx.signal }
         );
 
-        // 切后台/失焦时释放所有按住的手指或鼠标
+        surface.addEventListener(
+            'pointercancel',
+            (event) => {
+                if (!activePointers.has(event.pointerId)) return;
+                releasePointer(event.pointerId, INPUT_ACTION.CANCEL, event);
+            },
+            { signal: ctx.signal }
+        );
+
+        surface.addEventListener(
+            'lostpointercapture',
+            (event) => {
+                if (!activePointers.has(event.pointerId)) return;
+                releasePointer(event.pointerId, INPUT_ACTION.CANCEL, event);
+            },
+            { signal: ctx.signal }
+        );
+
+        // 触控笔离开感应区时发送 In Range = 0，避免远端残留悬停光标
+        surface.addEventListener(
+            'pointerleave',
+            (event) => {
+                if (event.pointerType === 'pen' && !activePointers.has(event.pointerId)) {
+                    leaveUhidPenRange();
+                }
+            },
+            { signal: ctx.signal }
+        );
+
+        // 3. 切后台 / 失焦兜底释放
         window.addEventListener('blur', releaseAllInputs, { signal: ctx.signal });
         document.addEventListener(
             'visibilitychange',
@@ -349,9 +648,9 @@ export default definePlugin({
             isUnmounting = true;
             releaseAllInputs();
             clearAllHoldTimers();
+            destroyUhidPen();
         });
 
-        // 若当前 pointer 槽位空闲（如 Android 端未加载 Trackpad），立即激活直接触控
         if (!ctx.input.getActiveMode('pointer')) {
             touchMode.activate();
         }
