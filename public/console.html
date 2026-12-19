@@ -252,6 +252,13 @@
         }
 
         loadBuildInfo();
+        // // 1. 模拟“刚刚更新完”（把上次记录的版本改低）
+        // localStorage.setItem("scrmux_release_last_seen", "0.0.1");
+        // localStorage.removeItem("scrmux_release_latest_cache");
+
+        // // 2. 清除“该版本不再提醒”和缓存，重新触发新版本检测
+        // localStorage.removeItem("scrmux_release_ignored");
+        // localStorage.removeItem("scrmux_release_latest_cache");
     </script>
 </body>
 
