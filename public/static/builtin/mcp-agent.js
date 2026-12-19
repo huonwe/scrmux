@@ -5,6 +5,8 @@ import { detectApiProvider, streamVisionLLM } from './mcp-agent-llm-client.js';
 import { createAgentView } from './mcp-agent-chat-view.js';
 import { captureCanvasSnapshot } from './mcp-agent-tools.js';
 
+import { createAgentExtensionHub } from './mcp-agent-extensions.js'; // <-- 新增
+
 const MAX_RESOLUTION_DIM = 1280; // Example maximum resolution dimension
 
 const CSS_URL = new URL('./mcp-agent.css', import.meta.url).href;
@@ -101,6 +103,7 @@ export default definePlugin({
 
             return [
                 basePrompt,
+                ...extensions.getSkillPromptLines(), // <-- 新增
                 '',
                 '[Runtime Session Context]',
                 `Target device UUID: ${deviceUuid || 'Unknown'}`,
@@ -139,6 +142,29 @@ export default definePlugin({
             onClose: () => setWindowOpen(false),
         });
 
+        // === 新增开始 ===
+        function getMergedTools() {
+            const baseTools = mcpClient.getTools();
+            const seen = new Set(baseTools.map((t) => t.name));
+            const extraTools = extensions.getTools().filter((t) => !seen.has(t.name));
+            return [...baseTools, ...extraTools];
+        }
+
+        function refreshMcpStatus() {
+            if (!mcpClient.isConnected()) return;
+            const totalTools = getMergedTools().length;
+            const { skills } = extensions.getCounts();
+            const suffix = skills > 0 ? ` · ${skills} skills` : '';
+            view.setMcpStatus('connected', `MCP: ${totalTools} tools${suffix}`);
+        }
+
+        const extensions = createAgentExtensionHub({
+            services: ctx.services,
+            isReservedTool: (name) => mcpClient.getTools().some((t) => t.name === name),
+            onChange: refreshMcpStatus,
+        });
+        // === 新增结束 ===
+
         /** @param {boolean} open */
         function setWindowOpen(open) {
             view.setOpen(open);
@@ -157,7 +183,7 @@ export default definePlugin({
             view.setMcpStatus('connecting', 'MCP: Connecting...');
             try {
                 const tools = await mcpClient.connect(ctx.signal);
-                view.setMcpStatus('connected', `MCP: ${tools.length} tools`);
+                refreshMcpStatus();
                 if (!silent) ctx.ui.toast(`MCP connected (${tools.length} tools loaded)`, 2000);
             } catch (/** @type {any} */ err) {
                 if (err?.name === 'AbortError' || ctx.signal.aborted) return;
@@ -201,37 +227,36 @@ export default definePlugin({
                 return;
             }
 
-            // if (tc.name === 'scrmux_find_similar') {
-            //     const args = tc.args || {};
-            //     const res = findSimilarTemplates(
-            //         ctx.screen.getRemoteCanvas(),
-            //         { x1: args.x1, y1: args.y1, x2: args.x2, y2: args.y2 },
-            //         { threshold: args.threshold, maxMatches: args.max_matches }
-            //     );
-            //     if (res.error) {
-            //         card.finish(res.error, true);
-            //         conversationHistory.push({
-            //             role: 'tool',
-            //             toolCallId: tc.id,
-            //             toolName: tc.name,
-            //             content: `Error: ${res.error}`,
-            //             isError: true,
-            //         });
-            //     } else {
-            //         card.finish(`Found ${res.matches.length} match(es)`, false);
-            //         conversationHistory.push({
-            //             role: 'tool',
-            //             toolCallId: tc.id,
-            //             toolName: tc.name,
-            //             content: JSON.stringify({
-            //                 count: res.matches.length,
-            //                 matches: res.matches,
-            //             }),
-            //             image: res.annotatedImage || undefined,
-            //         });
-            //     }
-            //     return;
-            // }
+            // === 新增开始：路由插件工具与 scrmux_read_skill ===
+            const isBaseMcpTool = mcpClient.getTools().some((t) => t.name === tc.name);
+            if (!isBaseMcpTool && extensions.hasTool(tc.name)) {
+                try {
+                    const res = await extensions.executeTool(tc.name, tc.args, signal);
+                    card.finish(res.content, res.isError);
+                    conversationHistory.push({
+                        role: 'tool',
+                        toolCallId: tc.id,
+                        toolName: tc.name,
+                        content: res.content,
+                        ...(res.image ? { image: res.image } : {}),
+                        ...(res.isError ? { isError: true } : {}),
+                    });
+                } catch (/** @type {any} */ err) {
+                    const isAbort = err?.name === 'AbortError' || signal.aborted;
+                    const errMsg = isAbort ? 'Tool execution aborted by user.' : err?.message || String(err);
+                    card.finish(errMsg, true);
+                    conversationHistory.push({
+                        role: 'tool',
+                        toolCallId: tc.id,
+                        toolName: tc.name,
+                        content: `Tool execution error: ${errMsg}`,
+                        isError: true,
+                    });
+                    if (isAbort) throw err;
+                }
+                return;
+            }
+            // === 新增结束 ===
 
             try {
                 const output = await mcpClient.callTool(tc.name, tc.args, signal);
@@ -290,7 +315,7 @@ export default definePlugin({
                 view.appendUserMessage(prompt, snapshotUrl);
                 conversationHistory.push({ role: 'user', text: prompt, image: snapshotUrl });
 
-                const tools = mcpClient.getTools();
+                const tools = getMergedTools();
                 const systemPrompt = buildRuntimeSystemPrompt(cfg.system_prompt);
 
                 // for (let step = 0; step < cfg.max_steps; step++) {
@@ -322,20 +347,19 @@ export default definePlugin({
 
                     if (toolCalls.length === 0) break;
 
-                    for (const tc of toolCalls) {
+                    for (let i = 0; i < toolCalls.length; i++) {
+                        const tc = toolCalls[i];
                         try {
                             await executeToolCall(tc, runController.signal);
                         } catch (err) {
-                            for (const skipped of toolCalls) {
-                                conversationHistory.push(
-                                    {
-                                        role: 'tool',
-                                        toolCallId: skipped.id || null,
-                                        toolName: skipped.name,
-                                        content: 'Tool execution error: Skipped because operation was aborted by user.',
-                                        isError: true,
-                                    }
-                                )
+                            for (const skipped of toolCalls.slice(i + 1)) {
+                                conversationHistory.push({
+                                    role: 'tool',
+                                    toolCallId: skipped.id || null,
+                                    toolName: skipped.name,
+                                    content: 'Tool execution error: Skipped because operation was aborted by user.',
+                                    isError: true,
+                                });
                             }
                             throw err;
                         }
@@ -358,6 +382,7 @@ export default definePlugin({
             view.setModelLabel(`${detectApiProvider(cfg.llm_endpoint)} · ${cfg.llm_model || 'unset'}`);
         }
         refreshModelLabel();
+        extensions.announceReady(); // <-- 新增：唤醒已挂载的全局 Skill/Tool 插件
 
         ctx.storage.onChange(({ key }) => {
             refreshModelLabel();
@@ -370,6 +395,7 @@ export default definePlugin({
         ctx.onCleanup(() => {
             activeRunController?.abort();
             activeRunController = null;
+            extensions.dispose(); // <-- 新增
             mcpClient.close();
         });
     },

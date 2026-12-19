@@ -275,6 +275,8 @@ const translations = {
     store_category_utilities: { en: "Utilities", cn: "实用工具", jp: "ユーティリティ" },
     store_category_automation: { en: "Automation", cn: "自动化与宏", jp: "自動化・マクロ" },
     store_category_display: { en: "Display & HUD", cn: "画面与悬浮窗", jp: "画面・HUD" },
+    store_category_agent_tool: { en: "Agent Tools", cn: "Agent 工具", jp: "Agent ツール" },
+    store_category_agent_skill: { en: "Agent Skills", cn: "Agent 技能", jp: "Agent スキル" },
 
     store_platform_android: { en: "Android", cn: "Android", jp: "Android" },
     store_platform_linux: { en: "Linux", cn: "Linux", jp: "Linux" },

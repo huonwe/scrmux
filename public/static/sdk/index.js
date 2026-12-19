@@ -16,7 +16,7 @@ export {
 // 公开协议常量与插件声明入口（零宿主运行时依赖）
 // =========================================================================
 
-export const SDK_VERSION = '1.1.0';
+export const SDK_VERSION = '1.1.1';
 
 export const PACKET_TYPE = Object.freeze({
     KEYBOARD: 0x00, // 与 keyboard.js 中的 TYPE_KEY = 0x00 对齐
@@ -93,4 +93,41 @@ export function definePlugin(definition) {
     return Object.freeze({
         ...definition,
     });
+}
+
+
+/**
+ * 向 MCP Agent 注册一个前端工具（自动处理加载时序与卸载清理）
+ * @param {any} ctx 插件 setup 传入的上下文
+ * @param {{ name: string, description: string, parameters?: Record<string, any> }} tool
+ * @param {(args: Record<string, any>, meta: { signal?: AbortSignal }) => any} execute
+ */
+export function registerAgentTool(ctx, tool, execute) {
+    const bind = () => {
+        ctx.services.invoke('mcp-agent:registerTool', {
+            pluginId: ctx.pluginId,
+            signal: ctx.signal,
+            tool,
+            execute,
+        });
+    };
+    if (ctx.services.has('mcp-agent:registerTool')) bind();
+    return ctx.services.on('mcp-agent:ready', bind);
+}
+
+/**
+ * 向 MCP Agent 注册一个 Skill（自动处理加载时序与卸载清理）
+ * @param {any} ctx 插件 setup 传入的上下文
+ * @param {{ name: string, description: string, content: string | ((meta: { signal?: AbortSignal }) => Promise<string> | string) }} skill
+ */
+export function registerAgentSkill(ctx, skill) {
+    const bind = () => {
+        ctx.services.invoke('mcp-agent:registerSkill', {
+            pluginId: ctx.pluginId,
+            signal: ctx.signal,
+            skill,
+        });
+    };
+    if (ctx.services.has('mcp-agent:registerSkill')) bind();
+    return ctx.services.on('mcp-agent:ready', bind);
 }
