@@ -555,7 +555,7 @@ export default definePlugin({
                         const coords = ctx.screen.normalizeCoords(pt.clientX, pt.clientY);
                         if (!coords) continue;
 
-                        console.log('Pen sample coords:', coords);
+                        // console.log('Pen sample coords:', coords);
                         ptr.lastCoords = coords;
                         if (ptr.useUhid) {
                             sendUhidPenReport(coords, pt, true, true);
